@@ -130,3 +130,37 @@ fn the_cache_reuses_unchanged_steps_of_a_chain() {
     assert!(r.hits >= 1, "the unchanged blur was reused");
     assert_eq!(r.misses - misses, 2, "only the changed grain and its parent re-rendered");
 }
+
+#[test]
+fn every_stock_node_renders_finite_and_changes_the_image() {
+    let g = neodag::stock::graph().expect("stock");
+    let img = Arc::new(sample::scene(128, 80));
+    let ctx = Ctx::full(&img);
+    let mut r = Renderer::default();
+    for n in g.composites() {
+        let out = r.render(&g, &n.id, &Params::default(), &img, &ctx).unwrap_or_else(|e| panic!("{}: {e}", n.id));
+        assert!(out.data.iter().flatten().all(|v| v.is_finite()), "{} produced a non-finite sample", n.id);
+        let diff: f32 = out.data.iter().zip(&img.data).map(|(a, b)| (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>()).sum::<f32>() / img.len() as f32;
+        assert!(diff > 1e-3, "{} leaves the image unchanged", n.id);
+    }
+}
+
+#[test]
+fn macros_reach_into_the_look() {
+    // Turning a look's macro from its minimum to its maximum changes the rendered result.
+    let g = neodag::stock::graph().expect("stock");
+    let img = Arc::new(sample::scene(96, 64));
+    let ctx = Ctx::full(&img);
+    let mut r = Renderer::default();
+    for n in g.composites().into_iter().filter(|n| !n.settings().is_empty()) {
+        for m in n.settings() {
+            let mut lo = Params::default();
+            lo.set(&m.key, Value::Num(m.from_unit(0.0).unwrap_or(0.0)));
+            let mut hi = Params::default();
+            hi.set(&m.key, Value::Num(m.from_unit(1.0).unwrap_or(1.0)));
+            let a = r.render(&g, &n.id, &lo, &img, &ctx).expect("render");
+            let b = r.render(&g, &n.id, &hi, &img, &ctx).expect("render");
+            assert!(a.data != b.data, "{}: macro {} does nothing", n.id, m.key);
+        }
+    }
+}
