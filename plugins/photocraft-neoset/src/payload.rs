@@ -37,6 +37,17 @@ pub struct PluginMeta {
     pub description: String,
 }
 
+impl PluginMeta {
+    /// The usual meta of a plug-in made from `node`: a LINXEN id derived from the node's id, the
+    /// node's name and description, and this crate's version.
+    pub fn for_node(node: &neodag::Node) -> Self {
+        let stem: String = node.id.chars().map(|c| if c == '.' || c == '_' { '-' } else { c }).collect();
+        let id: String = format!("com.linxen.neoset.{stem}").chars().take(64).collect();
+        let name: String = format!("NeoSet · {}", node.name).chars().take(64).collect();
+        Self { id, name, version: env!("CARGO_PKG_VERSION").into(), author: "LINXEN".into(), description: node.description.clone() }
+    }
+}
+
 /// The payload document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Payload {

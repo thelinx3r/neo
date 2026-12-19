@@ -28,13 +28,7 @@ fn main() {
 fn default_block() -> Result<Vec<u8>, String> {
     let g = neodag::stock::graph().map_err(|e| e.to_string())?;
     let node = g.node(ROOT).ok_or("the default node is missing from the stock library")?;
-    let meta = payload::PluginMeta {
-        id: "com.linxen.neoset.linxen-signature".into(),
-        name: format!("NeoSet · {}", node.name),
-        version: env!("CARGO_PKG_VERSION").into(),
-        author: "LINXEN".into(),
-        description: node.description.clone(),
-    };
+    let meta = payload::PluginMeta::for_node(node);
     let doc = payload::Payload {
         format: payload::FORMAT.into(),
         version: 1,

@@ -122,7 +122,7 @@ fn main() -> ExitCode {
     }
     let mut refused = Vec::new();
     for id in &nodes {
-        match export_checked(&template, &graph, id, meta(id)) {
+        match export_checked(&template, &graph, id, meta(&graph, id)) {
             Ok(e) => match check(&e.module, id, &picture, w, h) {
                 Ok(r) => rows.push(r),
                 Err(e) => failures.push(format!("{id}: {e}")),
@@ -171,14 +171,11 @@ fn main() -> ExitCode {
     }
 }
 
-fn meta(id: &str) -> PluginMeta {
-    PluginMeta {
-        id: format!("com.linxen.neoset.{}", id.replace('.', "-")),
-        name: format!("NeoSet · {id}"),
-        version: env!("CARGO_PKG_VERSION").into(),
-        author: "LINXEN".into(),
-        description: String::new(),
-    }
+fn meta(graph: &Graph, id: &str) -> PluginMeta {
+    graph.node(id).map_or_else(
+        || PluginMeta { id: "com.linxen.neoset.missing".into(), name: id.into(), version: String::new(), author: String::new(), description: String::new() },
+        PluginMeta::for_node,
+    )
 }
 
 /// Instruction counts for every genesis operation and the chosen nodes, heaviest first.
@@ -187,7 +184,7 @@ fn cost_table(template: &[u8], graph: &Graph, nodes: &[String]) -> ExitCode {
     ids.extend(nodes.iter().cloned());
     let mut rows = Vec::new();
     for id in &ids {
-        let r = export(template, graph, id, meta(id)).and_then(|e| measure::measure(&e.module, &[])).map_err(|e| e.to_string());
+        let r = export(template, graph, id, meta(graph, id)).and_then(|e| measure::measure(&e.module, &[])).map_err(|e| e.to_string());
         match r {
             Ok(c) => rows.push((id.clone(), c)),
             Err(e) => eprintln!("{id}: {e}"),
