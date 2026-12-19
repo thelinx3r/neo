@@ -241,6 +241,55 @@ pub fn light_leak(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     })
 }
 
+pub fn star_glints(img: &Image, p: &Params, ctx: &Ctx) -> Image {
+    let threshold = p.f("threshold");
+    let length = ctx.px(p.num("length")).max(1.0);
+    let points = p.int("points").clamp(2, 8) as usize;
+    let a0 = p.f("angle").to_radians();
+    let intensity = p.f("intensity");
+    let tint = p.color("tint");
+    // The light that throws rays: highlights above the threshold, in linear light, keeping small
+    // points of light over broad bright areas (a lamp throws a star; a white wall does not).
+    let bright = map(img, |c| {
+        let w = smoothstep(threshold, (threshold + 0.2).min(1.2), luma(c));
+        [to_linear(c[0]) * w, to_linear(c[1]) * w, to_linear(c[2]) * w, 1.0]
+    });
+    let broad = blur::gaussian(&bright, ctx.px(6.0));
+    let hot = map_xy(&bright, |x, y, c| {
+        let b = broad.data[y * bright.width + x];
+        let point = (1.0 - luma(b).clamp(0.0, 1.0)).powi(2);
+        [c[0] * point, c[1] * point, c[2] * point, 1.0]
+    });
+    let dirs: Vec<(f32, f32)> =
+        (0..points).map(|k| (a0 + k as f32 * std::f32::consts::TAU / points as f32).sin_cos()).map(|(s, c)| (c, s)).collect();
+    let taps = (length.ceil() as usize).clamp(4, 32);
+    let step = length / taps as f32;
+    // A ray's brightness follows the size of the light behind it, measured in document pixels, so
+    // a reduced preview glints like the full render.
+    let gain = intensity * step / ctx.px(4.0).max(1e-3);
+    map_xy(img, move |x, y, c| {
+        let mut acc = [0.0f32; 3];
+        for (dx, dy) in &dirs {
+            for i in 1..=taps {
+                let t = i as f32 * step;
+                let fall = 1.0 - t / length;
+                let q = hot.sample(x as f32 + 0.5 - dx * t, y as f32 + 0.5 - dy * t);
+                let w = fall * fall;
+                acc[0] += q[0] * w;
+                acc[1] += q[1] * w;
+                acc[2] += q[2] * w;
+            }
+        }
+        let mut o = c;
+        for i in 0..3 {
+            // Rays saturate softly instead of piling up into a flat glare.
+            let ray = acc[i] * gain;
+            o[i] = shoulder(to_srgb(to_linear(c[i]) + ray / (1.0 + ray * 0.5) * tint[i])).max(0.0);
+        }
+        o
+    })
+}
+
 // ---------------------------------------------------------------- Film
 
 pub fn grain(img: &Image, p: &Params, ctx: &Ctx) -> Image {

@@ -1,7 +1,7 @@
 //! Glitch kernels: signal damage, done carefully.
 
-use super::{gen_xy, map, map_xy};
-use crate::color::{luma, rgb_to_hsl, smoothstep};
+use super::{map, map_xy};
+use crate::color::{luma, mix, oklab_to_rgb, rgb_to_hsl, rgb_to_oklab, smoothstep};
 use crate::image::{Ctx, Image};
 use crate::{noise, par};
 use neodag::Params;
@@ -169,38 +169,6 @@ pub fn block_glitch(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             "swap" => [q[2], q[0], q[1], c[3]],
             _ => [q[0], q[1], q[2], c[3]],
         }
-    })
-}
-
-pub fn wave_warp(img: &Image, p: &Params, ctx: &Ctx) -> Image {
-    let amp = ctx.px(p.num("amplitude"));
-    let wl = ctx.px(p.num("wavelength")).max(1.0);
-    let phase = p.f("phase").to_radians();
-    let vertical = p.text("orientation") == "vertical";
-    let c2 = *ctx;
-    gen_xy(img, move |x, y| {
-        let (ax, ay) = (c2.ax(x) as f32, c2.ay(y) as f32);
-        if vertical {
-            let d = amp * (std::f32::consts::TAU * ax / wl + phase).sin();
-            img.sample(x as f32 + 0.5, y as f32 + 0.5 - d)
-        } else {
-            let d = amp * (std::f32::consts::TAU * ay / wl + phase).sin();
-            img.sample(x as f32 + 0.5 - d, y as f32 + 0.5)
-        }
-    })
-}
-
-pub fn noise_warp(img: &Image, p: &Params, ctx: &Ctx) -> Image {
-    let amp = ctx.px(p.num("amplitude"));
-    let scale = ctx.px(p.num("scale")).max(1.0) as f64;
-    let oct = p.int("octaves").clamp(1, 6) as u32;
-    let seed = p.int("seed") as u64 ^ ctx.seed;
-    let c2 = *ctx;
-    gen_xy(img, move |x, y| {
-        let (fx, fy) = (c2.ax(x) as f64 / scale, c2.ay(y) as f64 / scale);
-        let dx = noise::fbm(fx, fy, oct, seed) * amp;
-        let dy = noise::fbm(fx + 31.7, fy - 12.3, oct, seed ^ 0xabcd) * amp;
-        img.sample(x as f32 + 0.5 + dx, y as f32 + 0.5 + dy)
     })
 }
 
@@ -460,61 +428,99 @@ pub fn tracking_noise(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     })
 }
 
-pub fn mirror(img: &Image, p: &Params, ctx: &Ctx) -> Image {
-    let (cw, ch) = (ctx.canvas[0] as f32, ctx.canvas[1] as f32);
-    let (ox, oy) = (ctx.origin[0] as f32, ctx.origin[1] as f32);
+pub fn tile_slip(img: &Image, p: &Params, ctx: &Ctx) -> Image {
+    let cw = ctx.px(p.num("cell")).max(2.0);
+    let ch = (cw * p.f("aspect")).max(2.0);
+    let amount = ctx.px(p.num("amount"));
+    let density = p.f("density");
     let axis = p.text("axis").to_owned();
-    gen_xy(img, move |x, y| {
-        let (mut ax, mut ay) = (ox + x as f32 + 0.5, oy + y as f32 + 0.5);
-        let (hx, hy) = (cw * 0.5, ch * 0.5);
-        match axis.as_str() {
-            "right_to_left" => {
-                if ax < hx {
-                    ax = cw - ax;
-                }
-            }
-            "top_to_bottom" => {
-                if ay > hy {
-                    ay = ch - ay;
-                }
-            }
-            "bottom_to_top" => {
-                if ay < hy {
-                    ay = ch - ay;
-                }
-            }
-            "quad" => {
-                if ax > hx {
-                    ax = cw - ax;
-                }
-                if ay > hy {
-                    ay = ch - ay;
-                }
-            }
-            _ => {
-                if ax > hx {
-                    ax = cw - ax;
-                }
-            }
+    let split = ctx.px(p.num("split"));
+    let seed = p.int("seed") as u64 ^ ctx.seed;
+    let c2 = *ctx;
+    map_xy(img, move |x, y, c| {
+        let (gx, gy) = ((c2.ax(x) as f32 / cw).floor() as i64, (c2.ay(y) as f32 / ch).floor() as i64);
+        if noise::rand(gx, gy, seed, 71) >= density {
+            return c;
         }
-        img.sample(ax - ox, ay - oy)
+        let r = |s: u64| (noise::rand(gx, gy, seed, s) * 2.0 - 1.0) * amount;
+        let (dx, dy) = match axis.as_str() {
+            "horizontal" => (r(72).round(), 0.0),
+            "vertical" => (0.0, r(73).round()),
+            _ => (r(72).round(), r(73).round()),
+        };
+        let (sx, sy) = (x as f32 + 0.5 - dx, y as f32 + 0.5 - dy);
+        let g = img.sample(sx, sy);
+        if split <= 0.0 {
+            return [g[0], g[1], g[2], c[3]];
+        }
+        let s = split * (0.5 + 0.5 * noise::rand(gx, gy, seed, 74));
+        let red = img.sample(sx - s, sy);
+        let blue = img.sample(sx + s, sy);
+        [red[0], g[1], blue[2], c[3]]
     })
 }
 
-pub fn kaleidoscope(img: &Image, p: &Params, ctx: &Ctx) -> Image {
-    let n = p.int("segments").clamp(2, 64) as f32;
-    let a0 = p.f("angle").to_radians();
-    let (cx, cy) = (p.f("center_x") * ctx.canvas[0] as f32, p.f("center_y") * ctx.canvas[1] as f32);
-    let (ox, oy) = (ctx.origin[0] as f32, ctx.origin[1] as f32);
-    let seg = std::f32::consts::TAU / n;
-    gen_xy(img, move |x, y| {
-        let (dx, dy) = (ox + x as f32 + 0.5 - cx, oy + y as f32 + 0.5 - cy);
-        let r = (dx * dx + dy * dy).sqrt();
-        let mut a = (dy.atan2(dx) - a0).rem_euclid(seg);
-        if a > seg * 0.5 {
-            a = seg - a;
+pub fn echo(img: &Image, p: &Params, ctx: &Ctx) -> Image {
+    let copies = p.int("copies").clamp(1, 12) as usize;
+    let dist = ctx.px(p.num("distance"));
+    let (sn, cs) = p.f("angle").to_radians().sin_cos();
+    let decay = p.f("decay");
+    let mode = p.text("mode").to_owned();
+    let step = p.f("hue_step").to_radians();
+    map_xy(img, move |x, y, c| {
+        let mut out = [c[0], c[1], c[2]];
+        let (mut acc, mut wsum) = ([c[0], c[1], c[2]], 1.0f32);
+        let mut w = 1.0f32;
+        for k in 1..=copies {
+            w *= decay;
+            let t = k as f32 * dist;
+            let q = img.sample(x as f32 + 0.5 - cs * t, y as f32 + 0.5 - sn * t);
+            // Each copy can turn a little further round the colour wheel.
+            let q = if step != 0.0 {
+                let lab = rgb_to_oklab(q);
+                let (s, co) = (step * k as f32).sin_cos();
+                let r = oklab_to_rgb([lab[0], lab[1] * co - lab[2] * s, lab[1] * s + lab[2] * co], q[3]);
+                [r[0], r[1], r[2]]
+            } else {
+                [q[0], q[1], q[2]]
+            };
+            for i in 0..3 {
+                match mode.as_str() {
+                    "screen" => out[i] = 1.0 - (1.0 - out[i]) * (1.0 - q[i] * w),
+                    "average" => acc[i] += q[i] * w,
+                    "darken" => out[i] = out[i].min(mix(out[i], q[i], w)),
+                    _ => out[i] = out[i].max(mix(out[i], q[i], w)),
+                }
+            }
+            wsum += w;
         }
-        let a = a + a0;
-        img.sample(cx + r * a.cos() - ox, cy + r * a.sin() - oy)
+        if mode == "average" {
+            out = acc.map(|v| v / wsum);
+        }
+        [out[0], out[1], out[2], c[3]]
+    })
+}
+
+pub fn tone_displace(img: &Image, p: &Params, ctx: &Ctx) -> Image {
+    let amount = ctx.px(p.num("amount"));
+    let (sn, cs) = p.f("angle").to_radians().sin_cos();
+    let source = p.text("source").to_owned();
+    let (w, h) = (img.width, img.height);
+    let mut m: Vec<f32> = img
+        .data
+        .iter()
+        .map(|c| match source.as_str() {
+            "red" => c[0],
+            "green" => c[1],
+            "blue" => c[2],
+            "saturation" => rgb_to_hsl(*c)[1],
+            _ => luma(*c),
+        })
+        .collect();
+    crate::blur::blur_plane(&mut m, w, h, ctx.px(p.num("smooth")));
+    map_xy(img, move |x, y, c| {
+        let d = (m[y * w + x].clamp(0.0, 1.0) - 0.5) * 2.0 * amount;
+        let q = img.sample(x as f32 + 0.5 - cs * d, y as f32 + 0.5 - sn * d);
+        [q[0], q[1], q[2], c[3]]
     })
 }

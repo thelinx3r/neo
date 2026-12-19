@@ -31,15 +31,61 @@ pub fn blur_rgba(buf: &mut Vec<[f32; 4]>, w: usize, h: usize, sx: f32, sy: f32) 
     }
 }
 
-/// A Gaussian blur of one channel.
+/// A Gaussian blur of one channel: the same arithmetic as [`blur_rgba`] on a single lane, so the
+/// result equals blurring that channel of an RGBA buffer, at a quarter of the cost.
 pub fn blur_plane(buf: &mut [f32], w: usize, h: usize, sigma: f32) {
-    if sigma.is_nan() || sigma <= 0.05 || buf.is_empty() {
+    if sigma.is_nan() || sigma <= 0.05 || buf.is_empty() || w * h != buf.len() {
         return;
     }
-    let mut wide: Vec<[f32; 4]> = buf.iter().map(|v| [*v, 0.0, 0.0, 0.0]).collect();
-    blur_rgba(&mut wide, w, h, sigma, sigma);
-    for (d, s) in buf.iter_mut().zip(wide) {
-        *d = s[0];
+    plane_rows(buf, w, sigma);
+    let mut t = transpose(buf, w, h);
+    plane_rows(&mut t, h, sigma);
+    buf.copy_from_slice(&transpose(&t, h, w));
+}
+
+fn plane_rows(buf: &mut [f32], w: usize, sigma: f32) {
+    if w == 0 {
+        return;
+    }
+    if sigma < 2.5 {
+        let kernel = gauss_kernel(sigma);
+        par::rows(buf, w, |_, row| {
+            let n = row.len() as isize;
+            let r = (kernel.len() / 2) as isize;
+            let src = row.to_vec();
+            for (x, out) in row.iter_mut().enumerate() {
+                let mut acc = 0.0f32;
+                for (i, k) in kernel.iter().enumerate() {
+                    acc += src[(x as isize + i as isize - r).clamp(0, n - 1) as usize] * k;
+                }
+                *out = acc;
+            }
+        });
+    } else {
+        let boxes = boxes_for_gauss(sigma, 3);
+        par::rows(buf, w, |_, row| {
+            let mut tmp = row.to_vec();
+            for r in &boxes {
+                plane_box_row(&tmp, row, *r);
+                tmp.copy_from_slice(row);
+            }
+        });
+    }
+}
+
+fn plane_box_row(src: &[f32], dst: &mut [f32], r: usize) {
+    let n = src.len();
+    if r == 0 || n == 0 {
+        dst.copy_from_slice(src);
+        return;
+    }
+    let ri = r as isize;
+    let at = |i: isize| f64::from(src[i.clamp(0, n as isize - 1) as usize]);
+    let inv = 1.0 / (2 * r + 1) as f64;
+    let mut acc: f64 = (-ri..=ri).map(at).sum();
+    for (x, d) in dst.iter_mut().enumerate() {
+        *d = (acc * inv) as f32;
+        acc += at(x as isize + ri + 1) - at(x as isize - ri);
     }
 }
 
@@ -185,6 +231,19 @@ mod tests {
             assert!(b.data[4 * 64].iter().take(3).all(|c| c.abs() < 1e-4), "flat dark area stays dark");
             let edge = b.data[4 * 64 + 31][0];
             assert!(edge > 0.05 && edge < 0.6, "edge is softened at sigma {sigma}: {edge}");
+        }
+    }
+
+    #[test]
+    fn a_plane_blurs_exactly_like_one_channel_of_a_colour_buffer() {
+        let (w, h) = (37usize, 23usize);
+        let plane: Vec<f32> = (0..w * h).map(|i| ((i * 7919) % 101) as f32 / 100.0).collect();
+        for sigma in [0.8f32, 2.0, 6.5] {
+            let mut a = plane.clone();
+            blur_plane(&mut a, w, h, sigma);
+            let mut b: Vec<[f32; 4]> = plane.iter().map(|v| [*v, 0.0, 0.0, 0.0]).collect();
+            blur_rgba(&mut b, w, h, sigma, sigma);
+            assert!(a.iter().zip(&b).all(|(x, y)| *x == y[0]), "sigma {sigma}: the plane and the colour blur differ");
         }
     }
 }

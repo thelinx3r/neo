@@ -57,13 +57,14 @@ Each composite node is rendered once on a probe picture and the change it makes 
 **profile**. Profiles are keyed by the node's structure hash, so after an edit only the changed nodes
 (and those built on them) are measured again. Every dimension is normalised to *typical units*: one unit
 is half of what the library's 90th-percentile node changes it by, so “a clear, ordinary change” means
-the same thing for contrast as for grain. Measuring the 171 stock nodes takes a few seconds, once, in
+the same thing for contrast as for grain. Measuring the 288 stock nodes takes a few seconds, once, in
 the background.
 
 ### From words to a target
 
-The vocabulary has 143 concepts that graphic artists use: attributes (“warm”, “crushed blacks”,
-“grainy”, “soft”) and whole aesthetics (“vaporwave”, “noir”, “cyberpunk”). Each concept has the words
+The vocabulary has 162 concepts that graphic artists use: attributes (“warm”, “crushed blacks”,
+“grainy”, “soft”), whole aesthetics (“vaporwave”, “noir”, “cyberpunk”) and media and materials
+(“pencil”, “halftone”, “photocopy”, “chrome”, “stained glass”, “torn edge”). Each concept has the words
 and phrases that name it, a direction in Look Space and the tags it points at. The prompt reader
 handles intensity (“heavy grain” is grain ×1.6, “slightly cooler” is half a step), negation (“less
 contrast”, “no grain”), multi-word phrases and small typos. The vocabulary is generic on purpose: no
@@ -72,9 +73,14 @@ film stocks, cameras, products or other trademarked names.
 ### Composing a stack
 
 1. **Choose.** Nodes the prompt names strongly (a look whose tags answer it well) become *anchors* and
-   are used for what they are. Other candidates are scored by how much of the remaining target they
-   cover at their best strength, how well their names and tags answer the prompt, and how little they
-   overlap with what is already chosen.
+   are used for what they are. A prompt can name several things (“pencil sketch on rough paper with a
+   torn edge” names a drawing, a paper and an edge), so after each anchor the words it answers count
+   for less and the search runs again: every thing named gets a block of its own. An anchor is only
+   turned down when the prompt turned its own concept around (“less contrast” and a contrast boost).
+   Other candidates are scored by how much of the remaining target they cover at their best strength,
+   how well their names and tags answer the prompt, and how little they overlap with what is already
+   chosen; a block that answers none of the prompt's words may only adjust light, colour, the lens or
+   grain, so a stack is never “balanced” with blinds or a melt.
 2. **Solve** every strength together by bounded least squares.
 3. **Order** the blocks the way a retoucher would: whole looks first, then adjustments in pipeline order
    (tone, colour, stylise, optics, glitch, film).
@@ -83,7 +89,8 @@ film stocks, cameras, products or other trademarked names.
    proposal is judged on real pixels.
 
 Several variants come back: **Balanced**, **Fine-grained** (only micro and component nodes, for the
-most control), and an **Alternative** built around a different main ingredient. Each carries a
+most control), and an **Alternative** built around a different main ingredient (the block the stack
+opens with, not a finishing touch). A variant far weaker than the best is dropped. Each carries a
 confidence, the concepts it understood, and a reason for every block.
 
 ### From a reference picture
@@ -103,11 +110,13 @@ From the stock library, with no picture of your own (`neoset agent …`; in the 
 
 | Prompt | Proposal | Blocks |
 |---|---|---|
-| warm faded film with heavy grain | Balanced, 87% | Matte Fade 37% → Warm 83% → Fine Grain 43% |
-| | Fine-grained, 83% | Expired Film 43% → Warm 54% → Fine Grain 43% |
-| | Alternative, 81% | Expired Film 57% → Portrait 400 64% |
-| cyberpunk night city | Balanced, 82% | Neon Grade 100% |
-| | Alternative, 74% | Cyber Neon 100% |
+| warm faded film with heavy grain | Balanced, 79% | Expired Film 76% → Warm 50% |
+| | Alternative, 89% | Matte Fade 54% → Warm 81% → Fine Grain 39% |
+| cyberpunk night city | Balanced, 81% | Neon Grade 100% → Neon Night 100% |
+| | Alternative, 78% | Neon Night 100% |
+| pencil sketch on rough paper with a torn edge | Balanced, 92% | Pencil Study 100% → Torn Edge 50% → Rough Paper 50% |
+| | Alternative, 92% | Graphite 50% → Torn Edge 50% → Rough Paper 50% |
+| comic book halftone with bold ink | Balanced, 85% | Comic Ink 100% |
 
 ## Limits and next steps
 

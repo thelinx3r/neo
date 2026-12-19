@@ -39,8 +39,9 @@ without a compiler.
 Because every NeoSet kernel is band-safe, deterministic and scale-true, a plug-in renders a band exactly
 as that part of the whole picture would, and PhotoCraft's reduced live preview shows the same lengths as
 the final result (lengths are marked `"unit": "px"`, so the host scales them for reduced previews).
-Five stock nodes contain operations that need the whole frame (mirror, kaleidoscope, fisheye, zoom
-burst); they are refused at export with that reason.
+Sixteen stock nodes contain operations that need the whole frame (mirror, kaleidoscope, vortex, pinch
+and bulge, polar wrap for tiny planets and tunnels, lens distortion, radial blur); they are refused at
+export with that reason.
 
 ### Checked in PhotoCraft's own host
 
@@ -52,7 +53,7 @@ NeoSet's direct render.
 ```
 scripts/build-plugin.sh --check
 …
-all 14 modules loaded, ran within PhotoCraft's default limits and matched NeoSet within 2 levels; 3 refused at export
+all 13 modules loaded, ran within PhotoCraft's default limits and matched NeoSet within 2 levels; 4 refused at export
 ```
 
 “2 levels” is in 8-bit terms (2/255); in practice almost every sample is identical.
@@ -67,11 +68,11 @@ settings):
 - Generic library maths is expensive in an interpreter (a `powf` costs about 700 instructions). NeoSet's
   hot paths now use sRGB lookup tables and fast `pow`/`exp2`/`log2`/`cbrt` accurate to about 1e-6,
   which made looks 2–4× cheaper without changing any picture by more than 1/255.
-- **147 of the 166 band-safe stock composites** run within 90% of the allowance, including every micro
-  setting and component and most looks; LINXEN Signature uses 87%.
+- **217 of the 272 band-safe stock composites** run within 90% of the allowance, including 197 of the
+  207 micro settings and components; LINXEN Signature, the ready-made plug-in, uses 82%.
 - The heaviest looks and most signatures do not fit. `export_checked` runs every new plug-in in the same
   interpreter at its default, lowest and highest settings before writing it, and refuses one that would
-  run out, with a sentence that says so (“Neon Noir needs about 29 099 instructions per pixel, 182% of
+  run out, with a sentence that says so (“Neon Noir needs about 26 845 instructions per pixel, 168% of
   what PhotoCraft allows a plug-in…”). Nobody installs a filter that fails halfway through a picture.
 
 ## Contribution plan
@@ -89,8 +90,8 @@ NeoSet in PhotoCraft the day it is announced, and the plug-in system gets a subs
 Measured needs that would help every plug-in author, each proposed separately as an RFC:
 
 - **A cost hint in the manifest** (for example `"cost": 2.0`, within a host-set ceiling), or a
-  per-plug-in fuel preference, so richer filters can run on large documents. Today 19 stock looks are
-  over budget only because they chain many operations.
+  per-plug-in fuel preference, so richer filters can run on large documents. Today 55 stock nodes, mostly
+  the richest looks and signatures, are over budget only because they chain many operations.
 - **Colour parameters** (`"type": "color"`), which NeoSet macros and many other filters need.
 
 ### 3. NeoSet inside PhotoCraft

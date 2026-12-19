@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use neodag::{Graph, NodeId};
 
+use crate::lexicon::STOP;
 use crate::text::{normalize, stem};
 
 #[derive(Clone, Debug)]
@@ -66,7 +67,8 @@ impl Index {
             add(words_of(n.id.split_once('.').map_or(n.id.as_str(), |(_, rest)| rest)), 0.8, false, &mut about);
             add(words_of(&n.family), 0.3, false, &mut about);
             add(words_of(&n.description), 0.45, false, &mut about);
-            let name = words_of(&n.name).into_iter().filter(|w| w.len() > 1).collect();
+            // "Teal & Orange" is named by its teal and its orange, not by its "and".
+            let name = words_of(&n.name).into_iter().filter(|w| w.len() > 1 && !STOP.contains(&w.as_str())).collect();
             docs.push(Doc { id: n.id.clone(), words, about, name });
         }
         let mut df: BTreeMap<String, usize> = BTreeMap::new();

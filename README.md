@@ -2,14 +2,16 @@
 
 **LINXENCraft plug-in set · #1** — agentic looks for [PhotoCraft](https://github.com/storytold/photocraft), the ArtCraft photo editor.
 
-![NeoSet Studio: the stock library, a live before/after preview of the LINXEN Signature look, its lego-style stack, and every value of every path in the inspector](docs/images/studio.jpg)
+![NeoSet Studio: the stock library, a live before/after preview of the LINXEN Signature look turning a photo of a cat into glowing neon contours with a holographic sheen, its lego-style stack, and every value of every path in the inspector](docs/images/studio.jpg)
 
 NeoSet builds looks the way a graphic artist thinks about them: small, precise adjustments combined into
 components, components into looks, looks into signature styles. That hierarchy is **NeoDAG**, a directed
-acyclic graph of configurations that starts at 68 *genesis* operations and goes up as far as you like.
+acyclic graph of configurations that starts at 90 *genesis* operations and goes up as far as you like.
 Every node is made of nodes below it, through *paths* that carry their own values, so one node can be
 used by many others, at different strengths, blend modes and masks, and any two looks can be blended into
-a new one.
+a new one. The stock library goes well past colour grades: neon contours, holographic chrome, pencil and
+charcoal drawings, oil paint, halftone and two-ink prints, photocopies, stained glass, tiny planets,
+vortices, light leaks and every kind of signal damage, each one a stack you can open and change.
 
 **NeoAgent** turns a description (“warm faded film with heavy grain”) or a reference picture into a new
 stack of your own nodes, ready to edit like any other. It runs entirely on your computer: a classifier and
@@ -25,14 +27,16 @@ it is written.
 | | |
 |---|---|
 | **NeoDAG** (`crates/neodag`) | The graph: nodes, paths, macros and macro links, blend modes, masks, 15 commands (every change is one), validation, the file format, stacks. |
-| **Effects engine** (`crates/neofx`) | 68 genesis operations in 7 families (light, colour, stylize, optics, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
-| **Stock NeoDAG** (`crates/neodag/stock`) | 171 nodes on five levels: 105 micro settings, 36 components, 18 looks, 11 signatures and LINXEN Odyssey on top. [Full list](docs/stock.md). |
+| **Effects engine** (`crates/neofx`) | 90 genesis operations in 9 families (light, colour, stylize, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
+| **Stock NeoDAG** (`crates/neodag/stock`) | 288 nodes on five levels: 158 micro settings, 66 components, 45 looks, 17 signatures, and LINXEN Odyssey and LINXEN Atlas on top. [Full list](docs/stock.md). |
 | **NeoAgent** (`crates/neoagent`) | Prompt or reference picture → proposals (balanced, fine-grained, alternative; matched, closest look, from your library), each explained block by block. [Design and research](docs/neoagent.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1), with its macros as the filter's dialog and an *Effect size* control. [Integration](docs/photocraft.md). |
 | **NeoSet Studio** (`apps/neoset-studio`) | The editor: library with live thumbnails, inspector, graph view, lego stack view, live before/after preview, NeoAgent panel, undo, command palette. |
 | **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, ask NeoAgent, run command scripts, export plug-ins, generate the reference docs. |
 
-![Nine pictures: the sample scene, and the same scene through eight stock looks](docs/images/looks.jpg)
+![Sixteen pictures: a photo of a cat, and the same photo through fifteen stock looks, among them LINXEN Signature, Cyber Neon, Holo Chrome, a pencil notebook page, Detective Noir, a photocopied flyer, Oil on Canvas, a tiny planet, a hologram sticker, Vapor Dream, a pop-art print, Film Burn, a pointillist garden, a charcoal study and liquid mercury](docs/images/looks.jpg)
+
+<sub>Every picture above is one stock node at its default settings, rendered by `neoset render`. Photo: “Chelsea” by Stefan van der Walt, from the scikit-image sample data, released under CC0.</sub>
 
 ## Quick start
 
@@ -61,7 +65,7 @@ On Linux the studio needs the usual desktop libraries (X11 or Wayland, `libxkbco
 
 ## Working in the studio
 
-![NeoAgent's proposals for “warm faded film with heavy grain”, one previewed with its stack](docs/images/studio-agent.jpg)
+![NeoAgent's proposal for “pencil sketch on rough paper with a torn edge”: a pencil study, a torn edge and rough paper, previewed on the photo with its stack](docs/images/studio-agent.jpg)
 
 - **Library** (left): every node by level, searchable by name, tag, family or description, with
   thumbnails rendered on your picture. Click to select, Ctrl-click to mark nodes for blending,

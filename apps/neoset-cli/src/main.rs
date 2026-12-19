@@ -2,6 +2,36 @@
 //! node is built, ask NeoAgent for a look, script the NeoDAG with the same commands the studio
 //! uses, export PhotoCraft plug-ins, and generate the reference documentation.
 
+/// `println!` that ends the program quietly when the reader has gone away (for example
+/// `neoset list | head`), instead of panicking on the closed pipe.
+macro_rules! say {
+    () => {
+        $crate::emit(format_args!("\n"))
+    };
+    ($($arg:tt)*) => {
+        $crate::emit(format_args!("{}\n", format_args!($($arg)*)))
+    };
+}
+
+/// `print!` with the same care as [`say!`].
+macro_rules! say_raw {
+    ($($arg:tt)*) => {
+        $crate::emit(format_args!($($arg)*))
+    };
+}
+
+/// Writes to standard output; a closed pipe ends the program successfully, other errors are reported once.
+fn emit(args: std::fmt::Arguments<'_>) {
+    use std::io::Write;
+    if let Err(e) = std::io::stdout().lock().write_fmt(args) {
+        if e.kind() == std::io::ErrorKind::BrokenPipe {
+            std::process::exit(0);
+        }
+        eprintln!("neoset: cannot write the output: {e}");
+        std::process::exit(1);
+    }
+}
+
 mod docs;
 
 use std::collections::BTreeMap;
@@ -93,7 +123,7 @@ fn main() -> ExitCode {
         Err(e) => return fail(&e),
     };
     if args.words.is_empty() || args.flag("-h") || args.flag("--help") || args.words[0] == "help" {
-        println!("{HELP}");
+        say!("{HELP}");
         return ExitCode::SUCCESS;
     }
     let cmd = args.words.remove(0);
@@ -178,7 +208,7 @@ fn list(g: &Graph, args: &Args) {
         .collect();
     rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
     for (level, n) in &rows {
-        println!("{:<26} {:<10} {:<28} {}", n.id, level_name(*level), n.name, n.description);
+        say!("{:<26} {:<10} {:<28} {}", n.id, level_name(*level), n.name, n.description);
     }
     eprintln!("{} nodes", rows.len());
 }
@@ -199,22 +229,22 @@ fn hex(c: [f32; 3]) -> String {
 
 fn show(g: &Graph, args: &Args) -> Result<(), String> {
     let n = node_arg(g, args)?;
-    println!("{} ({})  ·  {}", n.name, n.id, level_name(g.level(&n.id)));
+    say!("{} ({})  ·  {}", n.name, n.id, level_name(g.level(&n.id)));
     if !n.description.is_empty() {
-        println!("{}", n.description);
+        say!("{}", n.description);
     }
     if !n.tags.is_empty() {
-        println!("tags: {}", n.tags.join(", "));
+        say!("tags: {}", n.tags.join(", "));
     }
     let settings = n.settings();
     if !settings.is_empty() {
-        println!("\n{}:", if n.is_genesis() { "settings" } else { "macros" });
+        say!("\n{}:", if n.is_genesis() { "settings" } else { "macros" });
         for s in settings {
-            println!("  {:<14} {:<22} {}", s.key, s.name, describe_spec(s));
+            say!("  {:<14} {:<22} {}", s.key, s.name, describe_spec(s));
         }
     }
     if !n.is_genesis() {
-        println!(
+        say!(
             "\npaths ({}):",
             match n.mode() {
                 neodag::Mode::Chain => "chain: each on the result of the one before",
@@ -228,19 +258,19 @@ fn show(g: &Graph, args: &Args) -> Result<(), String> {
                 neodag::Binding::Link(l) => format!("{:.0}–{:.0}% by {}", l.from * 100.0, l.to * 100.0, l.macro_key),
             };
             let off = if e.enabled { "" } else { "  (off)" };
-            println!("  {}. {name}  {opacity} {}{off}  [edge {}]", i + 1, e.blend.label(), e.id);
+            say!("  {}. {name}  {opacity} {}{off}  [edge {}]", i + 1, e.blend.label(), e.id);
             for (k, b) in &e.values {
                 let v = match b {
                     neodag::Binding::Const(v) => serde_json::to_string(v).unwrap_or_default(),
                     neodag::Binding::Link(l) => format!("{} → {} by {}", l.from, l.to, l.macro_key),
                 };
-                println!("       {k} = {v}");
+                say!("       {k} = {v}");
             }
         }
         let users = g.parents(&n.id);
         if !users.is_empty() {
             let names: Vec<&str> = users.iter().filter_map(|(p, _)| g.node(p)).map(|p| p.name.as_str()).collect();
-            println!("\nused by: {}", names.join(", "));
+            say!("\nused by: {}", names.join(", "));
         }
     }
     Ok(())
@@ -250,7 +280,7 @@ fn stack(g: &Graph, args: &Args) -> Result<(), String> {
     let n = node_arg(g, args)?;
     let depth = args.opt("--depth").and_then(|d| d.parse().ok()).unwrap_or(12);
     let b = neodag::stack::build(g, &n.id, depth).ok_or("no stack")?;
-    print!("{}", neodag::stack::render_text(&b));
+    say_raw!("{}", neodag::stack::render_text(&b));
     Ok(())
 }
 
@@ -339,10 +369,10 @@ fn agent(mut g: Graph, args: &Args) -> Result<(), String> {
     }
     .map_err(|e| e.to_string())?;
     for (i, p) in proposals.iter().enumerate() {
-        println!("\n{}. {} — {} ({:.0}% match)", i + 1, p.name, p.variant.label(), p.confidence * 100.0);
-        print!("{}", p.stack_text());
+        say!("\n{}. {} — {} ({:.0}% match)", i + 1, p.name, p.variant.label(), p.confidence * 100.0);
+        say_raw!("{}", p.stack_text());
         if !p.notes.is_empty() {
-            println!("   {}", p.notes.join(" "));
+            say!("   {}", p.notes.join(" "));
         }
     }
     if let Some(k) = args.opt("--add") {
@@ -371,7 +401,7 @@ fn run(mut g: Graph, args: &Args) -> Result<(), String> {
     for (i, c) in list.into_iter().enumerate() {
         let cmd: Command = serde_json::from_value(c).map_err(|e| format!("command {}: {e}", i + 1))?;
         let outcome = cmd.apply(&mut g).map_err(|e| format!("command {} ({}): {e}", i + 1, cmd.id()))?;
-        println!("{:>3}. {:<24} {}", i + 1, cmd.id(), outcome.message);
+        say!("{:>3}. {:<24} {}", i + 1, cmd.id(), outcome.message);
     }
     match args.opt("--out") {
         Some(out) => save(&g, out),
@@ -395,12 +425,12 @@ fn plugin(g: &Graph, args: &Args) -> Result<(), String> {
     eprintln!("making {} and running it the way PhotoCraft will…", meta.name);
     let e = photocraft_neoset::export_checked(PLUGIN_TEMPLATE, g, &n.id, meta).map_err(|e| e.to_string())?;
     std::fs::write(out, &e.module).map_err(|err| format!("{out}: {err}"))?;
-    println!("{out}: {} bytes", e.module.len());
+    say!("{out}: {} bytes", e.module.len());
     if let Some(c) = e.cost {
-        println!("cost: about {:.0} instructions per RGBA pixel, {:.0}% of PhotoCraft's allowance", c.per_pixel, c.budget_share() * 100.0);
+        say!("cost: about {:.0} instructions per RGBA pixel, {:.0}% of PhotoCraft's allowance", c.per_pixel, c.budget_share() * 100.0);
     }
     for w in &e.warnings {
-        println!("note: {w}");
+        say!("note: {w}");
     }
     Ok(())
 }
@@ -416,10 +446,10 @@ fn check(args: &Args) -> Result<(), String> {
         *by_level.entry(*l).or_default() += 1;
     }
     let summary: Vec<String> = by_level.iter().map(|(l, n)| format!("{n} {}", level_name(*l))).collect();
-    println!("valid NeoDAG: {}", summary.join(", "));
+    say!("valid NeoDAG: {}", summary.join(", "));
     let frame: Vec<&str> = g.nodes().filter(|n| !n.is_genesis() && g.needs_full_frame(&n.id)).map(|n| n.id.as_str()).collect();
     if !frame.is_empty() {
-        println!("{} nodes need the whole frame and cannot become PhotoCraft plug-ins: {}", frame.len(), frame.join(", "));
+        say!("{} nodes need the whole frame and cannot become PhotoCraft plug-ins: {}", frame.len(), frame.join(", "));
     }
     Ok(())
 }

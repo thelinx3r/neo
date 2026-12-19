@@ -14,12 +14,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use neodag::{Graph, NodeId, catalog};
+use neodag::{Category, Graph, NodeId, catalog};
 use neofx::{RenderError, Renderer};
 
 use crate::descriptor::{Descriptor, Dim};
 use crate::lexicon::Kind;
-use crate::library::Library;
+use crate::library::{Library, Profile};
 use crate::probe::{Probe, Step};
 use crate::retrieval::{Index, Relevance};
 use crate::text::{Hit, Intent, stem};
@@ -155,6 +155,22 @@ fn mask(anchor: bool, t: &Target, d: usize) -> f32 {
     if anchor && !t.mentioned[d] { 0.0 } else { 1.0 }
 }
 
+/// Whether a node only adjusts light, colour, the lens or grain, and so can quietly balance a
+/// stack without changing what it is.
+fn fine_tuner(p: &Profile) -> bool {
+    p.ops.iter().all(|op| {
+        catalog().get(op).is_some_and(|s| matches!(s.category, Category::Light | Category::Color | Category::Optics | Category::Film))
+    })
+}
+
+/// The stems a prompt hit stands for: the words that named it and the tags it points at.
+fn hit_words(h: &Hit) -> Vec<String> {
+    let mut v: Vec<String> = h.words.split(' ').map(stem).chain(h.concept.tags.iter().map(|t| stem(t))).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
 /// Chooses nodes and strengths (steps 1 and 2). Returns them with the target that is left for
 /// the strengths to meet: once a named look is in, the loose descriptions it answers are dropped
 /// and only the precise requests remain.
@@ -181,24 +197,45 @@ pub fn choose(lib: &Library, g: &Graph, target: &Target, search: Option<(&Index,
     };
     // Phase 1: the nodes the prompt names, used for what they are.
     if let Some((ix, it)) = search {
-        let rels = ix.score(&it.terms, &covered, &it.forbidden_terms);
-        let mut named: Vec<(&NodeId, &Relevance)> =
-            cands.iter().filter_map(|id| rels.get(*id).map(|r| (*id, r))).filter(|(_, r)| r.score >= ANCHOR).collect();
-        named.sort_by(|a, b| b.1.score.total_cmp(&a.1.score).then_with(|| a.0.cmp(b.0)));
-        let top = named.first().map_or(0.0, |(_, r)| r.score);
-        for (id, rel) in named {
-            if picked.len() >= opts.max_anchors || rel.score < 0.75 * top {
+        // Each further anchor must answer words the ones before it left open ("pencil sketch on
+        // rough paper with a torn edge" names three things), so relevance is scored again, with
+        // the answered words counting less, after every pick.
+        let mut top = 0.0f32;
+        while picked.len() < opts.max_anchors {
+            let rels = ix.score(&it.terms, &covered, &it.forbidden_terms);
+            let mut named: Vec<(&NodeId, &Relevance)> = cands
+                .iter()
+                .filter_map(|id| rels.get(*id).map(|r| (*id, r)))
+                .filter(|(_, r)| r.score >= ANCHOR && r.matched.iter().any(|m| !covered.contains(m)))
+                .collect();
+            named.sort_by(|a, b| b.1.score.total_cmp(&a.1.score).then_with(|| a.0.cmp(b.0)));
+            // A node named in the prompt but working against what it was named for ("less
+            // contrast" and a contrast boost) is not used. Only what it answers counts: an oil
+            // painting is not turned down because the same prompt also asks for warmth, and a
+            // node named for a look is taken at its word unless the prompt turned that look
+            // around. A node found by a word the vocabulary does not know is held to it all.
+            let against = |id: &NodeId, rel: &Relevance| {
+                let answers = |h: &&Hit| hit_words(h).iter().any(|w| rel.matched.contains(w));
+                let own = if it.hits.iter().any(|h| answers(&h)) {
+                    Target::from_hits(it.hits.iter().filter(|h| answers(h) && h.sign < 0.0))
+                } else {
+                    target.clone()
+                };
+                let u = &units[id];
+                (0..N).filter(|d| own.mentioned[*d]).map(|d| own.weight[d] * u[d] * own.delta[d]).sum::<f32>() < 0.0
+            };
+            let Some((id, rel)) = named.into_iter().find(|(id, rel)| independent(&picked, id) && !against(id, rel)) else {
+                break;
+            };
+            // The first anchor sets the bar: a second one that only half answers what is left
+            // is a guess, not something the prompt asked for.
+            if picked.is_empty() {
+                top = rel.score;
+            } else if rel.score < 0.5 * top {
                 break;
             }
-            if !independent(&picked, id) {
-                continue;
-            }
-            // A node named in the prompt but working against it ("less contrast" and a contrast
-            // boost) is not used.
+            let rel = rel.clone();
             let u = &units[id];
-            if (0..N).filter(|d| target.mentioned[*d]).map(|d| target.weight[d] * u[d] * target.delta[d]).sum::<f32>() < 0.0 {
-                continue;
-            }
             let p = &lib.profiles[id];
             // The more clearly a node is named, the more of it is kept.
             let lo = (ANCHOR_MIN + 0.9 * (rel.score - ANCHOR)).clamp(ANCHOR_MIN, 0.85).min(p.s_ref);
@@ -207,14 +244,22 @@ pub fn choose(lib: &Library, g: &Graph, target: &Target, search: Option<(&Index,
                 r[d] -= s * u[d] * mask(true, target, d);
             }
             covered.extend(rel.matched.iter().cloned());
-            picked.push(Choice { node: id.clone(), strength: s, lo, anchor: true, relevance: rel.clone() });
+            // What a node clearly answers is answered as a whole: the other words that describe
+            // the same thing no longer make the rest of the prompt look unanswered.
+            for h in &it.hits {
+                let words = hit_words(h);
+                if words.iter().filter(|w| rel.matched.contains(w)).count() >= words.len().min(2) {
+                    covered.extend(words);
+                }
+            }
+            picked.push(Choice { node: id.clone(), strength: s, lo, anchor: true, relevance: rel });
         }
     }
     // Phase 2: what the prompt still asks for, fitted in Look Space.
     let mut target = target.clone();
     if let (false, Some((_, it))) = (picked.is_empty(), search) {
         let answered = |h: &Hit| {
-            let words: Vec<String> = h.words.split(' ').map(stem).chain(h.concept.tags.iter().map(|t| stem(t))).collect();
+            let words = hit_words(h);
             picked.iter().any(|c| c.relevance.matched.iter().any(|m| words.contains(m)))
         };
         target = Target::from_hits(it.hits.iter().filter(|h| h.forbid || h.concept.kind == Kind::Attribute || !answered(h)));
@@ -238,6 +283,11 @@ pub fn choose(lib: &Library, g: &Graph, target: &Target, search: Option<(&Index,
             let p = &lib.profiles[*id];
             let u = &units[id];
             let rel = rels.get(*id).cloned().unwrap_or_default();
+            // For a prompt, a block that answers none of its words only fine-tunes light,
+            // colour, lens and grain: blinds or a melt are never brought in to lower contrast.
+            if search.is_some() && rel.score < 0.1 && !fine_tuner(p) {
+                continue;
+            }
             let anchor = false;
             let (mut num, mut den) = (0.0f32, 0.0f32);
             for d in 0..N {

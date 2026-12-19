@@ -9,7 +9,7 @@ values.
 There are two kinds of node.
 
 - **Genesis nodes** (`g.*`) are the foundation: one image operation each, such as Exposure, Split Tone,
-  Film Grain or Slice Shift, with its own typed settings. There are 68, in seven families, listed in
+  Film Grain or Slice Shift, with its own typed settings. There are 90, in nine families, listed in
   the [genesis reference](genesis.md). They are always present and cannot be changed or deleted.
 - **Composite nodes** are built from other nodes through paths. Every node of the stock library, every
   node you make and every node NeoAgent proposes is a composite.
@@ -19,15 +19,15 @@ nodes it uses. The stock library names its levels:
 
 | Level | Name | What it holds | Stock |
 |---|---|---|---|
-| 0 | Genesis | single operations | 68 |
-| 1 | Micro | one operation with carefully chosen values (*Matte Fade*, *Fine Grain*) | 105 |
-| 2 | Component | a few micro settings working together (*Teal & Orange*, *Neon Grade*) | 36 |
-| 3 | Look | a complete aesthetic (*Cyber Neon*, *Detective Noir*) | 18 |
-| 4 | Signature | looks combined and tuned (*LINXEN Signature*, *Neon Noir*) | 11 |
-| 5 | Opus | signatures blended (*LINXEN Odyssey*) | 1 |
+| 0 | Genesis | single operations | 90 |
+| 1 | Micro | one operation with carefully chosen values (*Matte Fade*, *Fine Grain*) | 158 |
+| 2 | Component | a few micro settings working together (*Teal & Orange*, *Neon Tubes*) | 66 |
+| 3 | Look | a complete aesthetic (*Cyber Neon*, *Detective Noir*) | 45 |
+| 4 | Signature | looks combined and tuned (*LINXEN Signature*, *Neon Noir*) | 17 |
+| 5 | Opus | signatures blended (*LINXEN Odyssey*, *LINXEN Atlas*) | 2 |
 
 Levels are a consequence, not a rule: a node may use a node from any level below it, not only the
-next one (LINXEN Signature, at level 4, uses the micro setting *Fine Grain* directly), and there is no
+next one (LINXEN Signature, at level 4, uses the micro settings *Holo Foil* and *Slice Tear* directly), and there is no
 top level. Blend two signatures and you have level 6.
 
 The only structural rule is that the graph stays acyclic: a node can never use itself, directly or
@@ -76,7 +76,7 @@ included, can be a **link** to a macro instead of a fixed value:
 
 As the macro goes from its lowest to its highest value, the setting goes from `from` to `to` along the
 curve (`linear`, `smooth`, `easeIn`, `easeOut`). One macro can drive many settings in many paths, so a
-whole look gets a few meaningful knobs (LINXEN Signature has *Energy*, *Glitch* and *Grain*), and a
+whole look gets a few meaningful knobs (LINXEN Signature has *Energy*, *Holo* and *Glitch*), and a
 node above it sets those knobs on its own path: configurations all the way up.
 
 ## Stacks
@@ -88,14 +88,20 @@ of. A block used by other nodes too is marked as shared. `neoset stack NODE` pri
 
 ```
 [L4] LINXEN Signature · chain
-├─[L3] Cyber Neon · chain
-│  ├─[L1] Neon Edges · chain  32%  Screen
-│  ├─[L2] Neon Grade · chain
-│  ├─[L1] RGB Split · chain
-│  └─[L1] Fine Scanlines · chain
-├─[L1] Matte Fade · chain
-├─[L1] Slice Tear · chain
-└─[L1] Fine Grain · chain
+├─[L3] Cyber Neon · mix
+│  ├─[L2] Neon Night · chain
+│  │  ├─[L0] Gradient Map  88%
+│  │  └─[L1] Fine Scanlines · chain
+│  │     └─[L0] Scanlines
+│  └─[L2] Neon Tubes · chain  85%  Screen
+│     ├─[L1] Neon Edges · chain
+│     │  └─[L0] Edges
+│     ├─[L0] Gradient Map
+│     └─[L0] Bloom
+├─[L1] Holo Foil · chain  54%  Color
+│  └─[L0] Holo Foil
+└─[L1] Slice Tear · chain
+   └─[L0] Slice Shift
 ```
 
 ## Commands

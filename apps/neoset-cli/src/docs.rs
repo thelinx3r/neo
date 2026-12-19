@@ -12,7 +12,7 @@ pub fn print(g: &Graph, what: &str) -> Result<(), String> {
         "commands" => commands(),
         _ => return Err("docs takes genesis, stock or commands".into()),
     };
-    print!("{text}");
+    say_raw!("{text}");
     Ok(())
 }
 

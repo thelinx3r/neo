@@ -262,7 +262,8 @@ fn title(words: &[String]) -> String {
 }
 
 fn prompt_name(intent: &Intent) -> String {
-    let skip = |t: &str| lexicon::STOP.contains(&t) || lexicon::NEGATE.contains(&t) || t.bytes().all(|b| b.is_ascii_digit());
+    // "No" stays: "warm and moody but no grain" is not a grainy look.
+    let skip = |t: &str| lexicon::STOP.contains(&t) || t.bytes().all(|b| b.is_ascii_digit());
     let mut words: Vec<String> = Vec::new();
     for t in text::normalize(&intent.prompt) {
         if !skip(&t) && !words.contains(&t) {
@@ -373,9 +374,15 @@ impl Agent {
         }
 
         let looks = intent.hits.iter().filter(|h| !h.forbid && h.concept.kind == lexicon::Kind::Look).count();
-        let base = Options { max_anchors: looks.clamp(1, 2), ..Options::default() };
+        let base = Options { max_anchors: looks.clamp(1, 3), ..Options::default() };
         let balanced = compose::choose(&self.library, g, &target, Some((&index, &intent)), &base);
-        let first = balanced.0.first().map(|c| c.node.clone());
+        // The alternative is built around a different main ingredient: the block the stack opens
+        // with, not a finishing touch such as a border.
+        let first = {
+            let mut picks = balanced.0.clone();
+            compose::order(&self.library, g, &mut picks);
+            picks.first().map(|c| c.node.clone())
+        };
         let mut runs = vec![(Variant::Balanced, balanced)];
         let fine = Options { max_level: Some(2), relevance_weight: 0.2, max_picks: 7, ..base.clone() };
         runs.push((Variant::FineGrained, compose::choose(&self.library, g, &target, Some((&index, &intent)), &fine)));
@@ -412,6 +419,9 @@ impl Agent {
                 after,
             });
         }
+        // Another way that lands far short of the best one is noise, not a choice.
+        let best = out.iter().map(|p| p.confidence).fold(0.0f32, f32::max);
+        out.retain(|p| p.variant == Variant::Balanced || p.confidence >= (best - 0.3).min(0.6));
         if out.is_empty() {
             let unknown = if intent.unknown.is_empty() { vec![intent.prompt.clone()] } else { intent.unknown.clone() };
             let suggestions = unknown.iter().flat_map(|w| text::suggestions(w, 3)).map(str::to_owned).collect();

@@ -10,8 +10,11 @@
 //! - **Scale-true**: lengths come through [`Ctx::px`], so a reduced preview matches the full render.
 //! - **Total**: any finite settings give finite pixels; nothing panics.
 
+pub mod distort;
+pub mod draw;
 pub mod glitch;
 pub mod optics;
+pub mod print;
 pub mod style;
 pub mod tone;
 
@@ -62,6 +65,17 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "emboss" => style::emboss,
         "kuwahara" => style::kuwahara,
         "crt_mask" => style::crt_mask,
+        "hatching" => draw::hatching,
+        "stipple" => draw::stipple,
+        "ascii" => draw::ascii,
+        "sketch" => draw::sketch,
+        "chrome" => style::chrome,
+        "holo_foil" => style::holo_foil,
+        // Print
+        "spot_inks" => print::spot_inks,
+        "ink_spread" => print::ink_spread,
+        "paper" => print::paper,
+        "border" => print::border,
         // Optics
         "blur" => optics::blur,
         "sharpen" => optics::sharpen,
@@ -75,22 +89,35 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "motion_blur" => optics::motion_blur,
         "radial_blur" => optics::radial_blur,
         "light_leak" => optics::light_leak,
+        "star_glints" => optics::star_glints,
+        // Distort
+        "wave_warp" => distort::wave_warp,
+        "noise_warp" => distort::noise_warp,
+        "mirror" => distort::mirror,
+        "kaleidoscope" => distort::kaleidoscope,
+        "water_rings" => distort::water_rings,
+        "fluted_glass" => distort::fluted_glass,
+        "prism" => distort::prism,
+        "diffuse" => distort::diffuse,
+        "tiles" => distort::tiles,
+        "vortex" => distort::vortex,
+        "pinch" => distort::pinch,
+        "polar_wrap" => distort::polar_wrap,
         // Glitch
         "rgb_shift" => glitch::rgb_shift,
         "pixel_sort" => glitch::pixel_sort,
         "scanlines" => glitch::scanlines,
         "slice_shift" => glitch::slice_shift,
         "block_glitch" => glitch::block_glitch,
-        "wave_warp" => glitch::wave_warp,
-        "noise_warp" => glitch::noise_warp,
         "bit_crush" => glitch::bit_crush,
         "data_bend" => glitch::data_bend,
         "jpeg_rot" => glitch::jpeg_rot,
         "interlace" => glitch::interlace,
+        "tile_slip" => glitch::tile_slip,
+        "echo" => glitch::echo,
+        "tone_displace" => glitch::tone_displace,
         "chroma_bleed" => glitch::chroma_bleed,
         "tracking_noise" => glitch::tracking_noise,
-        "mirror" => glitch::mirror,
-        "kaleidoscope" => glitch::kaleidoscope,
         // Film
         "grain" => optics::grain,
         "noise" => optics::noise,

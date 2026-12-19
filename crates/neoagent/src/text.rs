@@ -182,13 +182,14 @@ pub fn parse(prompt: &str) -> Intent {
         let t = tokens[i].as_str();
         let modifier = find(NEGATE, t) || find(LESS, t) || find(MORE, t) || find(STRONGER, t) || find(WEAKER, t);
         if matched.is_none() && !modifier && !find(STOP, t) && t.len() >= 5 && !t.bytes().all(|b| b.is_ascii_digit()) {
-            // A typing mistake? Allow one edit (two for long words).
+            // A typing mistake? Allow one edit (two for long words). A slip of the keys keeps a
+            // word about as long as it was: "sticker" is not "sick".
             let max = if t.len() >= 8 { 2 } else { 1 };
             let best = v
                 .words
                 .iter()
                 .map(|(raw, st, ci)| (edit_distance(t, raw).min(edit_distance(&stems[i], st)), raw, *ci))
-                .filter(|(d, raw, _)| *d <= max && raw.len() >= 4)
+                .filter(|(d, raw, _)| *d <= max && raw.len() >= 4 && raw.len().abs_diff(t.len()) <= max)
                 .min_by_key(|(d, raw, _)| (*d, raw.len()));
             if let Some((_, raw, ci)) = best {
                 matched = Some((1, ci, Some(raw.clone())));
@@ -207,7 +208,8 @@ pub fn parse(prompt: &str) -> Intent {
                 hits.push(Hit { concept: c, weight: mult, sign, forbid, words, corrected });
             }
             // Words asked against ("no grain", "less contrast") do not search the library.
-            for s in &stems[i..i + k] {
+            // Small words inside a phrase ("black and white") say nothing about a node.
+            for (s, _) in stems[i..i + k].iter().zip(&tokens[i..i + k]).filter(|(_, t)| !find(STOP, t)) {
                 *terms.entry(s.clone()).or_default() += if forbid || sign < 0.0 { 0.0 } else { 1.0 };
             }
             i += k;

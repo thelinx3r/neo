@@ -67,6 +67,33 @@ fn prompts_become_stacks_that_do_what_they_say() {
 }
 
 #[test]
+fn every_thing_a_prompt_names_gets_a_block_of_its_own() {
+    let g = stock();
+    let mut agent = Agent::new();
+    let tagged = |p: &Proposal, tag: &str| {
+        p.blocks.iter().any(|b| matches!(&b.source, Source::Existing(id) if g.node(id).is_some_and(|n| n.tags.iter().any(|t| t == tag))))
+    };
+
+    // Three things named: the drawing, the paper and the edge. None is left to a near miss.
+    let v = agent.from_prompt(&g, "pencil sketch on rough paper with a torn edge", None).expect("proposals");
+    let p = balanced(&v);
+    for tag in ["pencil", "paper", "torn"] {
+        assert!(tagged(p, tag), "{tag}: {}", p.stack_text());
+    }
+    assert!(p.blocks.len() <= 5, "{}", p.stack_text());
+
+    // A look named alongside a colour is not dropped for not being that colour.
+    let v = agent.from_prompt(&g, "oil painting with gold frame", None).expect("proposals");
+    assert!(tagged(balanced(&v), "oil"), "{}", balanced(&v).stack_text());
+    let v = agent.from_prompt(&g, "comic book halftone with bold ink", None).expect("proposals");
+    assert!(tagged(balanced(&v), "comic"), "{}", balanced(&v).stack_text());
+
+    // Small words inside a phrase are not searched for.
+    let v = agent.from_prompt(&g, "moody teal and orange cinema", None).expect("proposals");
+    assert!(v.iter().all(|p| !p.stack_text().contains("“and”")), "{}", balanced(&v).stack_text());
+}
+
+#[test]
 fn a_proposal_becomes_a_connected_renderable_node() {
     let mut g = stock();
     let mut agent = Agent::new();

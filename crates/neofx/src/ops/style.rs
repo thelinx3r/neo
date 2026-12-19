@@ -2,7 +2,7 @@
 
 use super::tone::bayer;
 use super::{gen_xy, luma_plane, map, map_xy};
-use crate::color::{hsl_to_rgb, luma, oklab_to_rgb, rgb_to_oklab, smoothstep};
+use crate::color::{hsl_to_rgb, hue_color, luma, mix, oklab_to_rgb, rgb_to_oklab, smoothstep};
 use crate::image::{Ctx, Image};
 use crate::{noise, par};
 use neodag::Params;
@@ -194,10 +194,14 @@ pub fn pixelate(img: &Image, p: &Params, ctx: &Ctx) -> Image {
 
 /// Sobel gradient of the luma plane: `(gx, gy)` at every pixel.
 fn sobel(img: &Image) -> Vec<(f32, f32)> {
-    let l = luma_plane(img);
-    let (w, h) = (img.width as isize, img.height as isize);
+    sobel_plane(&luma_plane(img), img.width, img.height)
+}
+
+/// Sobel gradient of a plane of `w × h` values.
+fn sobel_plane(l: &[f32], width: usize, height: usize) -> Vec<(f32, f32)> {
+    let (w, h) = (width as isize, height as isize);
     let at = |x: isize, y: isize| l[(y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize];
-    par::build(img.width, img.height, (0.0f32, 0.0f32), |y, row| {
+    par::build(width, height, (0.0f32, 0.0f32), |y, row| {
         let y = y as isize;
         for (x, o) in row.iter_mut().enumerate() {
             let x = x as isize;
@@ -208,10 +212,19 @@ fn sobel(img: &Image) -> Vec<(f32, f32)> {
     })
 }
 
-pub fn edge_detect(img: &Image, p: &Params, _: &Ctx) -> Image {
-    let k = p.f("strength");
-    let g = sobel(img);
+pub fn edge_detect(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let w = img.width;
+    // Smoothing first keeps only the contours of the given size, the same at any resolution; the
+    // gradient of a softened edge is lower, so the strength is scaled back up to match.
+    let sigma = ctx.px(p.num("smooth"));
+    let (g, gain) = if sigma > 0.3 {
+        let mut l = luma_plane(img);
+        crate::blur::blur_plane(&mut l, w, img.height, sigma);
+        (sobel_plane(&l, w, img.height), (1.25 * sigma).max(1.0))
+    } else {
+        (sobel(img), 1.0)
+    };
+    let k = p.f("strength") * gain;
     match p.text("mode") {
         "ink" => map_xy(img, |x, y, c| {
             let (gx, gy) = g[y * w + x];
@@ -340,4 +353,102 @@ pub fn crt_mask(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         }
         o
     })
+}
+
+/// A smoothed luma plane and its slope (central differences), for relief lighting.
+fn relief_plane(img: &Image, smooth: f32) -> (Vec<f32>, Vec<(f32, f32)>) {
+    let (w, h) = (img.width, img.height);
+    let mut l = luma_plane(img);
+    crate::blur::blur_plane(&mut l, w, h, smooth);
+    let at = |x: isize, y: isize| l[(y.clamp(0, h as isize - 1) as usize) * w + x.clamp(0, w as isize - 1) as usize];
+    let mut g = Vec::with_capacity(w * h);
+    for y in 0..h as isize {
+        for x in 0..w as isize {
+            g.push(((at(x + 1, y) - at(x - 1, y)) * 0.5, (at(x, y + 1) - at(x, y - 1)) * 0.5));
+        }
+    }
+    (l, g)
+}
+
+pub fn chrome(img: &Image, p: &Params, ctx: &Ctx) -> Image {
+    let bands = p.f("bands");
+    let relief = p.f("relief");
+    let phase = p.f("phase") / 360.0;
+    let tint = p.color("tint");
+    let (l, g) = relief_plane(img, ctx.px(p.num("smooth")));
+    // Slopes are per buffer pixel: a reduced preview has steeper ones, so scale them back.
+    let k = relief * 9.0 * ctx.scale;
+    let w = img.width;
+    map_xy(img, move |x, y, c| {
+        let i = y * w + x;
+        let (gx, gy) = g[i];
+        // Light from the top left glances off the relief.
+        let lit = (-gx - gy) * k * 4.0;
+        let t = l[i].clamp(0.0, 1.0) * bands + phase + lit * 0.35;
+        let v = 0.5 + 0.5 * crate::fast::cos_turns(t);
+        let spec = crate::fast::pow(v, 12.0);
+        let base = (v * 0.85 + lit * 0.5).clamp(0.0, 1.0);
+        [(base * tint[0] + spec * 0.6).min(1.0), (base * tint[1] + spec * 0.6).min(1.0), (base * tint[2] + spec * 0.6).min(1.0), c[3]]
+    })
+}
+
+pub fn holo_foil(img: &Image, p: &Params, ctx: &Ctx) -> Image {
+    let freq = p.f("frequency");
+    let shift = p.f("shift") / 360.0;
+    let (sn, cs) = p.f("angle").to_radians().sin_cos();
+    let sheen = p.f("sheen");
+    let relief = p.f("relief");
+    let strength = p.f("strength");
+    let (l, g) = relief_plane(img, ctx.px(p.num("smooth")));
+    let k = relief * 9.0 * ctx.scale;
+    let w = img.width;
+    let c2 = *ctx;
+    map_xy(img, move |x, y, c| {
+        let i = y * w + x;
+        let (u, v) = c2.uv(x, y);
+        let (gx, gy) = g[i];
+        // Hue runs with tone, sweeps across the frame, and bends with the relief.
+        let sweep = (u as f32 * cs + v as f32 * sn) * sheen;
+        let t = l[i] * freq + sweep + (gx * cs + gy * sn) * k * 6.0 + shift;
+        let hue = hue_color(t.rem_euclid(1.0) * 360.0);
+        let lum = l[i].clamp(0.0, 1.0);
+        // A pearly foil: pastel rainbow over the tones, brightest on the highlights.
+        let foil = [0, 1, 2].map(|j| (lum * 0.55 + 0.45) * mix(1.0, hue[j], 0.7));
+        [mix(c[0], foil[0], strength), mix(c[1], foil[1], strength), mix(c[2], foil[2], strength), c[3]]
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neodag::{Value, catalog};
+
+    #[test]
+    fn smoothing_keeps_big_contours_and_drops_fine_texture() {
+        // A big step from dark to light, under a fine two-pixel checker texture.
+        let (w, h) = (64usize, 48usize);
+        let data = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let v = if x < w / 2 { 0.25 } else { 0.75 } + if (x / 2 + y / 2) % 2 == 0 { 0.06 } else { -0.06 };
+                [v, v, v, 1.0]
+            })
+            .collect();
+        let img = Image::from_pixels(w, h, data);
+        let ctx = Ctx::full(&img);
+        let mut p = catalog().get("edge_detect").map(|s| Params::defaults(&s.params)).unwrap_or_default();
+        p.set("mode", Value::Text("glow".into()));
+        p.set("strength", Value::Num(1.0));
+        let probe = |p: &Params| {
+            let out = edge_detect(&img, p, &ctx);
+            let at = |x: usize| luma(out.data[(h / 2) * w + x]) / luma(img.data[(h / 2) * w + x]).max(1e-3);
+            (at(w / 4), at(w / 2))
+        };
+        let (texture_sharp, edge_sharp) = probe(&p);
+        p.set("smooth", Value::Num(2.5));
+        let (texture_smooth, edge_smooth) = probe(&p);
+        assert!(texture_smooth < texture_sharp * 0.5, "the texture still shows: {texture_smooth} vs {texture_sharp}");
+        assert!(edge_smooth > texture_smooth * 4.0, "the contour faded into the texture: {edge_smooth} vs {texture_smooth}");
+        assert!(edge_sharp > 0.0);
+    }
 }

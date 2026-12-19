@@ -102,9 +102,15 @@ pub fn show(ui: &mut Ui, st: &mut GraphState, view: &View<'_>, rev: u64, out: &m
             ui.painter().circle_filled(r.center(), 4.0, theme::category_color(Some(c)));
             ui.label(RichText::new(tr(c.label())).small().color(TOKENS.text_weak));
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new(tr("Drag a node's ● onto another node to use it there")).small().color(TOKENS.text_weak));
-        });
+        // The hint goes only where it fits; on a narrow panel the legend comes first.
+        let hint = tr("Drag a node's ● onto another node to use it there");
+        let small = egui::TextStyle::Small.resolve(ui.style());
+        let width = ui.painter().layout_no_wrap(hint.to_string(), small, TOKENS.text_weak).size().x;
+        if ui.available_width() > width + 2.0 * ui.spacing().item_spacing.x {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(hint).small().color(TOKENS.text_weak));
+            });
+        }
     });
 
     let focus_root = if st.focus { view.selected.map(str::to_owned) } else { None };
