@@ -16,7 +16,10 @@ pub fn mix64(mut z: u64) -> u64 {
 /// Hash of a 2-D integer position, a seed and a channel/stream index.
 #[inline]
 pub fn hash3(x: i64, y: i64, seed: u64, stream: u64) -> u64 {
-    mix64((x as u64).wrapping_mul(0x8cb9_2ba7_2f3d_8dd7) ^ mix64((y as u64).wrapping_mul(0x9e6c_63d0_676a_9a99) ^ mix64(seed ^ stream.wrapping_mul(0xd6e8_feb8_6659_fd93))))
+    mix64(
+        (x as u64).wrapping_mul(0x8cb9_2ba7_2f3d_8dd7)
+            ^ mix64((y as u64).wrapping_mul(0x9e6c_63d0_676a_9a99) ^ mix64(seed ^ stream.wrapping_mul(0xd6e8_feb8_6659_fd93))),
+    )
 }
 
 /// Uniform in `[0, 1)`.

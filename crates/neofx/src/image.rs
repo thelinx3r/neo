@@ -33,7 +33,12 @@ impl Image {
 
     /// From interleaved 8-bit RGBA.
     pub fn from_rgba8(width: usize, height: usize, bytes: &[u8]) -> Self {
-        let data = bytes.chunks_exact(4).map(|p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, p[3] as f32 / 255.0]).collect();
+        let data = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, p[3] as f32 / 255.0])
+            .collect();
         Self::from_pixels(width, height, data)
     }
 

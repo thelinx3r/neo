@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::graph::{BlendMode, Binding, Edge, EdgeId, Graph, Mask, Mode, Node, NodeId, NodeKind, Origin};
+use crate::graph::{Binding, BlendMode, Edge, EdgeId, Graph, Mask, Mode, Node, NodeId, NodeKind, Origin};
 use crate::param::ParamSpec;
 
 /// A graph command. Serialised as `{"command": "neoset.node.create", ...params}`.
@@ -364,7 +364,8 @@ fn blend(g: &mut Graph, ids: &[NodeId], name: Option<&str>) -> Result<Outcome> {
         if let Some(inputs) = n.inputs_mut() {
             inputs.push(Edge::to(&ids[0]));
             let mut second = Edge::to(&ids[1]);
-            second.opacity = Binding::Link(crate::graph::Link { macro_key: "balance".into(), from: 0.0, to: 1.0, curve: crate::graph::Curve::Linear });
+            second.opacity =
+                Binding::Link(crate::graph::Link { macro_key: "balance".into(), from: 0.0, to: 1.0, curve: crate::graph::Curve::Linear });
             inputs.push(second);
         }
     } else if let Some(inputs) = n.inputs_mut() {

@@ -169,11 +169,7 @@ fn line(b: &Block, prefix: &str, last: bool, top: bool, out: &mut String) {
     }
     out.push_str(&s);
     out.push('\n');
-    let child_prefix = if top {
-        prefix.to_owned()
-    } else {
-        format!("{prefix}{}", if last { "   " } else { "│  " })
-    };
+    let child_prefix = if top { prefix.to_owned() } else { format!("{prefix}{}", if last { "   " } else { "│  " }) };
     for (i, c) in b.children.iter().enumerate() {
         line(c, &child_prefix, i + 1 == b.children.len(), false, out);
     }

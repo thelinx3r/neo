@@ -19,3 +19,4 @@ parallel = ["neofx/parallel"]
 neodag = { workspace = true }
 neofx = { workspace = true }
 serde = { workspace = true }
+thiserror = { workspace = true }

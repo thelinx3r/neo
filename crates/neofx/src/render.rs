@@ -78,6 +78,20 @@ impl Renderer {
     /// Renders node `id` with `values` (a genesis node's parameters, or a composite node's macro
     /// values; missing keys take their defaults) onto `input`.
     pub fn render(&mut self, graph: &Graph, id: &str, values: &Params, input: &Arc<Image>, ctx: &Ctx) -> Result<Arc<Image>, RenderError> {
+        self.render_hashed(graph, &structure_hashes(graph), id, values, input, ctx)
+    }
+
+    /// [`Renderer::render`] with the graph's [`structure_hashes`] computed once by the caller (for
+    /// many renders of an unchanged graph).
+    pub fn render_hashed(
+        &mut self,
+        graph: &Graph,
+        hashes: &BTreeMap<String, u64>,
+        id: &str,
+        values: &Params,
+        input: &Arc<Image>,
+        ctx: &Ctx,
+    ) -> Result<Arc<Image>, RenderError> {
         let node = graph.node(id).ok_or_else(|| RenderError::NoNode(id.to_owned()))?;
         let mut full = Params::defaults(node.settings());
         for (k, v) in &values.0 {
@@ -87,9 +101,8 @@ impl Renderer {
                 full.set(k, c);
             }
         }
-        let hashes = structure_hashes(graph);
         let ctx_hash = ctx_hash(ctx);
-        self.eval(graph, &hashes, ctx_hash, id, &full, input.clone(), ctx, 0)
+        self.eval(graph, hashes, ctx_hash, id, &full, input.clone(), ctx, 0)
     }
 
     fn eval(
@@ -203,7 +216,15 @@ fn mask_weight(m: &Mask, ctx: &Ctx, x: usize, y: usize, p: [f32; 4]) -> f32 {
 
 /// Composites `layer` over `below` with a blend mode, an opacity and an optional mask measured on
 /// `base` (what the path was applied to).
-pub fn composite(below: &Image, layer: &Image, base: &Image, mode: neodag::BlendMode, opacity: f32, mask: Option<&Mask>, ctx: &Ctx) -> Image {
+pub fn composite(
+    below: &Image,
+    layer: &Image,
+    base: &Image,
+    mode: neodag::BlendMode,
+    opacity: f32,
+    mask: Option<&Mask>,
+    ctx: &Ctx,
+) -> Image {
     let w = below.width;
     let data = par::build(w, below.height, [0.0f32; 4], |y, row| {
         for (x, o) in row.iter_mut().enumerate() {

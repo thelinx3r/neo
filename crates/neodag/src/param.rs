@@ -201,9 +201,7 @@ impl ParamSpec {
     pub fn coerce(&self, v: &Value) -> Result<Value, String> {
         match (&self.kind, v) {
             (ParamKind::Number { min, max, .. }, Value::Num(x)) if x.is_finite() => Ok(Value::Num(x.clamp(*min, *max))),
-            (ParamKind::Int { min, max, .. }, Value::Num(x)) if x.is_finite() => {
-                Ok(Value::Num(x.round().clamp(*min as f64, *max as f64)))
-            }
+            (ParamKind::Int { min, max, .. }, Value::Num(x)) if x.is_finite() => Ok(Value::Num(x.round().clamp(*min as f64, *max as f64))),
             (ParamKind::Number { .. } | ParamKind::Int { .. }, Value::Num(_)) => Err(format!("`{}` must be a finite number", self.key)),
             (ParamKind::Number { .. } | ParamKind::Int { .. }, Value::Bool(b)) => {
                 // A switch read as a number is 0 or 1, which is what a person typing it means.

@@ -49,7 +49,10 @@ fn land_and_sky(u: f64, v: f64, aspect: f64, horizon: f64) -> [f32; 3] {
         c[i] += s * (disc * 3.0 + glow);
     }
     // Clouds.
-    let cl = (noise::fbm(u * 3.2 * aspect, v * 11.0, 6, 3) as f32 - 0.12).max(0.0) * 1.5 * smoothstep(0.05, 0.4, v as f32) * (1.0 - smoothstep(0.42, 0.58, v as f32));
+    let cl = (noise::fbm(u * 3.2 * aspect, v * 11.0, 6, 3) - 0.12).max(0.0)
+        * 1.5
+        * smoothstep(0.05, 0.4, v as f32)
+        * (1.0 - smoothstep(0.42, 0.58, v as f32));
     c = mix3(c, [0.75, 0.66, 0.62], cl.min(0.7));
     // Mountains (hazy blue), then two green hills.
     let ridge = |base: f64, amp: f64, freq: f64, seed: u64| base - amp * (0.5 + 0.5 * noise::fbm(u * freq, 0.0, 5, seed) as f64);
@@ -58,7 +61,7 @@ fn land_and_sky(u: f64, v: f64, aspect: f64, horizon: f64) -> [f32; 3] {
     }
     let hill = ridge(horizon + 0.005, 0.07 * (1.2 - u), 3.0, 23);
     if v > hill {
-        let tex = 0.8 + 0.25 * noise::fbm(u * 120.0, v * 60.0, 3, 41) as f32;
+        let tex = 0.8 + 0.25 * noise::fbm(u * 120.0, v * 60.0, 3, 41);
         let lit = 1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.03, (v - hill) as f32));
         c = [0.035 * tex * lit, 0.13 * tex * lit, 0.03 * tex];
     }

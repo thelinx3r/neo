@@ -28,6 +28,7 @@ pub use catalog::{Category, GenesisSpec, catalog};
 pub use command::{Command, Outcome};
 pub use error::{Error, Result};
 pub use graph::{
-    BlendMode, Binding, Curve, Edge, EdgeId, Graph, Link, Mask, MaskSource, Meta, Mode, Node, NodeId, NodeKind, Origin, resolve, resolve_opacity,
+    Binding, BlendMode, Curve, Edge, EdgeId, Graph, Link, Mask, MaskSource, Meta, Mode, Node, NodeId, NodeKind, Origin, resolve,
+    resolve_opacity,
 };
 pub use param::{ParamKind, ParamSpec, Params, Scale, Unit, Value};

@@ -12,7 +12,14 @@ use neodag::Params;
 
 pub fn exposure(img: &Image, p: &Params, _: &Ctx) -> Image {
     let g = 2f32.powf(p.f("ev"));
-    map(img, |c| [shoulder(to_srgb(to_linear(c[0]) * g)).max(0.0), shoulder(to_srgb(to_linear(c[1]) * g)).max(0.0), shoulder(to_srgb(to_linear(c[2]) * g)).max(0.0), c[3]])
+    map(img, |c| {
+        [
+            shoulder(to_srgb(to_linear(c[0]) * g)).max(0.0),
+            shoulder(to_srgb(to_linear(c[1]) * g)).max(0.0),
+            shoulder(to_srgb(to_linear(c[2]) * g)).max(0.0),
+            c[3],
+        ]
+    })
 }
 
 /// A clip-free contrast curve through `(0,0)`, `(pivot,pivot)` and `(1,1)`: power curves on each
@@ -109,7 +116,9 @@ pub fn white_balance(img: &Image, p: &Params, _: &Ctx) -> Image {
     // Keep the overall brightness: divide by the gains' luminance.
     let n = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     let (r, g, b) = (r / n, g / n, b / n);
-    map(img, |c| [shoulder(to_srgb(to_linear(c[0]) * r)), shoulder(to_srgb(to_linear(c[1]) * g)), shoulder(to_srgb(to_linear(c[2]) * b)), c[3]])
+    map(img, |c| {
+        [shoulder(to_srgb(to_linear(c[0]) * r)), shoulder(to_srgb(to_linear(c[1]) * g)), shoulder(to_srgb(to_linear(c[2]) * b)), c[3]]
+    })
 }
 
 /// Applies `f` to each pixel's OKLCh `(L, C, h)`.

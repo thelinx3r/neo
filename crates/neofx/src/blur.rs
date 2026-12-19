@@ -9,7 +9,7 @@ use crate::par;
 
 /// A Gaussian blur of an RGBA image with standard deviation `sigma` (buffer pixels).
 pub fn gaussian(img: &Image, sigma: f32) -> Image {
-    if !(sigma > 0.05) || img.is_empty() {
+    if sigma.is_nan() || sigma <= 0.05 || img.is_empty() {
         return img.clone();
     }
     let (w, h) = (img.width, img.height);
@@ -32,8 +32,8 @@ pub fn blur_rgba(buf: &mut Vec<[f32; 4]>, w: usize, h: usize, sx: f32, sy: f32) 
 }
 
 /// A Gaussian blur of one channel.
-pub fn blur_plane(buf: &mut Vec<f32>, w: usize, h: usize, sigma: f32) {
-    if !(sigma > 0.05) || buf.is_empty() {
+pub fn blur_plane(buf: &mut [f32], w: usize, h: usize, sigma: f32) {
+    if sigma.is_nan() || sigma <= 0.05 || buf.is_empty() {
         return;
     }
     let mut wide: Vec<[f32; 4]> = buf.iter().map(|v| [*v, 0.0, 0.0, 0.0]).collect();

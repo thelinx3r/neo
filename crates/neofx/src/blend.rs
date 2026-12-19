@@ -49,7 +49,12 @@ fn sep(mode: BlendMode, b: f32, s: f32) -> f32 {
 
 #[inline]
 fn hard(b: f32, s: f32) -> f32 {
-    if s <= 0.5 { b * 2.0 * s } else { let s2 = 2.0 * s - 1.0; b + s2 - b * s2 }
+    if s <= 0.5 {
+        b * 2.0 * s
+    } else {
+        let s2 = 2.0 * s - 1.0;
+        b + s2 - b * s2
+    }
 }
 
 #[inline]

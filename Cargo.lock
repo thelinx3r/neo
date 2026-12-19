@@ -173,6 +173,7 @@ dependencies = [
  "neodag",
  "neofx",
  "serde",
+ "thiserror",
 ]
 
 [[package]]

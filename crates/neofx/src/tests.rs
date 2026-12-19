@@ -140,7 +140,8 @@ fn every_stock_node_renders_finite_and_changes_the_image() {
     for n in g.composites() {
         let out = r.render(&g, &n.id, &Params::default(), &img, &ctx).unwrap_or_else(|e| panic!("{}: {e}", n.id));
         assert!(out.data.iter().flatten().all(|v| v.is_finite()), "{} produced a non-finite sample", n.id);
-        let diff: f32 = out.data.iter().zip(&img.data).map(|(a, b)| (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>()).sum::<f32>() / img.len() as f32;
+        let diff: f32 =
+            out.data.iter().zip(&img.data).map(|(a, b)| (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>()).sum::<f32>() / img.len() as f32;
         assert!(diff > 1e-3, "{} leaves the image unchanged", n.id);
     }
 }

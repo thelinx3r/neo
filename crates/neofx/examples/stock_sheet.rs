@@ -19,7 +19,8 @@ fn main() {
         }
     };
     let levels = g.levels();
-    let nodes: Vec<_> = g.composites().into_iter().filter(|n| (min_level..=max_level).contains(&levels.get(&n.id).copied().unwrap_or(0))).collect();
+    let nodes: Vec<_> =
+        g.composites().into_iter().filter(|n| (min_level..=max_level).contains(&levels.get(&n.id).copied().unwrap_or(0))).collect();
     let (tw, th) = (240usize, 160usize);
     let src = Arc::new(sample::scene(tw, th));
     let cols = 8;

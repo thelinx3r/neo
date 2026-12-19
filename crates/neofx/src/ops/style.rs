@@ -286,7 +286,8 @@ pub fn kuwahara(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     };
     map_xy(img, |x, y, c| {
         let (x, y) = (x as isize, y as isize);
-        let quads = [(x - r, y - r, x + 1, y + 1), (x, y - r, x + r + 1, y + 1), (x - r, y, x + 1, y + r + 1), (x, y, x + r + 1, y + r + 1)];
+        let quads =
+            [(x - r, y - r, x + 1, y + 1), (x, y - r, x + r + 1, y + 1), (x - r, y, x + 1, y + r + 1), (x, y, x + r + 1, y + r + 1)];
         let mut best = (f64::MAX, [0.0f32; 3]);
         for (x0, y0, x1, y1) in quads {
             let (s, n) = sum(x0, y0, x1, y1);
