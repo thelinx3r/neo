@@ -25,7 +25,7 @@ set --
 for p in "$rpms"/*.rpm; do
     case "$p" in *.src.rpm) ;; *) set -- "$@" "$p" ;; esac
 done
-case " $ID $ID_LIKE " in
+case " $ID ${ID_LIKE:-} " in
     *" suse "* | *" opensuse "* | *opensuse*)
         zypper --non-interactive refresh
         zypper --non-interactive install --allow-unsigned-rpm "$@"
