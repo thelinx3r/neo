@@ -31,6 +31,13 @@ impl Image {
         img
     }
 
+    /// Wraps pixels whose identity the caller already knows (`fp`), without hashing them: for
+    /// one-off renders such as a plug-in band, where hashing would cost more than it saves.
+    pub fn with_identity(width: usize, height: usize, mut data: Vec<[f32; 4]>, fp: u64) -> Self {
+        data.resize(width * height, [0.0; 4]);
+        Self { width, height, data, fp }
+    }
+
     /// From interleaved 8-bit RGBA.
     pub fn from_rgba8(width: usize, height: usize, bytes: &[u8]) -> Self {
         let data = bytes

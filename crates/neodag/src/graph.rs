@@ -205,11 +205,50 @@ pub struct Link {
 }
 
 /// What a path carries for one setting: a fixed value, or a link to a parent macro.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Binding {
     Link(Link),
     Const(Value),
+}
+
+/// Reads a [`Binding`]: an object is a [`Link`], anything else a constant [`Value`] (the
+/// untagged form, read directly rather than buffered).
+impl<'de> Deserialize<'de> for Binding {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        struct V;
+        impl<'de> serde::de::Visitor<'de> for V {
+            type Value = Binding;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a value or a macro link {\"macro\": …, \"from\": …, \"to\": …}")
+            }
+            fn visit_bool<E: serde::de::Error>(self, v: bool) -> std::result::Result<Binding, E> {
+                crate::param::ValueVisitor.visit_bool(v).map(Binding::Const)
+            }
+            fn visit_f64<E: serde::de::Error>(self, v: f64) -> std::result::Result<Binding, E> {
+                crate::param::ValueVisitor.visit_f64(v).map(Binding::Const)
+            }
+            fn visit_i64<E: serde::de::Error>(self, v: i64) -> std::result::Result<Binding, E> {
+                crate::param::ValueVisitor.visit_i64(v).map(Binding::Const)
+            }
+            fn visit_u64<E: serde::de::Error>(self, v: u64) -> std::result::Result<Binding, E> {
+                crate::param::ValueVisitor.visit_u64(v).map(Binding::Const)
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> std::result::Result<Binding, E> {
+                crate::param::ValueVisitor.visit_str(v).map(Binding::Const)
+            }
+            fn visit_string<E: serde::de::Error>(self, v: String) -> std::result::Result<Binding, E> {
+                crate::param::ValueVisitor.visit_string(v).map(Binding::Const)
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, seq: A) -> std::result::Result<Binding, A::Error> {
+                crate::param::ValueVisitor.visit_seq(seq).map(Binding::Const)
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> std::result::Result<Binding, A::Error> {
+                Link::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(Binding::Link)
+            }
+        }
+        d.deserialize_any(V)
+    }
 }
 
 impl Binding {
@@ -886,20 +925,56 @@ impl Graph {
                 return Err(Error::Invalid(format!("{}: unknown operation {op}", n.id)));
             }
             validate_macros(n)?;
-            let macros = n.settings().to_vec();
+            let macros = n.settings();
             let mut ids = BTreeSet::new();
             for e in n.inputs() {
                 if !ids.insert(e.id) {
                     return Err(Error::Invalid(format!("{}: duplicate path id {}", n.id, e.id)));
                 }
                 let src = self.need(&e.source)?;
-                check_values(e, src.settings(), if n.is_genesis() { &[] } else { &macros })?;
-                if self.depends_on(&e.source, &n.id) {
-                    return Err(Error::Cycle { parent: n.id.clone(), child: e.source.clone() });
+                check_values(e, src.settings(), if n.is_genesis() { &[] } else { macros })?;
+            }
+        }
+        match self.find_cycle() {
+            Some((parent, child)) => Err(Error::Cycle { parent, child }),
+            None => Ok(()),
+        }
+    }
+
+    /// A path that closes a cycle, as `(parent, child)`: one depth-first walk over the whole graph
+    /// (linear in nodes and paths, so loading a large file stays fast).
+    fn find_cycle(&self) -> Option<(NodeId, NodeId)> {
+        // 1 = on the current walk, 2 = finished.
+        let mut state: BTreeMap<&str, u8> = BTreeMap::new();
+        for start in self.nodes.keys() {
+            if state.contains_key(start.as_str()) {
+                continue;
+            }
+            state.insert(start, 1);
+            let mut stack: Vec<(&str, usize)> = vec![(start, 0)];
+            while let Some((id, next)) = stack.last().copied() {
+                let inputs = self.nodes.get(id).map(|n| n.inputs()).unwrap_or(&[]);
+                let Some(e) = inputs.get(next) else {
+                    state.insert(id, 2);
+                    stack.pop();
+                    continue;
+                };
+                if let Some(top) = stack.last_mut() {
+                    top.1 += 1;
+                }
+                match state.get(e.source.as_str()) {
+                    Some(1) => return Some((id.to_owned(), e.source.clone())),
+                    Some(_) => {}
+                    None => {
+                        if let Some((key, _)) = self.nodes.get_key_value(&e.source) {
+                            state.insert(key, 1);
+                            stack.push((key, 0));
+                        }
+                    }
                 }
             }
         }
-        Ok(())
+        None
     }
 
     /// Composite nodes, sorted by level then name.

@@ -37,7 +37,11 @@ fn frame_distance(ctx: &Ctx, x: usize, y: usize, roundness: f32) -> f32 {
         dx *= mix(1.0, w / long, roundness);
         dy *= mix(1.0, h / long, roundness);
     }
-    let e = 2.0 + (-roundness).max(0.0) * 4.0;
+    if roundness >= 0.0 {
+        // The common, elliptical case: a plain distance.
+        return (dx * dx + dy * dy).sqrt() * std::f32::consts::FRAC_1_SQRT_2;
+    }
+    let e = 2.0 + (-roundness) * 4.0;
     let d = (dx.abs().powf(e) + dy.abs().powf(e)).powf(1.0 / e);
     d / 2f32.powf(1.0 / e)
 }
@@ -74,7 +78,7 @@ pub fn chromatic_aberration(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         if r < 1e-3 {
             return c;
         }
-        let s = amount * (r / rmax).powf(fall);
+        let s = amount * crate::fast::pow(r / rmax, fall);
         let (ux, uy) = (dx / r * s, dy / r * s);
         let red = img.sample(x as f32 + 0.5 - ux, y as f32 + 0.5 - uy);
         let blue = img.sample(x as f32 + 0.5 + ux, y as f32 + 0.5 + uy);
@@ -224,7 +228,7 @@ pub fn light_leak(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         let (dx, dy) = ((u - lx) * aspect, v - ly);
         let d = (dx * dx + dy * dy).sqrt() / size;
         let wobble = noise::fbm(u * 3.0 * aspect, v * 3.0, 3, seed) as f64;
-        let s = ((-(d * d) * 2.2).exp() * (0.75 + 0.35 * wobble)).max(0.0) as f32 * k;
+        let s = (f64::from(crate::fast::exp((-(d * d) * 2.2) as f32)) * (0.75 + 0.35 * wobble)).max(0.0) as f32 * k;
         let core = (s * 1.6 - 0.6).clamp(0.0, 1.0);
         let mut o = c;
         for i in 0..3 {
@@ -257,7 +261,7 @@ pub fn grain(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         let mono = sample(1);
         let l = luma(c).clamp(0.0, 1.0);
         // Strongest in the midtones, quieter in deep shadow and bright highlight.
-        let response = 0.25 + 0.75 * (4.0 * l * (1.0 - l)).powf(0.6);
+        let response = 0.25 + 0.75 * crate::fast::pow(4.0 * l * (1.0 - l), 0.6);
         let k = amount * 0.22 * response;
         let mut o = c;
         for (i, v) in o.iter_mut().take(3).enumerate() {

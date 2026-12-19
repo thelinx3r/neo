@@ -40,7 +40,7 @@ pub fn gauss(x: i64, y: i64, seed: u64, stream: u64) -> f32 {
     let h = hash3(x, y, seed, stream);
     let u1 = ((h >> 40) as f32 + 1.0) / ((1u64 << 24) as f32 + 1.0);
     let u2 = ((h & 0x00ff_ffff) as f32) / (1u64 << 24) as f32;
-    (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos()
+    (-2.0 * crate::fast::ln(u1)).sqrt() * crate::fast::cos_turns(u2)
 }
 
 /// Smooth value noise in about `[-1, 1]` at continuous coordinates (lattice spacing 1).

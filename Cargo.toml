@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*", "plugins/*"]
+# Built on its own: it compiles PhotoCraft's plug-in host at a pinned commit.
+exclude = ["tools/photocraft-host-check"]
 # The studio pulls in a GUI stack; plain `cargo test` / `cargo build` stays light.
 default-members = ["crates/*", "apps/neoset-cli", "plugins/*"]
 
@@ -44,3 +46,12 @@ opt-level = 2
 
 [profile.dev.package."*"]
 opt-level = 3
+
+# The PhotoCraft plug-in module: small, fast and abort-on-panic (a trap the host reports).
+[profile.plugin]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

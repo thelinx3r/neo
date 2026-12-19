@@ -1,0 +1,26 @@
+[package]
+name = "photocraft-host-check"
+description = "Loads NeoSet plug-ins into PhotoCraft's own plug-in host and checks them against NeoSet's renderer"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Not a member of the NeoSet workspace: it builds PhotoCraft's host crates, pinned to the commit the
+# plug-in was verified against.
+[workspace]
+
+[dependencies]
+photocraft-neoset = { path = "../../plugins/photocraft-neoset" }
+neodag = { path = "../../crates/neodag" }
+neofx = { path = "../../crates/neofx", default-features = false, features = ["parallel"] }
+serde_json = "1"
+photocraft-plugins = { git = "https://github.com/storytold/photocraft", rev = "41f53122ae215b6f332e94762ca2da0bce9b7a03" }
+photocraft-raster = { git = "https://github.com/storytold/photocraft", rev = "41f53122ae215b6f332e94762ca2da0bce9b7a03" }
+photocraft-color = { git = "https://github.com/storytold/photocraft", rev = "41f53122ae215b6f332e94762ca2da0bce9b7a03" }
+# The interpreter PhotoCraft's host uses, configured the same way, to count instructions.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "stable", "portable-dispatch"] }
+photocraft-geom = { git = "https://github.com/storytold/photocraft", rev = "41f53122ae215b6f332e94762ca2da0bce9b7a03" }
+
+[profile.release]
+debug = false

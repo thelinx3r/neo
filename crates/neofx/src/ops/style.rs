@@ -248,23 +248,27 @@ pub fn emboss(img: &Image, p: &Params, _: &Ctx) -> Image {
 pub fn kuwahara(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let r = ctx.px(p.num("radius")).round().max(1.0) as isize;
     let (w, h) = (img.width, img.height);
-    // Summed-area tables for colour and luma²: each quadrant's mean and variance in O(1).
+    // Summed-area tables for colour, luma and luma²: each quadrant's mean and variance in O(1).
+    // The sums are exact (fixed point, 2⁻²⁰ steps) so a quadrant's statistics never depend on
+    // where the buffer starts: a band picks the same quadrant as the whole picture, even between
+    // quadrants that tie.
+    const ONE: f64 = (1u64 << 20) as f64;
+    let fixed = |v: f32| (f64::from(v.clamp(-64.0, 64.0)) * ONE).round() as i64;
     let stride = w + 1;
-    let mut sat = vec![[0.0f64; 5]; (w + 1) * (h + 1)];
+    let mut sat = vec![[0i64; 5]; (w + 1) * (h + 1)];
     for y in 0..h {
-        let mut row = [0.0f64; 5];
+        let mut row = [0i64; 5];
         for x in 0..w {
             let q = img.data[y * w + x];
-            let l = luma(q) as f64;
-            row[0] += q[0] as f64;
-            row[1] += q[1] as f64;
-            row[2] += q[2] as f64;
-            row[3] += l;
-            row[4] += l * l;
+            let l = luma(q).clamp(-64.0, 64.0);
+            let cell = [fixed(q[0]), fixed(q[1]), fixed(q[2]), fixed(l), fixed(l * l)];
             let above = sat[y * stride + x + 1];
-            let cell = &mut sat[(y + 1) * stride + x + 1];
             for i in 0..5 {
-                cell[i] = above[i] + row[i];
+                row[i] += cell[i];
+            }
+            let out = &mut sat[(y + 1) * stride + x + 1];
+            for i in 0..5 {
+                out[i] = above[i] + row[i];
             }
         }
     }
@@ -280,7 +284,8 @@ pub fn kuwahara(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             return (out, 0.0);
         }
         for i in 0..5 {
-            out[i] = sat[y1 * stride + x1][i] - sat[y0 * stride + x1][i] - sat[y1 * stride + x0][i] + sat[y0 * stride + x0][i];
+            let s = sat[y1 * stride + x1][i] - sat[y0 * stride + x1][i] - sat[y1 * stride + x0][i] + sat[y0 * stride + x0][i];
+            out[i] = s as f64 / ONE;
         }
         (out, n)
     };

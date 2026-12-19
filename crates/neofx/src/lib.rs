@@ -12,6 +12,7 @@
 pub mod blend;
 pub mod blur;
 pub mod color;
+pub mod fast;
 pub mod image;
 pub mod noise;
 pub mod ops;

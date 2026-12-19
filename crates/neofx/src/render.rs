@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
 
 use neodag::hash::Fnv;
-use neodag::{Graph, Mask, MaskSource, Mode, NodeKind, Params, resolve, resolve_opacity};
+use neodag::{Binding, Graph, Mask, MaskSource, Mode, NodeKind, ParamKind, ParamSpec, Params, resolve, resolve_opacity};
 
 use crate::blend;
 use crate::color::{luma, saturation};
@@ -78,7 +78,7 @@ impl Renderer {
     /// Renders node `id` with `values` (a genesis node's parameters, or a composite node's macro
     /// values; missing keys take their defaults) onto `input`.
     pub fn render(&mut self, graph: &Graph, id: &str, values: &Params, input: &Arc<Image>, ctx: &Ctx) -> Result<Arc<Image>, RenderError> {
-        self.render_hashed(graph, &structure_hashes(graph), id, values, input, ctx)
+        self.render_hashed(graph, &structure_hashes_of(graph, id), id, values, input, ctx)
     }
 
     /// [`Renderer::render`] with the graph's [`structure_hashes`] computed once by the caller (for
@@ -262,30 +262,127 @@ fn ctx_hash(ctx: &Ctx) -> u64 {
 pub fn structure_hashes(g: &Graph) -> BTreeMap<String, u64> {
     let mut memo = BTreeMap::new();
     for id in g.topo_order() {
-        let Some(n) = g.node(&id) else { continue };
-        let mut h = Fnv::new();
-        match &n.kind {
-            NodeKind::Genesis { op } => {
-                h.write_str("genesis");
-                h.write_str(op);
-            }
-            NodeKind::Composite { mode, inputs, macros } => {
-                h.write_str("composite");
-                h.write_str(match mode {
-                    Mode::Chain => "chain",
-                    Mode::Mix => "mix",
-                });
-                h.write_str(&format!("{macros:?}"));
-                for e in inputs {
-                    h.write_u64(memo.get(&e.source).copied().unwrap_or(0));
-                    h.write_str(&e.source);
-                    h.write_str(&format!("{:?}|{:?}|{:?}|{:?}|{}", e.values, e.opacity, e.blend, e.mask, e.enabled));
-                }
-            }
-        }
-        memo.insert(id, h.finish());
+        let h = node_hash(g, &id, &memo);
+        memo.insert(id, h);
     }
     memo
+}
+
+/// [`structure_hashes`] of `root` and the nodes it is built from only (what rendering `root`
+/// needs; cheaper on a large graph).
+pub fn structure_hashes_of(g: &Graph, root: &str) -> BTreeMap<String, u64> {
+    let mut memo = BTreeMap::new();
+    // Post-order walk: a node is hashed once everything it is built from has been.
+    let mut stack = vec![(root.to_owned(), false)];
+    while let Some((id, ready)) = stack.pop() {
+        if memo.contains_key(&id) || stack.len() > 1 << 16 {
+            continue;
+        }
+        let Some(n) = g.node(&id) else { continue };
+        if ready {
+            let h = node_hash(g, &id, &memo);
+            memo.insert(id, h);
+        } else {
+            let pending: Vec<String> = n.inputs().iter().map(|e| e.source.clone()).filter(|s| !memo.contains_key(s)).collect();
+            stack.push((id, true));
+            stack.extend(pending.into_iter().map(|s| (s, false)));
+        }
+    }
+    memo
+}
+
+fn node_hash(g: &Graph, id: &str, memo: &BTreeMap<String, u64>) -> u64 {
+    let Some(n) = g.node(id) else { return 0 };
+    let mut h = Fnv::new();
+    match &n.kind {
+        NodeKind::Genesis { op } => {
+            h.write_str("genesis");
+            h.write_str(op);
+        }
+        NodeKind::Composite { mode, inputs, macros } => {
+            h.write_str("composite");
+            h.write_str(match mode {
+                Mode::Chain => "chain",
+                Mode::Mix => "mix",
+            });
+            h.write_u64(macros.len() as u64);
+            for m in macros {
+                hash_spec(&mut h, m);
+            }
+            for e in inputs {
+                h.write_u64(memo.get(&e.source).copied().unwrap_or(0));
+                h.write_str(&e.source);
+                h.write_u64(e.values.len() as u64);
+                for (k, b) in &e.values {
+                    h.write_str(k);
+                    hash_binding(&mut h, b);
+                }
+                hash_binding(&mut h, &e.opacity);
+                h.write_u64(e.blend as u64);
+                match &e.mask {
+                    None => h.write(&[0]),
+                    Some(m) => {
+                        h.write(&[1, m.source as u8, u8::from(m.invert)]);
+                        for v in [m.lo, m.hi, m.soft] {
+                            h.write(&v.to_bits().to_le_bytes());
+                        }
+                    }
+                }
+                h.write(&[u8::from(e.enabled)]);
+            }
+        }
+    }
+    h.finish()
+}
+
+// Structure hashes write values' bits directly: formatting numbers as text would cost more than
+// the rest of setting up a render (it shows in the interpreted plug-in).
+
+fn hash_binding(h: &mut Fnv, b: &Binding) {
+    match b {
+        Binding::Const(v) => {
+            h.write(&[0]);
+            v.hash_into(h);
+        }
+        Binding::Link(l) => {
+            h.write(&[1, l.curve as u8]);
+            h.write_str(&l.macro_key);
+            h.write_u64(l.from.to_bits());
+            h.write_u64(l.to.to_bits());
+        }
+    }
+}
+
+fn hash_spec(h: &mut Fnv, s: &ParamSpec) {
+    h.write_str(&s.key);
+    match &s.kind {
+        ParamKind::Number { min, max, default, unit, scale } => {
+            h.write(&[1, *unit as u8, *scale as u8]);
+            for v in [min, max, default] {
+                h.write_u64(v.to_bits());
+            }
+        }
+        ParamKind::Int { min, max, default, unit } => {
+            h.write(&[2, *unit as u8]);
+            for v in [min, max, default] {
+                h.write_u64(*v as u64);
+            }
+        }
+        ParamKind::Bool { default } => h.write(&[3, u8::from(*default)]),
+        ParamKind::Choice { options, default } => {
+            h.write(&[4]);
+            for o in options {
+                h.write_str(o);
+            }
+            h.write_str(default);
+        }
+        ParamKind::Color { default } => {
+            h.write(&[5]);
+            for v in default {
+                h.write(&v.to_bits().to_le_bytes());
+            }
+        }
+    }
 }
 
 /// How far (document pixels) the output of `id` with `values` depends on its input.

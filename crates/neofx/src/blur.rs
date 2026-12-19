@@ -122,20 +122,22 @@ fn box_row(src: &[[f32; 4]], dst: &mut [[f32; 4]], r: usize) {
     }
     let ri = r as isize;
     let at = |i: isize| src[i.clamp(0, n as isize - 1) as usize];
-    let inv = 1.0 / (2 * r + 1) as f32;
-    let mut acc = [0.0f32; 4];
+    let inv = 1.0 / (2 * r + 1) as f64;
+    // A running sum in f64: its rounding no longer depends on where the row starts, so a band
+    // rendered on its own matches the same pixels of the whole picture.
+    let mut acc = [0.0f64; 4];
     for i in -ri..=ri {
         let p = at(i);
         for c in 0..4 {
-            acc[c] += p[c];
+            acc[c] += f64::from(p[c]);
         }
     }
     for (x, d) in dst.iter_mut().enumerate() {
-        *d = [acc[0] * inv, acc[1] * inv, acc[2] * inv, acc[3] * inv];
+        *d = [(acc[0] * inv) as f32, (acc[1] * inv) as f32, (acc[2] * inv) as f32, (acc[3] * inv) as f32];
         let add = at(x as isize + ri + 1);
         let sub = at(x as isize - ri);
         for c in 0..4 {
-            acc[c] += add[c] - sub[c];
+            acc[c] += f64::from(add[c]) - f64::from(sub[c]);
         }
     }
 }

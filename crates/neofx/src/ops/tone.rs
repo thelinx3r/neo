@@ -5,6 +5,7 @@ use crate::blur;
 use crate::color::{
     hsl_to_rgb, hue_color, hue_delta, lch_to_oklab, luma, mix, oklab_to_lch, oklab_to_rgb, rgb_to_oklab, smoothstep, to_linear, to_srgb,
 };
+use crate::fast::{exp2, pow};
 use crate::image::{Ctx, Image};
 use neodag::Params;
 
@@ -27,7 +28,7 @@ pub fn exposure(img: &Image, p: &Params, _: &Ctx) -> Image {
 #[inline]
 fn contrast_curve(x: f32, pivot: f32, g: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
-    if x < pivot { pivot * (x / pivot).powf(g) } else { 1.0 - (1.0 - pivot) * ((1.0 - x) / (1.0 - pivot)).powf(g) }
+    if x < pivot { pivot * pow(x / pivot, g) } else { 1.0 - (1.0 - pivot) * pow((1.0 - x) / (1.0 - pivot), g) }
 }
 
 pub fn contrast(img: &Image, p: &Params, _: &Ctx) -> Image {
@@ -41,7 +42,7 @@ pub fn levels(img: &Image, p: &Params, _: &Ctx) -> Image {
     let span = (iw - ib).abs().max(1e-3) * if iw >= ib { 1.0 } else { -1.0 };
     let inv_g = 1.0 / p.f("gamma").max(0.01);
     let (ob, ow) = (p.f("out_black"), p.f("out_white"));
-    let f = move |x: f32| ob + (ow - ob) * ((x - ib) / span).clamp(0.0, 1.0).powf(inv_g);
+    let f = move |x: f32| ob + (ow - ob) * pow(((x - ib) / span).clamp(0.0, 1.0), inv_g);
     map(img, |c| [f(c[0]), f(c[1]), f(c[2]), c[3]])
 }
 
@@ -78,9 +79,9 @@ pub fn shadows_highlights(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let w = img.width;
     map_xy(img, |x, y, c| {
         let b = base[y * w + x];
-        let ws = (1.0 - smoothstep(0.0, 0.6, b)).powf(1.5);
-        let wh = smoothstep(0.4, 1.0, b).powf(1.5);
-        let g = 2f32.powf(1.6 * (s * ws + h * wh));
+        let (ws, wh) = (1.0 - smoothstep(0.0, 0.6, b), smoothstep(0.4, 1.0, b));
+        let (ws, wh) = (ws * ws.sqrt(), wh * wh.sqrt());
+        let g = exp2(1.6 * (s * ws + h * wh));
         [shoulder(to_srgb(to_linear(c[0]) * g)), shoulder(to_srgb(to_linear(c[1]) * g)), shoulder(to_srgb(to_linear(c[2]) * g)), c[3]]
     })
 }
@@ -124,8 +125,19 @@ pub fn white_balance(img: &Image, p: &Params, _: &Ctx) -> Image {
 /// Applies `f` to each pixel's OKLCh `(L, C, h)`.
 fn lch_map(img: &Image, f: impl Fn([f32; 3]) -> [f32; 3] + Sync + Send) -> Image {
     map(img, |c| {
-        let lch = oklab_to_lch(rgb_to_oklab(c));
-        oklab_to_rgb(lch_to_oklab(f(lch)), c[3])
+        let lab = rgb_to_oklab(c);
+        let lch = oklab_to_lch(lab);
+        let out = f(lch);
+        // Most adjustments keep the hue: then the new chroma is a scale of `a, b`, exact and free
+        // of trigonometry.
+        let ab = if out[2] == lch[2] && lch[1] > 1e-7 {
+            let k = out[1] / lch[1];
+            [lab[1] * k, lab[2] * k]
+        } else {
+            let o = lch_to_oklab(out);
+            [o[1], o[2]]
+        };
+        oklab_to_rgb([out[0], ab[0], ab[1]], c[3])
     })
 }
 
@@ -145,8 +157,13 @@ pub fn vibrance(img: &Image, p: &Params, _: &Ctx) -> Image {
 }
 
 pub fn hue_shift(img: &Image, p: &Params, _: &Ctx) -> Image {
-    let d = p.f("degrees");
-    lch_map(img, |[l, c, h]| [l, c, (h + d).rem_euclid(360.0)])
+    // A turn of the OKLab `a, b` plane: the same as adding to the OKLCh hue, without per-pixel
+    // trigonometry.
+    let (s, c) = p.f("degrees").to_radians().sin_cos();
+    map(img, |px| {
+        let lab = rgb_to_oklab(px);
+        oklab_to_rgb([lab[0], lab[1] * c - lab[2] * s, lab[1] * s + lab[2] * c], px[3])
+    })
 }
 
 pub fn hue_band(img: &Image, p: &Params, _: &Ctx) -> Image {
@@ -194,7 +211,7 @@ pub fn lift_gamma_gain(img: &Image, p: &Params, _: &Ctx) -> Image {
         for i in 0..3 {
             let x = c[i].clamp(0.0, 1.0);
             let v = (x + lift[i] * (1.0 - x)) * gain[i];
-            o[i] = shoulder(v.max(0.0).powf(ig[i]));
+            o[i] = shoulder(pow(v.max(0.0), ig[i]));
         }
         o
     })
@@ -219,7 +236,7 @@ pub fn channel_curves(img: &Image, p: &Params, _: &Ctx) -> Image {
         let mut o = c;
         for i in 0..3 {
             let (b, w, ig) = k[i];
-            o[i] = b + (w - b) * c[i].clamp(0.0, 1.0).powf(ig);
+            o[i] = b + (w - b) * pow(c[i].clamp(0.0, 1.0), ig);
         }
         o
     })

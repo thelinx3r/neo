@@ -1,6 +1,6 @@
 [package]
 name = "photocraft-neoset"
-description = "NeoSet for PhotoCraft: a WebAssembly filter plug-in (PhotoCraft plug-in ABI v1) that runs NeoDAG looks"
+description = "NeoSet for PhotoCraft: a WebAssembly filter plug-in (PhotoCraft plug-in ABI v1) that runs any NeoDAG node"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 publish = false
+build = "build.rs"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -15,7 +16,32 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 neodag = { workspace = true }
 neofx = { workspace = true }
-serde_json = { workspace = true }
+serde = { workspace = true }
+# The manifest lists parameters in dialog order.
+serde_json = { workspace = true, features = ["preserve_order"] }
 
-[lints]
-workspace = true
+# Exporting (native only) runs each new plug-in in the interpreter PhotoCraft uses, with the same
+# instruction metering, to check it fits PhotoCraft's budget before anyone installs it.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "stable", "portable-dispatch"] }
+
+[build-dependencies]
+neodag = { workspace = true }
+neofx = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+# The workspace forbids unsafe code. A WebAssembly module has to export unmangled functions, which
+# Rust counts as unsafe, so here it is denied instead and allowed only in `src/abi.rs` (exports
+# only: no unsafe blocks, no raw pointers).
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
