@@ -1,0 +1,21 @@
+[package]
+name = "photocraft-neoset"
+description = "NeoSet for PhotoCraft: a WebAssembly filter plug-in (PhotoCraft plug-in ABI v1) that runs NeoDAG looks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+neodag = { workspace = true }
+neofx = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

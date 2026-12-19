@@ -1,0 +1,132 @@
+//! Engine-wide guarantees, checked over the whole catalog.
+
+use std::sync::Arc;
+
+use neodag::{Params, Value, catalog};
+
+use crate::image::{Ctx, Image};
+use crate::ops::kernel;
+use crate::render::Renderer;
+use crate::sample;
+
+fn test_image() -> Image {
+    sample::scene(96, 64)
+}
+
+#[test]
+fn every_genesis_operation_has_a_kernel() {
+    for s in catalog().all() {
+        assert!(kernel(&s.op).is_some(), "no kernel for {}", s.op);
+    }
+}
+
+#[test]
+fn every_kernel_gives_finite_pixels_of_the_same_size_at_its_domain_corners() {
+    let img = test_image();
+    let ctx = Ctx::full(&img);
+    for s in catalog().all() {
+        let k = kernel(&s.op).expect("kernel");
+        for t in [0.0, 0.5, 1.0] {
+            let mut p = Params::defaults(&s.params);
+            for spec in &s.params {
+                if let Some(x) = spec.from_unit(t) {
+                    p.set(&spec.key, Value::Num(x));
+                }
+            }
+            let out = k(&img, &p, &ctx);
+            assert_eq!((out.width, out.height, out.data.len()), (img.width, img.height, img.data.len()), "{} changed the size", s.op);
+            assert!(out.data.iter().flatten().all(|v| v.is_finite()), "{} produced a non-finite sample at t={t}", s.op);
+        }
+    }
+}
+
+#[test]
+fn every_default_genesis_node_visibly_changes_the_image() {
+    // Large enough for sparse effects (dust specks, scratches) to land somewhere.
+    let img = sample::scene(192, 128);
+    let ctx = Ctx::full(&img);
+    for s in catalog().all() {
+        let k = kernel(&s.op).expect("kernel");
+        let out = k(&img, &Params::defaults(&s.params), &ctx);
+        let diff: f32 = out.data.iter().zip(&img.data).map(|(a, b)| (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>()).sum::<f32>()
+            / img.data.len() as f32;
+        assert!(diff > 1e-3, "{}'s defaults show no effect (mean change {diff})", s.op);
+    }
+}
+
+/// The central promise behind PhotoCraft plug-ins: a band rendered on its own (with its declared
+/// reach as margin) equals the same rows of a whole-image render.
+#[test]
+fn band_renders_match_whole_image_renders() {
+    let img = sample::scene(160, 120);
+    let whole_ctx = Ctx::full(&img);
+    for s in catalog().all().iter().filter(|s| !s.full_frame) {
+        let k = kernel(&s.op).expect("kernel");
+        let p = Params::defaults(&s.params);
+        let whole = k(&img, &p, &whole_ctx);
+        let reach = (s.reach.fixed + s.reach.terms.iter().map(|(key, f)| f * p.num(key).abs()).sum::<f64>()).ceil() as usize + 1;
+        // A band: rows 40..80 and columns 32..128, padded by the reach (clamped to the image).
+        let (y0, y1, x0, x1) = (40usize, 80usize, 32usize, 128usize);
+        let (py0, py1) = (y0.saturating_sub(reach), (y1 + reach).min(img.height));
+        let (px0, px1) = (x0.saturating_sub(reach), (x1 + reach).min(img.width));
+        let (bw, bh) = (px1 - px0, py1 - py0);
+        let mut band = Vec::with_capacity(bw * bh);
+        for y in py0..py1 {
+            band.extend_from_slice(&img.data[y * img.width + px0..y * img.width + px1]);
+        }
+        let band = Image::from_pixels(bw, bh, band);
+        let ctx = Ctx { origin: [px0 as i64, py0 as i64], ..whole_ctx };
+        let out = k(&band, &p, &ctx);
+        let mut worst = 0.0f32;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let a = whole.data[y * img.width + x];
+                let b = out.data[(y - py0) * bw + (x - px0)];
+                for c in 0..4 {
+                    worst = worst.max((a[c] - b[c]).abs());
+                }
+            }
+        }
+        assert!(worst < 2e-3, "{}: band differs from the whole render by {worst}", s.op);
+    }
+}
+
+#[test]
+fn a_reduced_preview_resembles_the_full_render() {
+    // Scale-true lengths: blurring a half-size image by half the radius looks like the half-size
+    // version of the full blur.
+    let full = sample::scene(200, 120);
+    let half = full.downscale(100);
+    let spec = catalog().get("blur").expect("blur");
+    let p = Params::defaults(&spec.params);
+    let k = kernel("blur").expect("kernel");
+    let big = k(&full, &p, &Ctx::full(&full)).downscale(100);
+    let small = k(&half, &p, &Ctx::preview(&half, 0.5));
+    let mean: f32 = big.data.iter().zip(&small.data).map(|(a, b)| (a[0] - b[0]).abs()).sum::<f32>() / big.len() as f32;
+    assert!(mean < 0.02, "preview drifts from the full render by {mean}");
+}
+
+#[test]
+fn the_cache_reuses_unchanged_steps_of_a_chain() {
+    let mut g = neodag::Graph::new();
+    let mut n = neodag::Node::composite("t.chain", "Chain", neodag::Mode::Chain);
+    if let Some(i) = n.inputs_mut() {
+        i.push(neodag::Edge::to("g.blur").set("radius", 3.0));
+        i.push(neodag::Edge::to("g.grain"));
+    }
+    g.insert(n).expect("insert");
+    let img = Arc::new(test_image());
+    let ctx = Ctx::full(&img);
+    let mut r = Renderer::default();
+    r.render(&g, "t.chain", &Params::default(), &img, &ctx).expect("render");
+    let misses = r.misses;
+    // Change only the last step: the blur comes from the cache.
+    let e = g.node("t.chain").map(|n| n.inputs()[1].id).unwrap_or(0);
+    g.update_edge("t.chain", e, |e| {
+        e.values.insert("amount".into(), neodag::Binding::num(0.9));
+    })
+    .expect("edit");
+    r.render(&g, "t.chain", &Params::default(), &img, &ctx).expect("render");
+    assert!(r.hits >= 1, "the unchanged blur was reused");
+    assert_eq!(r.misses - misses, 2, "only the changed grain and its parent re-rendered");
+}

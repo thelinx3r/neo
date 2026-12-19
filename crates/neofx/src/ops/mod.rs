@@ -1,0 +1,157 @@
+//! Kernels for every genesis operation.
+//!
+//! Each kernel is a pure function `(input, settings, context) -> output`. Rules every kernel keeps:
+//!
+//! - **Band-safe**: an output pixel depends only on input pixels within the operation's declared
+//!   reach and on absolute position (never on the buffer's own size or a running counter), so a
+//!   band of a large image renders exactly as that part of the whole would. Operations that cannot
+//!   (a distortion around the frame's centre) are flagged `full_frame` in the catalog.
+//! - **Deterministic**: randomness is a hash of absolute position and the seed.
+//! - **Scale-true**: lengths come through [`Ctx::px`], so a reduced preview matches the full render.
+//! - **Total**: any finite settings give finite pixels; nothing panics.
+
+pub mod glitch;
+pub mod optics;
+pub mod style;
+pub mod tone;
+
+use crate::image::{Ctx, Image};
+use crate::par;
+use neodag::Params;
+
+/// A kernel.
+pub type Kernel = fn(&Image, &Params, &Ctx) -> Image;
+
+/// The kernel of an operation.
+pub fn kernel(op: &str) -> Option<Kernel> {
+    Some(match op {
+        // Light
+        "exposure" => tone::exposure,
+        "contrast" => tone::contrast,
+        "levels" => tone::levels,
+        "tone_curve" => tone::tone_curve,
+        "shadows_highlights" => tone::shadows_highlights,
+        "fade" => tone::fade,
+        "clarity" => tone::clarity,
+        // Color
+        "white_balance" => tone::white_balance,
+        "saturation" => tone::saturation,
+        "vibrance" => tone::vibrance,
+        "hue_shift" => tone::hue_shift,
+        "hue_band" => tone::hue_band,
+        "split_tone" => tone::split_tone,
+        "lift_gamma_gain" => tone::lift_gamma_gain,
+        "channel_mixer" => tone::channel_mixer,
+        "channel_curves" => tone::channel_curves,
+        "gradient_map" => tone::gradient_map,
+        "duotone" => tone::duotone,
+        "monochrome" => tone::monochrome,
+        "colorize" => tone::colorize,
+        "channel_swap" => tone::channel_swap,
+        "color_splash" => tone::color_splash,
+        "palette_map" => tone::palette_map,
+        // Stylize
+        "invert" => style::invert,
+        "solarize" => style::solarize,
+        "threshold" => style::threshold,
+        "posterize" => style::posterize,
+        "dither" => style::dither,
+        "halftone" => style::halftone,
+        "pixelate" => style::pixelate,
+        "edge_detect" => style::edge_detect,
+        "emboss" => style::emboss,
+        "kuwahara" => style::kuwahara,
+        "crt_mask" => style::crt_mask,
+        // Optics
+        "blur" => optics::blur,
+        "sharpen" => optics::sharpen,
+        "vignette" => optics::vignette,
+        "chromatic_aberration" => optics::chromatic_aberration,
+        "lens_distortion" => optics::lens_distortion,
+        "bloom" => optics::bloom,
+        "halation" => optics::halation,
+        "diffusion" => optics::diffusion,
+        "tilt_shift" => optics::tilt_shift,
+        "motion_blur" => optics::motion_blur,
+        "radial_blur" => optics::radial_blur,
+        "light_leak" => optics::light_leak,
+        // Glitch
+        "rgb_shift" => glitch::rgb_shift,
+        "pixel_sort" => glitch::pixel_sort,
+        "scanlines" => glitch::scanlines,
+        "slice_shift" => glitch::slice_shift,
+        "block_glitch" => glitch::block_glitch,
+        "wave_warp" => glitch::wave_warp,
+        "noise_warp" => glitch::noise_warp,
+        "bit_crush" => glitch::bit_crush,
+        "data_bend" => glitch::data_bend,
+        "jpeg_rot" => glitch::jpeg_rot,
+        "interlace" => glitch::interlace,
+        "chroma_bleed" => glitch::chroma_bleed,
+        "tracking_noise" => glitch::tracking_noise,
+        "mirror" => glitch::mirror,
+        "kaleidoscope" => glitch::kaleidoscope,
+        // Film
+        "grain" => optics::grain,
+        "noise" => optics::noise,
+        "dust" => optics::dust,
+        // Generate
+        "color_fill" => optics::color_fill,
+        "gradient_fill" => optics::gradient_fill,
+        "clouds" => optics::clouds,
+        "stripes" => optics::stripes,
+        _ => return None,
+    })
+}
+
+/// A point operation over every pixel.
+pub(crate) fn map(img: &Image, f: impl Fn([f32; 4]) -> [f32; 4] + Sync + Send) -> Image {
+    let w = img.width;
+    let data = par::build(w, img.height, [0.0f32; 4], |y, row| {
+        let src = &img.data[y * w..(y + 1) * w];
+        for (o, p) in row.iter_mut().zip(src) {
+            *o = f(*p);
+        }
+    });
+    img.with_data(data)
+}
+
+/// A per-pixel operation that also sees the buffer position.
+pub(crate) fn map_xy(img: &Image, f: impl Fn(usize, usize, [f32; 4]) -> [f32; 4] + Sync + Send) -> Image {
+    let w = img.width;
+    let data = par::build(w, img.height, [0.0f32; 4], |y, row| {
+        let src = &img.data[y * w..(y + 1) * w];
+        for (x, (o, p)) in row.iter_mut().zip(src).enumerate() {
+            *o = f(x, y, *p);
+        }
+    });
+    img.with_data(data)
+}
+
+/// Builds a new image from a function of the buffer position.
+pub(crate) fn gen_xy(img: &Image, f: impl Fn(usize, usize) -> [f32; 4] + Sync + Send) -> Image {
+    let data = par::build(img.width, img.height, [0.0f32; 4], |y, row| {
+        for (x, o) in row.iter_mut().enumerate() {
+            *o = f(x, y);
+        }
+    });
+    img.with_data(data)
+}
+
+/// The luma plane of an image.
+pub(crate) fn luma_plane(img: &Image) -> Vec<f32> {
+    img.data.iter().map(|p| crate::color::luma(*p)).collect()
+}
+
+/// A soft shoulder for encoded values: identity up to `knee`, then easing towards 1, so lifted
+/// highlights roll off instead of clipping flat.
+#[inline]
+pub(crate) fn shoulder(c: f32) -> f32 {
+    const KNEE: f32 = 0.85;
+    if c <= KNEE {
+        c
+    } else {
+        let r = 1.0 - KNEE;
+        KNEE + r * ((c - KNEE) / r).tanh()
+    }
+}

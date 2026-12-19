@@ -1,0 +1,16 @@
+[package]
+name = "neoset-studio"
+description = "NeoSet Studio: the NeoDAG graph editor with live preview, lego stack view and NeoAgent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+neodag = { workspace = true }
