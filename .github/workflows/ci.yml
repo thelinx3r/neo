@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  check:
+    name: Format, lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Libraries the studio links against
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libgl1-mesa-dev libgtk-3-dev
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test (engine, graph, agent, plug-in, CLI and headless studio UI)
+        run: cargo test --workspace
+      - name: Stock library is valid
+        run: cargo run -p neoset-cli -- check
+      - name: Generated reference is up to date
+        run: |
+          cargo run -q -p neoset-cli -- docs genesis > docs/genesis.md
+          cargo run -q -p neoset-cli -- docs stock > docs/stock.md
+          cargo run -q -p neoset-cli -- docs commands > docs/commands.md
+          git diff --exit-code docs/
+
+  plugin:
+    name: PhotoCraft plug-in in PhotoCraft's host
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            tools/photocraft-host-check
+      - name: Build the plug-in and run it in PhotoCraft's own plug-in host
+        run: scripts/build-plugin.sh --check

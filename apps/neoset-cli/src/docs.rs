@@ -133,7 +133,7 @@ fn commands() -> String {
         (
             "Creates an empty composite node.",
             Command::NodeCreate {
-                id: Some("u.my_look".into()),
+                id: Some("user.my-look".into()),
                 name: "My Look".into(),
                 mode: Mode::Chain,
                 family: "Film".into(),
@@ -143,12 +143,12 @@ fn commands() -> String {
         ),
         (
             "Copies a node (paths and macros) under a new id.",
-            Command::NodeDuplicate { id: "l.cyber_neon".into(), new_id: Some("u.cyber_neon_2".into()) },
+            Command::NodeDuplicate { id: "l.cyber_neon".into(), new_id: Some("user.cyber-neon-copy".into()) },
         ),
         (
             "Changes a node's name, combine mode, family, tags or description (fields left out stay as they are).",
             Command::NodeSet {
-                id: "u.my_look".into(),
+                id: "user.my-look".into(),
                 name: Some("My Warm Look".into()),
                 mode: None,
                 family: None,
@@ -156,10 +156,10 @@ fn commands() -> String {
                 description: None,
             },
         ),
-        ("Deletes a composite node and every path that uses it.", Command::NodeDelete { id: "u.my_look".into() }),
+        ("Deletes a composite node and every path that uses it.", Command::NodeDelete { id: "user.my-look".into() }),
         (
             "Places a node in the graph view (layout only: the picture does not change).",
-            Command::NodeMove { id: "u.my_look".into(), pos: [520.0, 140.0] },
+            Command::NodeMove { id: "user.my-look".into(), pos: [520.0, 140.0] },
         ),
         (
             "Blends nodes into a new Mix node (two nodes get a balance macro).",
@@ -168,7 +168,7 @@ fn commands() -> String {
         (
             "Adds a path: `source` is used inside `parent`, with these values.",
             Command::PathConnect {
-                parent: "u.my_look".into(),
+                parent: "user.my-look".into(),
                 source: "g.exposure".into(),
                 index: None,
                 values: [("ev".to_owned(), Binding::num(0.3))].into_iter().collect(),
@@ -178,12 +178,12 @@ fn commands() -> String {
         ),
         (
             "Sets one value a path carries (`null` resets it to the default).",
-            Command::PathValue { parent: "u.my_look".into(), edge, key: "ev".into(), value: Some(Binding::num(0.5)) },
+            Command::PathValue { parent: "user.my-look".into(), edge, key: "ev".into(), value: Some(Binding::num(0.5)) },
         ),
         (
             "Makes a value follow a macro of the parent: from `from` at the macro's lowest to `to` at its highest.",
             Command::PathValue {
-                parent: "u.my_look".into(),
+                parent: "user.my-look".into(),
                 edge,
                 key: "ev".into(),
                 value: Some(Binding::Link(neodag::Link {
@@ -197,7 +197,7 @@ fn commands() -> String {
         (
             "Changes how a path applies: opacity, blend mode, mask (`null` clears it), on/off, note.",
             Command::PathSet {
-                parent: "u.my_look".into(),
+                parent: "user.my-look".into(),
                 edge,
                 opacity: Some(Binding::num(0.6)),
                 blend: Some(BlendMode::Overlay),
@@ -206,19 +206,19 @@ fn commands() -> String {
                 label: None,
             },
         ),
-        ("Moves a path to a new place in its parent's order.", Command::PathReorder { parent: "u.my_look".into(), edge, index: 0 }),
-        ("Removes a path.", Command::PathDisconnect { parent: "u.my_look".into(), edge }),
+        ("Moves a path to a new place in its parent's order.", Command::PathReorder { parent: "user.my-look".into(), edge, index: 0 }),
+        ("Removes a path.", Command::PathDisconnect { parent: "user.my-look".into(), edge }),
         (
             "Adds a macro: one knob for the whole node.",
-            Command::MacroAdd { id: "u.my_look".into(), spec: ParamSpec::number("intensity", "Intensity", 0.0, 1.5, 1.0) },
+            Command::MacroAdd { id: "user.my-look".into(), spec: ParamSpec::number("intensity", "Intensity", 0.0, 1.5, 1.0) },
         ),
         (
             "Replaces all of a node's macros.",
-            Command::MacroSet { id: "u.my_look".into(), macros: vec![ParamSpec::number("intensity", "Intensity", 0.0, 1.5, 1.0)] },
+            Command::MacroSet { id: "user.my-look".into(), macros: vec![ParamSpec::number("intensity", "Intensity", 0.0, 1.5, 1.0)] },
         ),
         (
             "Removes a macro; paths that followed it keep the value it gave them.",
-            Command::MacroRemove { id: "u.my_look".into(), key: "intensity".into() },
+            Command::MacroRemove { id: "user.my-look".into(), key: "intensity".into() },
         ),
     ];
     let mut out = String::from("# NeoDAG commands\n\n");
