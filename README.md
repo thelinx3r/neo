@@ -38,6 +38,29 @@ it is written.
 
 <sub>Every picture above is one stock node at its default settings, rendered by `neoset render`. Photo: “Chelsea” by Stefan van der Walt, from the scikit-image sample data, released under CC0.</sub>
 
+## Install on Linux
+
+Fedora, RHEL, AlmaLinux and Rocky Linux, on x86_64 or ARM:
+
+```sh
+sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo https://thelinx3r.github.io/neo/rpm/neoset.repo
+sudo dnf install neoset-studio
+```
+
+openSUSE Tumbleweed and Leap:
+
+```sh
+sudo rpm --import https://thelinx3r.github.io/neo/rpm/RPM-GPG-KEY-neoset
+sudo zypper addrepo --refresh https://thelinx3r.github.io/neo/rpm/neoset.repo
+sudo zypper install neoset-studio
+```
+
+NeoSet Studio then appears with your other applications, and the `neoset` command comes with it
+(install `neoset` alone for the command line only). Updates arrive with your system updates. Every
+package is signed; the key's fingerprint is `57FC FA8A 4A1A E568 8FF2 3587 AD49 2904 1FF6 9592`.
+The packages and source packages are also attached to each [release](https://github.com/thelinx3r/neo/releases),
+and [packaging/rpm](packaging/rpm/README.md) explains how they are built.
+
 ## Quick start
 
 You need [Rust](https://rustup.rs) 1.95 or newer.
