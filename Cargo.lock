@@ -1679,11 +1679,10 @@ dependencies = [
 name = "neoset-cli"
 version = "0.1.0"
 dependencies = [
- "image",
  "neoagent",
  "neodag",
  "neofx",
- "serde",
+ "photocraft-neoset",
  "serde_json",
 ]
 

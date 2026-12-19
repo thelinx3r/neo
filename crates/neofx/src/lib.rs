@@ -13,6 +13,8 @@ pub mod blend;
 pub mod blur;
 pub mod color;
 pub mod fast;
+#[cfg(feature = "files")]
+pub mod files;
 pub mod image;
 pub mod noise;
 pub mod ops;

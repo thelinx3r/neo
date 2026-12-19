@@ -15,10 +15,13 @@ workspace = true
 default = ["parallel"]
 # Rows in parallel on native builds; WebAssembly builds (plug-in, web studio) stay single-threaded.
 parallel = ["dep:rayon"]
+# Reading and writing picture files (PNG, JPEG, WebP), for the studio and the command line.
+files = ["dep:image"]
 
 [dependencies]
 neodag = { workspace = true }
 rayon = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
 
 [dev-dependencies]
 image = { workspace = true }

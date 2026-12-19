@@ -1269,29 +1269,12 @@ fn read_graph(p: &Path) -> Result<Graph, String> {
 
 /// Reads a picture at full precision (16-bit files keep their precision).
 pub fn read_picture(p: &Path) -> Result<Image, String> {
-    let img = image::open(p).map_err(|e| trf("Could not open {name}: {error}", &[("name", &file_name(p)), ("error", &e.to_string())]))?;
-    let rgba = img.to_rgba32f();
-    let (w, h) = rgba.dimensions();
-    let data = rgba.pixels().map(|px| px.0).collect();
-    Ok(Image::from_pixels(w as usize, h as usize, data))
+    neofx::files::read(p).map_err(|e| trf("Could not open {name}: {error}", &[("name", &file_name(p)), ("error", &e)]))
 }
 
 /// Writes a picture: 16-bit PNG, or JPEG.
 pub fn write_picture(img: &Image, p: &Path) -> Result<(), String> {
-    let jpeg = p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));
-    let (w, h) = (img.width as u32, img.height as u32);
-    let result = if jpeg {
-        let bytes: Vec<u8> = img.data.iter().flat_map(|px| [0, 1, 2].map(|c| (px[c].clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect();
-        image::RgbImage::from_raw(w, h, bytes).map(|b| b.save(p))
-    } else {
-        let words: Vec<u16> = img.data.iter().flat_map(|px| px.map(|c| (c.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16)).collect();
-        image::ImageBuffer::<image::Rgba<u16>, Vec<u16>>::from_raw(w, h, words).map(|b| b.save(p))
-    };
-    match result {
-        Some(Ok(())) => Ok(()),
-        Some(Err(e)) => Err(trf("Could not save {name}: {error}", &[("name", &file_name(p)), ("error", &e.to_string())])),
-        None => Err(tr("The picture has the wrong size").to_owned()),
-    }
+    neofx::files::write(img, p).map_err(|e| trf("Could not save {name}: {error}", &[("name", &file_name(p)), ("error", &e)]))
 }
 
 fn color_image(img: &Image) -> egui::ColorImage {
