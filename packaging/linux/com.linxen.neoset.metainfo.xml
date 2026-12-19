@@ -21,7 +21,7 @@
     <ul>
       <li>Every look is a stack you can open, down to the smallest adjustment, and change</li>
       <li>Live before and after preview on your own picture, with thumbnails of every look</li>
-      <li>Graph and lego-style stack views of how a look is built</li>
+      <li>Graph and block-stack views of how a look is built</li>
       <li>NeoAgent turns a description or a reference picture into a new look, on your computer, without a language model or any download</li>
       <li>Every change can be undone; Ctrl+K finds any action or look</li>
       <li>Any look can be exported as a PhotoCraft filter plug-in</li>

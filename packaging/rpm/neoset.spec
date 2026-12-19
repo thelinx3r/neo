@@ -70,7 +70,7 @@ Recommends:     xdg-desktop-portal
 
 %description studio
 NeoSet Studio is the NeoDAG editor: a library of looks with live thumbnails on your own picture, an
-inspector for every value of every path down to the smallest adjustment, a graph view and a lego-style
+inspector for every value of every path down to the smallest adjustment, a graph view and a block
 stack view, a live before/after preview, undo for every change, and NeoAgent, which turns a
 description or a reference picture into a new look you can open and change like any other.
 

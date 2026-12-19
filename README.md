@@ -133,3 +133,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules the code follows.
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option, like PhotoCraft.
 NeoSet, NeoDAG, NeoAgent and LINXEN are names of the LINXEN project.
+PhotoCraft and ArtCraft are the names of their own authors' projects; NeoSet is an independent project,
+not affiliated with or endorsed by them.
