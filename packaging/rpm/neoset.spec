@@ -22,8 +22,9 @@ Summary:        Bold photo looks from a graph of small adjustments, on the comma
 # are the crates built into the binary, listed in LICENSE.dependencies.
 License:        (MIT OR Apache-2.0) AND (0BSD OR Apache-2.0 OR MIT) AND (Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR MIT) AND (Apache-2.0 OR BSD-2-Clause OR MIT) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR MIT OR Zlib) AND MIT AND (MIT OR Unlicense) AND Zlib
 URL:            https://github.com/thelinx3r/neo
-Source0:        %{name}-%{version}.tar.xz
-Source1:        %{name}-%{version}-vendor.tar.xz
+# Both are attached to each GitHub release.
+Source0:        %{url}/releases/download/v%{version}/%{name}-%{version}.tar.xz
+Source1:        %{url}/releases/download/v%{version}/%{name}-%{version}-vendor.tar.xz
 
 ExclusiveArch:  x86_64 aarch64
 
@@ -92,13 +93,17 @@ EOF
 
 %build
 export CARGO_NET_OFFLINE=true
-export RUSTFLAGS="-C link-arg=-Wl,-z,relro,-z,now --remap-path-prefix=$PWD=/usr/src/%{name}-%{version}"
+export RUSTFLAGS="-C strip=symbols -C link-arg=-Wl,-z,relro,-z,now --remap-path-prefix=$PWD=/usr/src/%{name}-%{version}"
 cargo build %{?_smp_mflags} --release --locked --offline -p neoset-cli -p neoset-studio
 python3 -I packaging/rpm/licenses.py collect licenses
+./target/release/neoset --help | python3 -I packaging/rpm/manpage.py neoset %{version} "NeoSet photo looks from the command line" > neoset.1
+./target/release/neoset-studio --help | python3 -I packaging/rpm/manpage.py neoset-studio %{version} "the NeoSet Studio look editor" > neoset-studio.1
 
 %install
 install -Dpm 0755 target/release/neoset %{buildroot}%{_bindir}/neoset
 install -Dpm 0755 target/release/neoset-studio %{buildroot}%{_bindir}/neoset-studio
+install -Dpm 0644 neoset.1 %{buildroot}%{_mandir}/man1/neoset.1
+install -Dpm 0644 neoset-studio.1 %{buildroot}%{_mandir}/man1/neoset-studio.1
 install -Dpm 0644 packaging/linux/%{appid}.desktop %{buildroot}%{_datadir}/applications/%{appid}.desktop
 install -Dpm 0644 packaging/linux/%{appid}.metainfo.xml %{buildroot}%{_datadir}/metainfo/%{appid}.metainfo.xml
 install -Dpm 0644 packaging/linux/%{appid}.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
@@ -114,10 +119,12 @@ test -s smoke-test.png
 %license LICENSE-MIT LICENSE-APACHE licenses/LICENSE.dependencies licenses/crates
 %doc README.md docs/architecture.md docs/commands.md docs/genesis.md docs/neoagent.md docs/neodag.md docs/photocraft.md docs/stock.md
 %{_bindir}/neoset
+%{_mandir}/man1/neoset.1*
 
 %files studio
 %license LICENSE-MIT LICENSE-APACHE
 %{_bindir}/neoset-studio
+%{_mandir}/man1/neoset-studio.1*
 %{_datadir}/applications/%{appid}.desktop
 %{_datadir}/metainfo/%{appid}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
