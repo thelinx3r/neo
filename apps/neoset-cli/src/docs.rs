@@ -42,7 +42,7 @@ fn genesis() -> String {
     out += &format!(
         "The {} genesis nodes are the foundation of every NeoDAG: each is one image operation with its own settings. \
          Composite nodes use them through *paths*, and each path carries its own values, so one genesis node serves \
-         any number of looks. Lengths are in document pixels and scale with the picture.\n\n",
+         any number of looks. Lengths (px) are pixels of a picture whose shorter side is 1000 px; on other sizes they scale with the picture, so a look reads the same at any size.\n\n",
         cat.all().len()
     );
     for c in Category::ALL {

@@ -47,6 +47,10 @@ pub struct Renderer {
     order: VecDeque<u64>,
     bytes: usize,
     budget: usize,
+    /// Bake runs of colour-only steps into lookup tables (see [`Renderer::fused`]).
+    fuse: bool,
+    /// Set while a lattice is being rendered (a lattice is never itself fused).
+    in_lattice: bool,
     pub hits: u64,
     pub misses: u64,
 }
@@ -60,7 +64,17 @@ impl Default for Renderer {
 impl Renderer {
     /// A renderer whose cache holds at most `budget` bytes of pixels.
     pub fn new(budget: usize) -> Self {
-        Self { cache: HashMap::new(), order: VecDeque::new(), bytes: 0, budget, hits: 0, misses: 0 }
+        Self { cache: HashMap::new(), order: VecDeque::new(), bytes: 0, budget, fuse: false, in_lattice: false, hits: 0, misses: 0 }
+    }
+
+    /// A renderer that bakes each run of two or more colour-only steps in a chain (see
+    /// [`ops::POINTWISE`]) into one lookup table of [`LATTICE`]³ colours and applies that instead:
+    /// the same transform for a fraction of the work on large pictures, within a hair of the exact
+    /// result (trilinear between lattice colours). PhotoCraft plug-ins use it for looks that would
+    /// otherwise exceed the host's instruction allowance.
+    pub fn fused(mut self, on: bool) -> Self {
+        self.fuse = on;
+        self
     }
 
     /// Empties the cache.
@@ -140,30 +154,79 @@ impl Renderer {
                 Arc::new(o)
             }
             NodeKind::Composite { mode, inputs, macros } => {
+                let edges: Vec<&neodag::Edge> = inputs.iter().filter(|e| e.enabled).collect();
                 let mut result = input.clone();
-                for e in inputs.iter().filter(|e| e.enabled) {
-                    let child = g.node(&e.source).ok_or_else(|| RenderError::NoNode(e.source.clone()))?;
-                    let opacity = resolve_opacity(e, macros, values);
-                    if opacity <= 0.0 {
-                        continue;
+                let mut i = 0;
+                while i < edges.len() {
+                    // A run of colour-only steps in a chain, on a picture much larger than the
+                    // lattice: render the run once on the lattice and apply it as a table.
+                    if self.fuse && !self.in_lattice && *mode == Mode::Chain {
+                        let run = edges[i..].iter().take_while(|e| edge_pointwise(g, e, 0)).count();
+                        let ops: usize = edges[i..i + run].iter().map(|e| op_count(g, &e.source, 0)).sum();
+                        if ops >= 2 {
+                            let mut lat = Arc::new(lattice());
+                            let lctx = Ctx { origin: [0, 0], ..*ctx };
+                            self.in_lattice = true;
+                            let mut baked = Ok(());
+                            for e in &edges[i..i + run] {
+                                match self.step(g, hs, ch, e, *mode, macros, values, &lat, lat.clone(), &lctx, depth) {
+                                    Ok(l) => lat = l,
+                                    Err(err) => {
+                                        baked = Err(err);
+                                        break;
+                                    }
+                                }
+                            }
+                            self.in_lattice = false;
+                            baked?;
+                            result = Arc::new(apply_lattice(&result, &lat));
+                            i += run;
+                            continue;
+                        }
                     }
-                    let cv = resolve(child, e, macros, values);
-                    let base = match mode {
-                        Mode::Chain => result.clone(),
-                        Mode::Mix => input.clone(),
-                    };
-                    let layer = self.eval(g, hs, ch, &e.source, &cv, base.clone(), ctx, depth + 1)?;
-                    result = if e.blend == neodag::BlendMode::Normal && opacity >= 1.0 && e.mask.is_none() {
-                        layer
-                    } else {
-                        Arc::new(composite(&result, &layer, &base, e.blend, opacity, e.mask.as_ref(), ctx))
-                    };
+                    result = self.step(g, hs, ch, edges[i], *mode, macros, values, &input, result, ctx, depth)?;
+                    i += 1;
                 }
                 result
             }
         };
         self.put(key, out.clone());
         Ok(out)
+    }
+
+    /// Applies one path of a composite: renders its source on what the path works on (the result
+    /// so far in a chain, the node's input in a mix) and blends it over the result so far.
+    #[allow(clippy::too_many_arguments)]
+    fn step(
+        &mut self,
+        g: &Graph,
+        hs: &BTreeMap<String, u64>,
+        ch: u64,
+        e: &neodag::Edge,
+        mode: Mode,
+        macros: &[ParamSpec],
+        values: &Params,
+        input: &Arc<Image>,
+        result: Arc<Image>,
+        ctx: &Ctx,
+        depth: usize,
+    ) -> Result<Arc<Image>, RenderError> {
+        let child = g.node(&e.source).ok_or_else(|| RenderError::NoNode(e.source.clone()))?;
+        let opacity = resolve_opacity(e, macros, values);
+        if opacity <= 0.0 {
+            return Ok(result);
+        }
+        let cv = resolve(child, e, macros, values);
+        let base = match mode {
+            Mode::Chain => result.clone(),
+            Mode::Mix => input.clone(),
+        };
+        let layer = self.eval(g, hs, ch, &e.source, &cv, base.clone(), ctx, depth + 1)?;
+        Ok(if e.blend == neodag::BlendMode::Normal && opacity >= 1.0 && e.mask.is_none() {
+            layer
+        } else {
+            Arc::new(composite(&result, &layer, &base, e.blend, opacity, e.mask.as_ref(), ctx))
+        })
     }
 
     fn put(&mut self, key: u64, img: Arc<Image>) {
@@ -181,6 +244,81 @@ impl Renderer {
                 self.bytes = self.bytes.saturating_sub(x.data.len() * 16);
             }
         }
+    }
+}
+
+/// Lattice points per channel of a fused colour table.
+pub const LATTICE: usize = 33;
+
+/// Every colour of a `LATTICE`³ grid, red fastest, as an image one row tall per blue level.
+fn lattice() -> Image {
+    let n = LATTICE;
+    let step = 1.0 / (n - 1) as f32;
+    let data = (0..n * n * n).map(|i| [(i % n) as f32 * step, ((i / n) % n) as f32 * step, (i / (n * n)) as f32 * step, 1.0]).collect();
+    let mut img = Image::from_pixels(n * n, n, data);
+    img.fp = 0x1a77_1ce5_eed5_0f17;
+    img
+}
+
+/// Applies a colour table (the lattice after a run of steps) to every pixel, trilinearly.
+fn apply_lattice(img: &Image, table: &Image) -> Image {
+    let n = LATTICE;
+    let t = &table.data;
+    let at = |r: usize, g: usize, b: usize| t[(b * n + g) * n + r];
+    let mut out = ops::map_pub(img, |c| {
+        let f = |v: f32| {
+            let x = v.clamp(0.0, 1.0) * (n - 1) as f32;
+            let i = (x as usize).min(n - 2);
+            (i, x - i as f32)
+        };
+        let ((r0, fr), (g0, fg), (b0, fb)) = (f(c[0]), f(c[1]), f(c[2]));
+        let mut o = [0.0f32; 4];
+        for (db, wb) in [(0, 1.0 - fb), (1, fb)] {
+            for (dg, wg) in [(0, 1.0 - fg), (1, fg)] {
+                for (dr, wr) in [(0, 1.0 - fr), (1, fr)] {
+                    let w = wr * wg * wb;
+                    let q = at(r0 + dr, g0 + dg, b0 + db);
+                    for k in 0..3 {
+                        o[k] += q[k] * w;
+                    }
+                }
+            }
+        }
+        o[3] = c[3];
+        o
+    });
+    let mut h = Fnv::new();
+    h.write_u64(img.fp);
+    h.write_u64(table.fp);
+    out.fp = h.finish();
+    out
+}
+
+/// Whether a path changes each pixel by its colour alone.
+fn edge_pointwise(g: &Graph, e: &neodag::Edge, depth: usize) -> bool {
+    e.mask.is_none_or(|m| m.source != MaskSource::Radial) && node_pointwise(g, &e.source, depth)
+}
+
+fn node_pointwise(g: &Graph, id: &str, depth: usize) -> bool {
+    if depth > MAX_DEPTH {
+        return false;
+    }
+    match g.node(id).map(|n| &n.kind) {
+        Some(NodeKind::Genesis { op }) => ops::POINTWISE.contains(&op.as_str()),
+        Some(NodeKind::Composite { inputs, .. }) => inputs.iter().filter(|e| e.enabled).all(|e| edge_pointwise(g, e, depth + 1)),
+        None => false,
+    }
+}
+
+/// How many operations a node runs.
+fn op_count(g: &Graph, id: &str, depth: usize) -> usize {
+    if depth > MAX_DEPTH {
+        return 0;
+    }
+    match g.node(id).map(|n| &n.kind) {
+        Some(NodeKind::Genesis { .. }) => 1,
+        Some(NodeKind::Composite { inputs, .. }) => inputs.iter().filter(|e| e.enabled).map(|e| op_count(g, &e.source, depth + 1)).sum(),
+        None => 0,
     }
 }
 

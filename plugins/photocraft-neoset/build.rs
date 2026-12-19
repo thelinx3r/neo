@@ -35,6 +35,7 @@ fn default_block() -> Result<Vec<u8>, String> {
         plugin: meta.clone(),
         root: ROOT.into(),
         graph: Some(neodag::io::bundle(&g, ROOT).map_err(|e| e.to_string())?),
+        fuse: false,
     };
     let json = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
     let manifest = manifest::manifest(&meta, &g, ROOT).to_string();

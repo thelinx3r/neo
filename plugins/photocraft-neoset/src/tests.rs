@@ -1,6 +1,6 @@
 //! Native tests: the same code the module runs, driven the way PhotoCraft drives it.
 
-use neodag::{Graph, ParamKind, Params, catalog};
+use neodag::{Graph, Params, catalog};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -210,7 +210,9 @@ fn bands_join_without_seams_and_match_the_whole_render() {
     // Tall enough that inner bands get real pixels as padding, even at the largest overlap.
     let (w, h) = (40, 600);
     let img = picture(w, h);
-    let user = json!({});
+    // Lengths follow the canvas; this small one is shown at 25× so lengths are about as many
+    // pixels as on a 1000-pixel picture.
+    let user = json!({ SIZE_KEY: 2500.0 });
     let mut renderer = Renderer::new(0);
     let input = Arc::new(Image::from_pixels(w, h, img.as_chunks::<4>().0.to_vec()));
     let mut worst = Vec::new();
@@ -222,7 +224,8 @@ fn bands_join_without_seams_and_match_the_whole_render() {
         let look = look_of(&g, &root);
         // The reference: NeoSet's own renderer on the whole picture.
         let defaults = Params::defaults(look.graph.node(&root).map(|n| n.settings()).unwrap_or(&[]));
-        let whole = renderer.render(&look.graph, &root, &defaults, &input, &Ctx::full(&input));
+        let ctx = Ctx { scale: look.scale(25.0, [w as f64, h as f64]) as f32, ..Ctx::full(&input) };
+        let whole = renderer.render(&look.graph, &root, &defaults, &input, &ctx);
         let Ok(whole) = whole else {
             worst.push(format!("{root}: render failed"));
             continue;
@@ -354,20 +357,13 @@ fn bad_calls_fail_with_distinct_codes() {
 fn a_reduced_preview_shows_the_same_sizes_as_the_full_render() {
     let g = stock();
     let look = look_of(&g, "g.blur");
-    let px: Vec<String> = look
-        .graph
-        .node(&look.root)
-        .map(|n| {
-            n.settings().iter().filter(|s| matches!(s.kind, ParamKind::Number { unit: Unit::Px, .. })).map(|s| host_key(&s.key)).collect()
-        })
-        .unwrap_or_default();
-    assert!(!px.is_empty(), "the blur has a length setting");
+    let manifest = look.manifest();
+    // Lengths follow the canvas, so the host has nothing to rescale for its reduced previews.
+    assert!(manifest["params"].as_object().is_some_and(|m| m.values().all(|p| p.get("unit").is_none())), "{manifest}");
     let (w, h) = (128, 96);
     let img = picture(w, h);
-    let mut user = json!({});
-    for k in &px {
-        user[k] = json!(6.0);
-    }
+    // A blur of 60 units: about six pixels on this canvas.
+    let user = json!({ "radius": 60.0 });
     let mut full = img.clone();
     assert_eq!(look.run(&mut full, w, h, 4, RGBA, &params(&user, 0, 0, w, h, w, h)), Ok(()));
     let half = |v: &[f32]| -> Vec<f32> {
@@ -385,21 +381,16 @@ fn a_reduced_preview_shows_the_same_sizes_as_the_full_render() {
     let target = half(&full);
     let small = half(&img);
     let (sw, sh) = (w / 2, h / 2);
-    let preview = |scaled: bool| {
-        let mut u = user.clone();
-        if scaled {
-            for k in &px {
-                u[k] = json!(3.0);
-            }
-            u[SIZE_KEY] = json!(50.0);
-        }
+    // The host's reduced copy has a reduced canvas; a plug-in that measured lengths in pixels
+    // would blur it twice as much.
+    let preview = |canvas: (usize, usize)| {
         let mut b = small.clone();
-        assert_eq!(look.run(&mut b, sw, sh, 4, RGBA, &params(&u, 0, 0, sw, sh, sw, sh)), Ok(()));
+        assert_eq!(look.run(&mut b, sw, sh, 4, RGBA, &params(&user, 0, 0, sw, sh, canvas.0, canvas.1)), Ok(()));
         b
     };
-    let right = mean_diff(&preview(true), &target);
-    let naive = mean_diff(&preview(false), &target);
-    assert!(right < 0.6 * naive, "scaled preview {right} vs unscaled {naive}");
+    let right = mean_diff(&preview((sw, sh)), &target);
+    let naive = mean_diff(&preview((w, h)), &target);
+    assert!(right < 0.6 * naive, "preview on the reduced canvas {right} vs pixel lengths {naive}");
 }
 
 #[test]

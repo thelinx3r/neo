@@ -13,17 +13,23 @@
 //!
 //! * the node's settings (a composite's macros, a genesis operation's parameters) become the
 //!   plug-in's parameters, in order; colour settings stay at their defaults;
-//! * an extra `effect_size` parameter (a length, 100 by default) carries the document scale: the
-//!   host divides length parameters by its preview reduction, so previews show the same sizes as
-//!   the final render, and a person can scale every length of the look at once;
-//! * `overlap` is the node's reach (how far its output depends on its input), so bands join
-//!   without seams: every NeoSet kernel works in absolute canvas coordinates;
+//! * lengths follow the picture's size, as everywhere in NeoSet (a thousandth of the canvas's
+//!   shorter side per unit, see `neofx::LOOK_SIDE`), so a reduced preview, whose canvas is reduced
+//!   too, shows the same proportions as the final render, and no parameter needs the host's
+//!   length scaling; an extra `effect_size` parameter (100 by default) scales every length of the
+//!   look at once;
+//! * `overlap` covers the node's reach (how far its output depends on its input) on pictures up
+//!   to a few thousand pixels, so bands join without seams: every NeoSet kernel works in absolute
+//!   canvas coordinates; on larger pictures a far-reaching look is held to what the overlap can
+//!   carry;
 //! * nodes that need the whole frame at once (lens distortion, radial blur, mirror, kaleidoscope)
 //!   cannot run in bands and are refused at export.
 
 pub mod manifest;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod measure;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod pack;
 pub mod payload;
 
 #[cfg(target_arch = "wasm32")]
@@ -31,7 +37,7 @@ mod abi;
 
 use std::sync::Arc;
 
-use neodag::{Graph, NodeId, ParamKind, ParamSpec, Params, Unit, Value};
+use neodag::{Graph, NodeId, ParamSpec, Params, Value};
 use neofx::{Ctx, Image, Renderer};
 use serde_json::{Map, Value as Json};
 
@@ -107,6 +113,8 @@ pub struct Look {
     pub meta: PluginMeta,
     pub graph: Graph,
     pub root: NodeId,
+    /// Colour-only runs go through one lookup table (see [`Payload::fuse`]).
+    pub fuse: bool,
 }
 
 impl Look {
@@ -123,7 +131,7 @@ impl Look {
         if graph.node(&p.root).is_none() {
             return Err(Error::Payload(format!("the node {:?} is not in the payload", p.root)));
         }
-        Ok(Self { meta: p.plugin, graph, root: p.root })
+        Ok(Self { meta: p.plugin, graph, root: p.root, fuse: p.fuse })
     }
 
     /// The look this module carries.
@@ -155,6 +163,15 @@ impl Look {
         manifest::manifest(&self.meta, &self.graph, &self.root)
     }
 
+    /// Buffer pixels per length unit on a `canvas`, at an effect size of `effect` (1 = 100%).
+    /// Lengths follow the canvas, as in NeoSet itself; every band of a picture gets the same scale,
+    /// held to what the overlap can carry so bands always join.
+    pub fn scale(&self, effect: f64, canvas: [f64; 2]) -> f64 {
+        let scale = effect * f64::from(neofx::look_scale(canvas[0].max(1.0) as usize, canvas[1].max(1.0) as usize));
+        let reach = self.reach();
+        if reach * scale > f64::from(self.overlap()) { f64::from(self.overlap()) / reach } else { scale }
+    }
+
     /// Filters one band in place: `samples` holds `width × height × channels` interleaved values,
     /// `format` is `depth | alpha << 8 | mode << 16`, `params` the host's JSON.
     pub fn run(&self, samples: &mut [f32], width: usize, height: usize, channels: usize, format: u32, params: &[u8]) -> Result<(), Error> {
@@ -173,12 +190,13 @@ impl Look {
         let p: Map<String, Json> = serde_json::from_slice(params).map_err(|e| Error::Params(e.to_string()))?;
         let img = p.get("_image").cloned().unwrap_or(Json::Null);
         let num = |v: &Json, k: &str, d: f64| v.get(k).and_then(Json::as_f64).unwrap_or(d);
-        let scale = (p.get(SIZE_KEY).and_then(Json::as_f64).unwrap_or(100.0) / 100.0).max(1e-3);
+        let effect = (p.get(SIZE_KEY).and_then(Json::as_f64).unwrap_or(100.0) / 100.0).max(1e-3);
         let (x, y) = (num(&img, "x", 0.0) as i64, num(&img, "y", 0.0) as i64);
         let canvas = [num(&img, "canvasWidth", width as f64), num(&img, "canvasHeight", height as f64)];
+        let scale = self.scale(effect, canvas);
         let crop = Crop::new(x, y, width, height, num(&img, "overlap", 0.0) as i64, canvas);
         let ctx = Ctx { scale: scale as f32, origin: [x + crop.x0 as i64, y + crop.y0 as i64], canvas, seed: 0 };
-        let values = self.values(&p, scale)?;
+        let values = self.values(&p)?;
         let mut px = Vec::with_capacity(crop.w * crop.h);
         for row in samples[..n].chunks_exact(width * channels).skip(crop.y0).take(crop.h) {
             px.extend(row.chunks_exact(channels).skip(crop.x0).take(crop.w).map(|c| {
@@ -188,7 +206,7 @@ impl Look {
         }
         // One render per band: no cache, so the input needs no content hash.
         let input = Arc::new(Image::with_identity(crop.w, crop.h, px, 0));
-        let mut r = Renderer::new(0);
+        let mut r = Renderer::new(0).fused(self.fuse);
         let out = r.render(&self.graph, &self.root, &values, &input, &ctx).map_err(|e| Error::Render(format!("{e:?}")))?;
         let rows = samples[..n].chunks_exact_mut(width * channels).skip(crop.y0).take(crop.h);
         for (row, o) in rows.zip(out.data.chunks_exact(crop.w)) {
@@ -209,14 +227,11 @@ impl Look {
 
 impl Look {
     /// The node's settings from the host's parameters.
-    fn values(&self, p: &Map<String, Json>, scale: f64) -> Result<Params, Error> {
+    fn values(&self, p: &Map<String, Json>) -> Result<Params, Error> {
         let mut values = Params::default();
         for s in self.settings() {
             let Some(v) = p.get(&host_key(&s.key)) else { continue };
             let v = match (&s.kind, v) {
-                // Lengths of the node itself arrive already scaled for the preview; the kernels
-                // scale them again by the effect size, so hand them over in document units.
-                (ParamKind::Number { unit: Unit::Px, .. }, Json::Number(x)) => Value::Num(x.as_f64().unwrap_or(0.0) / scale),
                 (_, Json::Number(x)) => Value::Num(x.as_f64().unwrap_or(0.0)),
                 (_, Json::Bool(b)) => Value::Bool(*b),
                 (_, Json::String(t)) => Value::Text(t.clone()),
@@ -274,6 +289,9 @@ pub struct Exported {
     pub manifest: Json,
     /// What a person should know before installing it (empty when it runs exactly as in NeoSet).
     pub warnings: Vec<String>,
+    /// Whether its colour-only steps run through one lookup table (checked to match NeoSet's
+    /// exact render within one 8-bit level; see [`fusion_matches`]).
+    pub fused: bool,
     /// What it costs to run, when [`export_checked`] measured it.
     #[cfg(not(target_arch = "wasm32"))]
     pub cost: Option<measure::Cost>,
@@ -282,6 +300,10 @@ pub struct Exported {
 /// Makes a PhotoCraft plug-in that runs `root`: a copy of `template` (a module built from this
 /// crate) with the node written into its payload slot.
 pub fn export(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> Result<Exported, Error> {
+    export_as(template, graph, root, meta, false)
+}
+
+fn export_as(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta, fuse: bool) -> Result<Exported, Error> {
     let node = graph.node(root).ok_or_else(|| Error::Export(format!("no node {root:?}")))?;
     if !valid_id(&meta.id) {
         return Err(Error::Export(format!("plug-in id {:?}: use 1-64 characters from A-Z a-z 0-9 . _ -", meta.id)));
@@ -304,7 +326,7 @@ pub fn export(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> R
     }
     let graph_file =
         if node.is_genesis() { None } else { Some(neodag::io::bundle(graph, root).map_err(|e| Error::Export(e.to_string()))?) };
-    let doc = Payload { format: payload::FORMAT.into(), version: 1, plugin: meta, root: root.to_owned(), graph: graph_file };
+    let doc = Payload { format: payload::FORMAT.into(), version: 1, plugin: meta, root: root.to_owned(), graph: graph_file, fuse };
     let json = serde_json::to_vec(&doc).map_err(|e| Error::Export(e.to_string()))?;
     // The payload must load, and its manifest must fit the host's limit.
     let look = Look::from_document(&json)?;
@@ -330,6 +352,7 @@ pub fn export(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> R
         module,
         manifest,
         warnings,
+        fused: fuse,
         #[cfg(not(target_arch = "wasm32"))]
         cost: None,
     })
@@ -346,20 +369,34 @@ pub const MAX_BUDGET_SHARE: f64 = 0.9;
 /// from this crate.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn export_checked(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> Result<Exported, Error> {
-    let mut out = export(template, graph, root, meta)?;
-    let settings = extreme_settings(&out.manifest);
-    let cost = measure::measure(&out.module, &settings)?;
+    let name = graph.node(root).map_or(root, |n| n.name.as_str()).to_owned();
+    let plain = export(template, graph, root, meta.clone())?;
+    let settings = extreme_settings(&plain.manifest);
+    let plain_cost = measure::measure(&plain.module, &settings)?;
+    let (mut out, cost) = if plain_cost.budget_share() <= MAX_BUDGET_SHARE {
+        (plain, plain_cost)
+    } else {
+        // Over the allowance: the same look with its colour-only runs baked into one table, if
+        // that changes no pixel of the test pictures by more than one 8-bit level.
+        let fused = match fusion_matches(graph, root) {
+            Ok(()) => {
+                let f = export_as(template, graph, root, meta, true)?;
+                let c = measure::measure(&f.module, &settings)?;
+                (c.budget_share() <= MAX_BUDGET_SHARE).then_some((f, c))
+            }
+            Err(_) => None,
+        };
+        fused.ok_or_else(|| {
+            Error::Export(format!(
+                "{name} needs about {:.0} instructions per pixel, {:.0}% of what PhotoCraft allows a plug-in ({:.0} per RGBA pixel); \
+                 export a lighter node, or the parts of this one as separate filters",
+                plain_cost.per_pixel,
+                plain_cost.budget_share() * 100.0,
+                4.0 * measure::FUEL_PER_SAMPLE
+            ))
+        })?
+    };
     let share = cost.budget_share();
-    let name = graph.node(root).map_or(root, |n| n.name.as_str());
-    if share > MAX_BUDGET_SHARE {
-        return Err(Error::Export(format!(
-            "{name} needs about {:.0} instructions per pixel, {:.0}% of what PhotoCraft allows a plug-in ({:.0} per RGBA pixel); \
-             export a lighter node, or the parts of this one as separate filters",
-            cost.per_pixel,
-            share * 100.0,
-            4.0 * measure::FUEL_PER_SAMPLE
-        )));
-    }
     if share > MAX_BUDGET_SHARE / 2.0 {
         out.warnings.push(format!(
             "{name} uses {:.0}% of PhotoCraft's allowance on RGBA documents; on grayscale documents (half the samples per pixel) \
@@ -369,6 +406,64 @@ pub fn export_checked(template: &[u8], graph: &Graph, root: &str, meta: PluginMe
     }
     out.cost = Some(cost);
     Ok(out)
+}
+
+/// Largest difference, in 8-bit levels, a fused render may show against the exact one.
+#[cfg(not(target_arch = "wasm32"))]
+pub const FUSION_TOLERANCE: u8 = 1;
+
+/// Whether rendering `root` with its colour-only runs baked into lookup tables
+/// ([`neofx::Renderer::fused`]) matches the exact render within [`FUSION_TOLERANCE`] on every
+/// pixel of two test pictures (a sunlit scene and a sweep of every hue, shade and saturation), at
+/// the node's defaults and with every setting at its lowest and at its highest. The error names
+/// the worst difference.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn fusion_matches(graph: &Graph, root: &str) -> Result<(), String> {
+    use neodag::ParamKind;
+    let node = graph.node(root).ok_or_else(|| format!("no node {root:?}"))?;
+    let mut sets = vec![neodag::Params::default()];
+    for hi in [false, true] {
+        let mut p = neodag::Params::default();
+        for s in node.settings() {
+            match &s.kind {
+                ParamKind::Number { min, max, .. } => p.set(&s.key, Value::Num(if hi { *max } else { *min })),
+                ParamKind::Int { min, max, .. } => p.set(&s.key, Value::Num((if hi { *max } else { *min }) as f64)),
+                _ => {}
+            }
+        }
+        sets.push(p);
+    }
+    let pictures = [Arc::new(neofx::sample::scene(360, 240)), Arc::new(colour_sweep(360, 240))];
+    let mut worst = 0u8;
+    for picture in &pictures {
+        let ctx = Ctx::look(picture);
+        for values in &sets {
+            let exact = Renderer::new(0).render(graph, root, values, picture, &ctx).map_err(|e| format!("{e:?}"))?;
+            let fused = Renderer::new(0).fused(true).render(graph, root, values, picture, &ctx).map_err(|e| format!("{e:?}"))?;
+            let d = exact.to_rgba8().iter().zip(fused.to_rgba8()).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0);
+            worst = worst.max(d);
+        }
+    }
+    if worst > FUSION_TOLERANCE { Err(format!("a fused render differs by up to {worst} levels")) } else { Ok(()) }
+}
+
+/// Every hue across, from white through full colour to black down, with a band of greys.
+#[cfg(not(target_arch = "wasm32"))]
+fn colour_sweep(w: usize, h: usize) -> Image {
+    let data = (0..w * h)
+        .map(|i| {
+            let (x, y) = ((i % w) as f32 / (w - 1) as f32, (i / w) as f32 / (h - 1) as f32);
+            let hue = neofx::color::hue_color(x * 360.0);
+            // Top half: white to full colour; bottom half: full colour to black; muted every other band.
+            let sat = if (i / w / 12).is_multiple_of(2) { 1.0 } else { 0.35 };
+            let c = |k: usize| {
+                let v = 1.0 + (hue[k] - 1.0) * sat;
+                if y < 0.5 { 1.0 + (v - 1.0) * (y * 2.0) } else { v * (2.0 - y * 2.0) }
+            };
+            [c(0), c(1), c(2), 1.0]
+        })
+        .collect();
+    Image::from_pixels(w, h, data)
 }
 
 /// Host parameter sets to measure: defaults, every setting at its lowest, every one at its highest.

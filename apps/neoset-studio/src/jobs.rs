@@ -52,7 +52,7 @@ pub struct PreviewJob {
     pub graph: Arc<Graph>,
     pub node: NodeId,
     pub source: Arc<Image>,
-    /// Preview pixels per document pixel.
+    /// Preview pixels per length unit (see `neofx::look_scale`).
     pub scale: f32,
     /// Identifies the request, so a finished render can be matched to what is on screen.
     pub key: u64,
@@ -121,7 +121,7 @@ pub struct ThumbJob {
     pub graph: Arc<Graph>,
     pub node: NodeId,
     pub source: Arc<Image>,
-    /// Thumbnail pixels per document pixel.
+    /// Thumbnail pixels per length unit (see `neofx::look_scale`).
     pub scale: f32,
     /// What the thumbnail shows (the node's structure and the source picture).
     pub hash: u64,

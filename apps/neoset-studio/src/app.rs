@@ -552,7 +552,7 @@ impl Studio {
         self.tasks.push(Task::spawn(ctx, label, move || {
             let mut r = neofx::Renderer::new(1 << 30);
             let out =
-                r.render(&graph, &node, &neodag::Params::default(), &picture, &neofx::Ctx::full(&picture)).map_err(|e| e.to_string())?;
+                r.render(&graph, &node, &neodag::Params::default(), &picture, &neofx::Ctx::look(&picture)).map_err(|e| e.to_string())?;
             write_picture(&out, &path)?;
             Ok(trf("Saved {name}", &[("name", &file_name(&path))]))
         }));
@@ -681,7 +681,9 @@ impl Studio {
             return;
         }
         self.thumb_pending.insert(id.clone(), hash);
-        let scale = self.thumb_picture.width as f32 / self.picture.width.max(1) as f32;
+        // Lengths follow the picture's size, so a thumbnail shows the look in proportion.
+        let scale =
+            self.thumb_picture.width as f32 / self.picture.width.max(1) as f32 * neofx::look_scale(self.picture.width, self.picture.height);
         self.thumbnailer.request(ThumbJob {
             graph: self.doc.shared(),
             node: id.clone(),
@@ -743,7 +745,8 @@ impl Studio {
                     && let Some((_, _, small)) = &self.preview_picture
                 {
                     self.preview_key += 1;
-                    let scale = small.width as f32 / self.picture.width.max(1) as f32;
+                    let scale =
+                        small.width as f32 / self.picture.width.max(1) as f32 * neofx::look_scale(self.picture.width, self.picture.height);
                     self.previewer.request(PreviewJob { graph, node, source: Arc::clone(small), scale, key: self.preview_key });
                     self.wanted = Some(want);
                 }

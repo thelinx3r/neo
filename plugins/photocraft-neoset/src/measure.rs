@@ -72,7 +72,10 @@ impl Runner {
         let filter: TypedFunc<Args, i32> = inst.get_typed_func(&store, "pc_filter").map_err(err)?;
         let memory = inst.get_memory(&store, "memory").ok_or_else(|| err("no memory export"))?;
         let mut params = user.clone();
-        params["_image"] = json!({"x": 0, "y": 0, "width": w, "height": h, "overlap": 0, "canvasWidth": w, "canvasHeight": h,
+        // The band is a corner of the largest canvas the overlap is made for, where lengths, and
+        // with them the cost of far-reaching operations, are greatest.
+        let side = neofx::LOOK_SIDE * crate::manifest::OVERLAP_ROOM;
+        params["_image"] = json!({"x": 0, "y": 0, "width": w, "height": h, "overlap": 0, "canvasWidth": side * 1.5, "canvasHeight": side,
             "mode": "rgb", "depth": 8, "alpha": true, "channels": 4});
         let params = params.to_string();
         let bytes = w * h * 16;

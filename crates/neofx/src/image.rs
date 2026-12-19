@@ -160,11 +160,24 @@ impl Image {
     }
 }
 
+/// The picture size that lengths in settings are measured on: a look's lengths are thousandths of
+/// the picture's shorter side, so a look keeps its proportions on a thumbnail, a screen-sized
+/// preview and a 50-megapixel original alike. See [`Ctx::look`].
+pub const LOOK_SIDE: f64 = 1000.0;
+
+/// Buffer pixels per length unit for a whole picture of `width × height` buffer pixels, when
+/// lengths follow the picture's size.
+pub fn look_scale(width: usize, height: usize) -> f32 {
+    (width.min(height).max(1) as f64 / LOOK_SIDE) as f32
+}
+
 /// Where a buffer sits and how big its world is, so every kernel can be run on a whole image, a
 /// reduced preview, or one band of a larger image, with seamless and matching results.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ctx {
-    /// Buffer pixels per document pixel: lengths in settings (`px`) are multiplied by it.
+    /// Buffer pixels per length unit: lengths in settings (`px`) are multiplied by it. It is 1 when
+    /// settings are in the buffer's own pixels ([`Ctx::full`]) and follows the picture's size in a
+    /// look ([`Ctx::look`]).
     pub scale: f32,
     /// Absolute position (in buffer pixels) of the buffer's top-left pixel.
     pub origin: [i64; 2],
@@ -180,7 +193,13 @@ impl Ctx {
         Self { scale: 1.0, origin: [0, 0], canvas: [img.width as f64, img.height as f64], seed: 0 }
     }
 
-    /// The context of a whole image shown at `scale` of its document size.
+    /// The context of a whole picture whose lengths follow its size (see [`LOOK_SIDE`]): what the
+    /// studio, the command line and NeoAgent render with.
+    pub fn look(img: &Image) -> Self {
+        Self { scale: look_scale(img.width, img.height), ..Self::full(img) }
+    }
+
+    /// The context of a whole image shown at `scale` buffer pixels per length unit.
     pub fn preview(img: &Image, scale: f32) -> Self {
         Self { scale: scale.max(1e-4), ..Self::full(img) }
     }

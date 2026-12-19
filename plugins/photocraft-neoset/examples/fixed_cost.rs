@@ -13,8 +13,14 @@ fn main() {
         author: String::new(),
         description: String::new(),
     };
-    let doc =
-        photocraft_neoset::Payload { format: "neoset-plugin".into(), version: 1, plugin: meta, root: root.clone(), graph: Some(file) };
+    let doc = photocraft_neoset::Payload {
+        format: "neoset-plugin".into(),
+        version: 1,
+        plugin: meta,
+        root: root.clone(),
+        graph: Some(file),
+        fuse: false,
+    };
     let Ok(doc) = serde_json::to_vec(&doc) else { return };
     let n = 100u32;
     let time = |label: &str, f: &mut dyn FnMut()| {

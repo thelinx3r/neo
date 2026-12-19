@@ -144,6 +144,7 @@ pub fn pixelate(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         return img.clone();
     }
     let dots = p.text("shape") == "dots";
+    let gap = p.f("gap").clamp(0.0, 0.9);
     let (w, h) = (img.width as i64, img.height as i64);
     // Cells sit on an absolute grid; the averages of the cells touching the buffer are computed
     // once.
@@ -181,13 +182,22 @@ pub fn pixelate(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         let (ax, ay) = (c2.ax(x), c2.ay(y));
         let (cx, cy) = (ax.div_euclid(s) - gx0, ay.div_euclid(s) - gy0);
         let m = means[(cy as usize) * cols + cx as usize];
-        if !dots {
+        if !dots && gap <= 0.0 {
             return m;
         }
         let lx = (ax.rem_euclid(s) as f32 + 0.5) / sf - 0.5;
         let ly = (ay.rem_euclid(s) as f32 + 0.5) / sf - 0.5;
-        let r = (lx * lx + ly * ly).sqrt();
-        let inside = 1.0 - smoothstep(0.46 - 1.0 / sf, 0.46 + 1.0 / sf, r);
+        let aa = 1.0 / sf;
+        let inside = if dots {
+            let r = (lx * lx + ly * ly).sqrt();
+            let edge = 0.46 * (1.0 - gap);
+            1.0 - smoothstep(edge - aa, edge + aa, r)
+        } else {
+            // A square tile with dark grout around it.
+            let d = lx.abs().max(ly.abs());
+            let edge = 0.5 * (1.0 - gap);
+            1.0 - smoothstep(edge - aa, edge + aa, d)
+        };
         [m[0] * inside, m[1] * inside, m[2] * inside, c[3]]
     })
 }
@@ -327,29 +337,38 @@ pub fn crt_mask(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let strength = p.f("strength");
     let mask = p.text("mask").to_owned();
     let c2 = *ctx;
-    // Brightness lost to the mask is partly given back so the image does not just darken.
-    let comp = 1.0 + strength * 0.9;
     map_xy(img, move |x, y, c| {
-        let (ax, ay) = (c2.ax(x) as f32, c2.ay(y) as f32);
-        let third = pitch / 3.0;
-        let (col, row_off) = match mask.as_str() {
+        let (ax, ay) = (c2.ax(x) as f32 + 0.5, c2.ay(y) as f32 + 0.5);
+        // Where across a triad this pixel lies (0..1), and how much of a dark row gap it covers.
+        let (phase, row_off) = match mask.as_str() {
             "slot" => {
                 // Triads shifted by half a pitch every other row, with thin dark gaps.
                 let row = (ay / pitch).floor() as i64;
                 let shift = if row % 2 == 0 { 0.0 } else { pitch * 0.5 };
-                let gap = ((ay / pitch).fract() < 0.18) as i32 as f32;
-                ((((ax + shift) / third).floor() as i64).rem_euclid(3), gap)
+                let v = (ay / pitch).fract();
+                let gap = 1.0 - smoothstep(0.1, 0.22, v.min(1.0 - v + 0.12));
+                (((ax + shift) / pitch).fract(), gap)
             }
             "shadow" => {
-                let row = (ay / third).floor() as i64;
-                (((ax / third).floor() as i64 + row).rem_euclid(3), 0.0)
+                let row = (ay / (pitch / 3.0)).floor();
+                ((ax / pitch + row / 3.0).fract(), 0.0)
             }
-            _ => (((ax / third).floor() as i64).rem_euclid(3), 0.0),
+            _ => ((ax / pitch).fract(), 0.0),
         };
+        // Each phosphor is a soft stripe a third of the triad wide; the three stripes add up to
+        // the same light everywhere, so on average the mask keeps every colour as it was.
+        let gain = |i: usize| {
+            let d = (phase - i as f32 / 3.0 + 0.5).rem_euclid(1.0) - 0.5;
+            1.0 - strength + strength * 3.0 * (1.0 - 3.0 * d.abs()).max(0.0)
+        };
+        // A bright stripe cannot pass white: bright colours are scaled down as a whole (rather
+        // than clipped channel by channel, which would turn their hue) and so glow a little less.
+        let top = c[0].max(c[1]).max(c[2]) * (1.0 + 2.0 * strength);
+        let fit = if top > 1.0 { top.powf(-0.8) } else { 1.0 };
+        let dim = 1.0 - row_off * strength * 0.6;
         let mut o = c;
         for (i, v) in o.iter_mut().take(3).enumerate() {
-            let on = if i as i64 == col { 1.0 } else { 1.0 - strength };
-            *v = (*v * on * (1.0 - row_off * strength * 0.6) * comp).min(1.0);
+            *v = (*v * gain(i) * fit * dim).min(1.0);
         }
         o
     })
