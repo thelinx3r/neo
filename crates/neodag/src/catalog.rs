@@ -541,7 +541,7 @@ fn stylize() -> Vec<GenesisSpec> {
             "Threshold",
             C,
             "Pure black and white at a cut-off brightness.",
-            "threshold black white stencil xerox",
+            "threshold black white stencil photocopy",
             vec![P::number("level", "Level", 0.0, 1.0, 0.5), P::number("softness", "Softness", 0.0, 0.5, 0.02)],
         ),
         GenesisSpec::new(
