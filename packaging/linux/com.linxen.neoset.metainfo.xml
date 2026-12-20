@@ -81,7 +81,7 @@
   <releases>
     <release version="0.1.0" date="2026-12-19" type="development">
       <description>
-        <p>First packaged preview: the studio, the neoset command, 288 stock looks and NeoAgent.</p>
+        <p>First packaged release: NeoSet Studio, the neoset command, the stock looks and NeoAgent.</p>
       </description>
     </release>
   </releases>

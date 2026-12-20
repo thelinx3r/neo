@@ -37,15 +37,16 @@ BuildRequires:  python3
 BuildRequires:  desktop-file-utils
 
 %description
-NeoSet builds photo looks the way a graphic artist thinks about them: small, precise adjustments
-combined into components, components into looks, looks into signature styles. That hierarchy is
-NeoDAG, a graph of 90 genesis operations and 288 stock nodes, from colour grades to neon contours,
-pencil drawings, halftone prints, tiny planets and signal damage.
+NeoSet builds photo looks the way a graphic artist thinks about them: small,
+precise adjustments combined into components, components into looks, looks
+into signature styles. That hierarchy is NeoDAG, a graph that starts at
+genesis operations and holds hundreds of stock looks, from film grades to neon
+contours, pencil drawings, halftone prints, tiny planets and signal damage.
 
-This package is the neoset command: render any look onto a picture, see how a look is built, ask
-NeoAgent for a new look from a description or a reference picture (on your computer, without a
-language model or any download), script the NeoDAG, and export any look as a PhotoCraft filter
-plug-in.
+This package is the neoset command: render any look onto a picture, see how a
+look is built, ask NeoAgent for a new look from a description or a reference
+picture (on your computer, without a language model or any download), script
+the NeoDAG, and export any look as a PhotoCraft filter plug-in.
 
 %package studio
 Summary:        NeoSet Studio: edit photo looks as a graph, with live preview and NeoAgent
@@ -70,10 +71,11 @@ Requires:       libwayland-egl.so.1()(64bit)
 Recommends:     xdg-desktop-portal
 
 %description studio
-NeoSet Studio is the NeoDAG editor: a library of looks with live thumbnails on your own picture, an
-inspector for every value of every path down to the smallest adjustment, a graph view and a block
-stack view, a live before/after preview, undo for every change, and NeoAgent, which turns a
-description or a reference picture into a new look you can open and change like any other.
+NeoSet Studio is the NeoDAG editor: a library of looks with live thumbnails on
+your own picture, an inspector for every value of every path down to the
+smallest adjustment, a graph view and a block stack view, a live before/after
+preview, undo for every change, and NeoAgent, which turns a description or a
+reference picture into a new look you can open and change like any other.
 
 %prep
 %autosetup -n %{name}-%{version} -a 1
