@@ -27,8 +27,8 @@ it is written.
 | | |
 |---|---|
 | **NeoDAG** (`crates/neodag`) | The graph: nodes, paths, macros and macro links, blend modes, masks, 15 commands (every change is one), validation, the file format, stacks. |
-| **Effects engine** (`crates/neofx`) | 90 genesis operations in 9 families (light, colour, stylize, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
-| **Stock NeoDAG** (`crates/neodag/stock`) | 288 nodes on five levels: 158 micro settings, 66 components, 45 looks, 17 signatures, and LINXEN Odyssey and LINXEN Atlas on top. [Full list](docs/stock.md). |
+| **Effects engine** (`crates/neofx`) | 103 genesis operations in 9 families (light, colour, stylize, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
+| **Stock NeoDAG** (`crates/neodag/stock`) | 418 nodes on five levels: 223 micro settings, 103 components, 72 looks, 18 signatures, and LINXEN Odyssey and LINXEN Atlas on top. [Full list](docs/stock.md). |
 | **NeoAgent** (`crates/neoagent`) | Prompt or reference picture → proposals (balanced, fine-grained, alternative; matched, closest look, from your library), each explained block by block. [Design and research](docs/neoagent.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1), with its macros as the filter's dialog and an *Effect size* control. [Integration](docs/photocraft.md). |
 | **NeoSet Studio** (`apps/neoset-studio`) | The editor: library with live thumbnails, inspector, graph view, block stack view, live before/after preview, NeoAgent panel, undo, command palette. |
@@ -37,6 +37,10 @@ it is written.
 ![Sixteen pictures: a photo of a cat, and the same photo through fifteen stock looks, among them LINXEN Signature, Cyber Neon, Holo Chrome, a pencil notebook page, Detective Noir, a photocopied flyer, Oil on Canvas, a tiny planet, a hologram sticker, Vapor Dream, a pop-art print, Film Burn, a pointillist garden, a charcoal study and liquid mercury](docs/images/looks.jpg)
 
 <sub>Every picture above is one stock node at its default settings, rendered by `neoset render`. Photo: “Chelsea” by Stefan van der Walt, from the scikit-image sample data, released under CC0.</sub>
+
+![Sixteen pictures: a portrait of an astronaut, and the same portrait as stacked signal ridges, op-art bent lines, red hypnotic rings, a woodcut print, flowing pen strokes, swirling impasto paint, an old master painting with cracked varnish, cross-stitch, knitting and a woven tapestry seen close up, a pop poster peeling off a wall, the picture blowing away as particles, rainbow interference, glowing green fibres and a tracking overlay with labelled boxes](docs/images/art-blocks.jpg)
+
+<sub>Art blocks: line fields, flow strokes, textiles, cracks and peeling, dispersion, interference, fibre bleed and tracking overlays, each the base of several looks. Photo: astronaut Eileen Collins, NASA, public domain (from the scikit-image sample data).</sub>
 
 ## Quick start
 

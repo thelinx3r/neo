@@ -57,7 +57,7 @@ Each composite node is rendered once on a probe picture and the change it makes 
 **profile**. Profiles are keyed by the node's structure hash, so after an edit only the changed nodes
 (and those built on them) are measured again. Every dimension is normalised to *typical units*: one unit
 is half of what the library's 90th-percentile node changes it by, so “a clear, ordinary change” means
-the same thing for contrast as for grain. Measuring the 288 stock nodes takes a few seconds, once, in
+the same thing for contrast as for grain. Measuring the 418 stock nodes takes a few seconds, once, in
 the background.
 
 ### From words to a target

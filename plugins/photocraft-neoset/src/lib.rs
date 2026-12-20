@@ -12,11 +12,13 @@
 //! How NeoDAG maps onto the ABI:
 //!
 //! * the node's settings (a composite's macros, a genesis operation's parameters) become the
-//!   plug-in's parameters, in order; colour settings stay at their defaults;
+//!   plug-in's parameters, in order, named after their labels; colour settings stay at their
+//!   defaults; after them come the dials of the node's building blocks (each block's opacity and
+//!   the numbers the look leaves fixed on it, see [`dials`]);
 //! * lengths follow the picture's size, as everywhere in NeoSet (a thousandth of the canvas's
 //!   shorter side per unit, see `neofx::LOOK_SIDE`), so a reduced preview, whose canvas is reduced
 //!   too, shows the same proportions as the final render, and no parameter needs the host's
-//!   length scaling; an extra `effect_size` parameter (100 by default) scales every length of the
+//!   length scaling; an extra `effectSize` parameter (100 by default) scales every length of the
 //!   look at once;
 //! * `overlap` covers the node's reach (how far its output depends on its input) on pictures up
 //!   to a few thousand pixels, so bands join without seams: every NeoSet kernel works in absolute
@@ -25,6 +27,7 @@
 //! * nodes that need the whole frame at once (lens distortion, radial blur, mirror, kaleidoscope)
 //!   cannot run in bands and are refused at export.
 
+pub mod dials;
 pub mod manifest;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod measure;
@@ -41,7 +44,7 @@ use neodag::{Graph, NodeId, ParamSpec, Params, Value};
 use neofx::{Ctx, Image, Renderer};
 use serde_json::{Map, Value as Json};
 
-pub use manifest::{MAX_OVERLAP, SIZE_KEY, host_key};
+pub use manifest::{MAX_OVERLAP, SIZE_KEY, host_keys};
 pub use payload::{Payload, PluginMeta, Sections};
 
 /// ABI version implemented.
@@ -229,8 +232,9 @@ impl Look {
     /// The node's settings from the host's parameters.
     fn values(&self, p: &Map<String, Json>) -> Result<Params, Error> {
         let mut values = Params::default();
-        for s in self.settings() {
-            let Some(v) = p.get(&host_key(&s.key)) else { continue };
+        let settings = self.settings();
+        for (s, key) in settings.iter().zip(host_keys(settings)) {
+            let Some(v) = p.get(&key) else { continue };
             let v = match (&s.kind, v) {
                 (_, Json::Number(x)) => Value::Num(x.as_f64().unwrap_or(0.0)),
                 (_, Json::Bool(b)) => Value::Bool(*b),
@@ -298,9 +302,10 @@ pub struct Exported {
 }
 
 /// Makes a PhotoCraft plug-in that runs `root`: a copy of `template` (a module built from this
-/// crate) with the node written into its payload slot.
+/// crate) with the node written into its payload slot, its building blocks' dials included
+/// ([`dials::with_dials`]).
 pub fn export(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> Result<Exported, Error> {
-    export_as(template, graph, root, meta, false)
+    export_as(template, &dials::with_dials(graph, root, dials::MAX_DEPTH), root, meta, false)
 }
 
 fn export_as(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta, fuse: bool) -> Result<Exported, Error> {
@@ -369,8 +374,37 @@ pub const MAX_BUDGET_SHARE: f64 = 0.9;
 /// from this crate.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn export_checked(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> Result<Exported, Error> {
+    // Every dial down to the deepest level; if, with all of them at their extremes, the look
+    // would run out of PhotoCraft's allowance, only its own blocks' dials; then none.
+    let mut over = None;
+    for depth in [dials::MAX_DEPTH, 1, 0] {
+        match checked(template, &dials::with_dials(graph, root, depth), root, meta.clone())? {
+            Ok(mut out) => {
+                if depth < dials::MAX_DEPTH {
+                    out.warnings.push(format!(
+                        "{} comes with {}: with all of them at their extremes it would need more than PhotoCraft allows",
+                        graph.node(root).map_or(root, |n| n.name.as_str()),
+                        if depth == 0 { "its own settings only" } else { "only its own blocks' dials, not the blocks inside them" }
+                    ));
+                }
+                return Ok(out);
+            }
+            // The last answer is the one for the look as designed.
+            Err(e) => over = Some(e),
+        }
+        if graph.node(root).is_none_or(|n| n.is_genesis()) {
+            break;
+        }
+    }
+    Err(Error::Export(over.unwrap_or_default()))
+}
+
+/// [`export_checked`] of a graph as it is (dials already added, or left out): the plug-in, or
+/// (inner error) why it would run out of PhotoCraft's allowance.
+#[cfg(not(target_arch = "wasm32"))]
+fn checked(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> Result<Result<Exported, String>, Error> {
     let name = graph.node(root).map_or(root, |n| n.name.as_str()).to_owned();
-    let plain = export(template, graph, root, meta.clone())?;
+    let plain = export_as(template, graph, root, meta.clone(), false)?;
     let settings = extreme_settings(&plain.manifest);
     let plain_cost = measure::measure(&plain.module, &settings)?;
     let (mut out, cost) = if plain_cost.budget_share() <= MAX_BUDGET_SHARE {
@@ -386,15 +420,16 @@ pub fn export_checked(template: &[u8], graph: &Graph, root: &str, meta: PluginMe
             }
             Err(_) => None,
         };
-        fused.ok_or_else(|| {
-            Error::Export(format!(
+        let Some(fused) = fused else {
+            return Ok(Err(format!(
                 "{name} needs about {:.0} instructions per pixel, {:.0}% of what PhotoCraft allows a plug-in ({:.0} per RGBA pixel); \
                  export a lighter node, or the parts of this one as separate filters",
                 plain_cost.per_pixel,
                 plain_cost.budget_share() * 100.0,
                 4.0 * measure::FUEL_PER_SAMPLE
-            ))
-        })?
+            )));
+        };
+        fused
     };
     let share = cost.budget_share();
     if share > MAX_BUDGET_SHARE / 2.0 {
@@ -405,7 +440,7 @@ pub fn export_checked(template: &[u8], graph: &Graph, root: &str, meta: PluginMe
         ));
     }
     out.cost = Some(cost);
-    Ok(out)
+    Ok(Ok(out))
 }
 
 /// Largest difference, in 8-bit levels, a fused render may show against the exact one.
