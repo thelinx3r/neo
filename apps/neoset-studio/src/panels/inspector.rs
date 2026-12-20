@@ -111,6 +111,16 @@ fn header(ui: &mut Ui, st: &mut InspectorState, view: &View<'_>, node: &Node, ou
         if ui.button(tr("Plug-in…")).on_hover_text(Action::ExportPlugin.info().help).clicked() {
             out.push(Intent::Act(Action::ExportPlugin));
         }
+        if let Some(stock) = super::edited_stock(node)
+            && ui
+                .button(format!("↺ {}", tr("Revert to Stock")))
+                .on_hover_text(tr(
+                    "Undo every change made to this node since it came from the stock library (the nodes it uses keep theirs)",
+                ))
+                .clicked()
+        {
+            out.push(super::revert_to_stock(stock));
+        }
         if !node.is_genesis() && ui.button(RichText::new(tr("Delete")).color(TOKENS.danger)).clicked() {
             out.push(Intent::Act(Action::DeleteNode));
         }
@@ -240,7 +250,7 @@ fn macros_section(ui: &mut Ui, st: &mut InspectorState, node: &Node, macros: &[P
         return;
     }
     st.macro_names.resize(macros.len(), String::new());
-    egui::Grid::new(("macros", &node.id)).num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
+    egui::Grid::new(("macros", &node.id)).num_columns(4).spacing([8.0, 4.0]).show(ui, |ui| {
         for (i, m) in macros.iter().enumerate() {
             let name = ui.add_sized([92.0, 20.0], egui::TextEdit::singleline(&mut st.macro_names[i]));
             if name.lost_focus() && st.macro_names[i].trim() != m.name && !st.macro_names[i].trim().is_empty() {
@@ -256,6 +266,19 @@ fn macros_section(ui: &mut Ui, st: &mut InspectorState, node: &Node, macros: &[P
                     cmd: Command::MacroSet { id: node.id.clone(), macros: all },
                     merge: Some(format!("macro:{}:{}", node.id, m.key)),
                 });
+            }
+            // Back to the value the stock library gives this macro.
+            let stock = (node.origin == neodag::Origin::Stock)
+                .then(|| super::stock_version(&node.id))
+                .flatten()
+                .and_then(|n| n.settings().iter().find(|x| x.key == m.key))
+                .filter(|x| x.default_value() != m.default_value());
+            if let Some(x) = stock
+                && ui.small_button("↺").on_hover_text(tr("Back to the stock value")).clicked()
+            {
+                let mut all = macros.to_vec();
+                set_default(&mut all[i], &x.default_value());
+                out.push(Intent::Run { cmd: Command::MacroSet { id: node.id.clone(), macros: all }, merge: None });
             }
             if ui.small_button("×").on_hover_text(tr("Remove this macro (paths that follow it keep its current value)")).clicked() {
                 out.push(Intent::Run { cmd: Command::MacroRemove { id: node.id.clone(), key: m.key.clone() }, merge: None });

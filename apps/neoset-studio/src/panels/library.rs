@@ -173,6 +173,7 @@ fn row(ui: &mut Ui, st: &LibraryState, view: &View<'_>, n: &Node, reveal: bool, 
         match n.origin {
             Origin::Agent => mark(tr("NeoAgent"), TOKENS.accent_alt),
             Origin::User => mark(tr("Yours"), TOKENS.ok),
+            Origin::Stock if super::edited_stock(n).is_some() => mark(tr("Edited"), TOKENS.warn),
             Origin::Genesis | Origin::Stock => {}
         }
         if pinned {
@@ -242,6 +243,12 @@ pub fn node_menu(ui: &mut Ui, view: &View<'_>, id: &NodeId, out: &mut Vec<Intent
             label: format!("{} {}", tr("Duplicate"), n.name),
             cmds: vec![Command::NodeDuplicate { id: id.clone(), new_id: None }],
         });
+        ui.close();
+    }
+    if let Some(stock) = super::edited_stock(n)
+        && ui.button(format!("↺ {}", tr("Revert to Stock"))).clicked()
+    {
+        out.push(super::revert_to_stock(stock));
         ui.close();
     }
     if !n.is_genesis() && ui.button(tr("Delete")).clicked() {

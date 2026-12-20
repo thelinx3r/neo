@@ -125,9 +125,11 @@ pub fn show(ui: &mut Ui, st: &mut StackState, view: &View<'_>, only: Option<&Nod
                 ui.painter()
                     .line_segment([Pos2::new(-12.0, ground + 6.0), Pos2::new(w + 6.0, ground + 6.0)], Stroke::new(2.0, TOKENS.line));
             }
-            for p in &placed {
+            for (i, p) in placed.iter().enumerate() {
                 let b = p.block;
-                let id = ui.scope_id().with(("brick", &b.node, b.edge, &b.parent));
+                // A block shared by two parents shows its whole subtree twice, so the place in
+                // the stack (not only node, path and parent) tells its bricks apart.
+                let id = ui.scope_id().with(("brick", i, &b.node, b.edge, &b.parent));
                 let r = ui.interact(p.rect, id, Sense::click());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &b.name));
                 brick(ui, view, p, r.hovered());
@@ -171,8 +173,8 @@ fn preview_stack(ui: &mut Ui, st: &mut StackState, view: &View<'_>, root: &NodeI
     let mut rect = bounds.expand2(Vec2::new(30.0, 40.0));
     egui::Frame::new().fill(TOKENS.canvas).show(ui, |ui| {
         egui::Scene::new().zoom_range(0.1..=2.0).show(ui, &mut rect, |ui| {
-            for p in &placed {
-                let r = ui.interact(p.rect, ui.scope_id().with(("proposal-brick", &p.block.node, p.block.edge)), Sense::hover());
+            for (i, p) in placed.iter().enumerate() {
+                let r = ui.interact(p.rect, ui.scope_id().with(("proposal-brick", i, &p.block.node, p.block.edge)), Sense::hover());
                 brick(ui, view, p, r.hovered());
                 r.on_hover_text(tooltip(view, p.block));
             }

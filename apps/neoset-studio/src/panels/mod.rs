@@ -19,6 +19,35 @@ use crate::i18n::{tr, trf};
 use crate::jobs::AgentAsk;
 use crate::theme::{self, TOKENS};
 
+/// The stock library's version of a node (for Revert to Stock), read once.
+pub fn stock_version(id: &str) -> Option<&'static neodag::Node> {
+    static STOCK: std::sync::OnceLock<Option<Graph>> = std::sync::OnceLock::new();
+    STOCK.get_or_init(|| neodag::stock::graph().ok()).as_ref()?.node(id)
+}
+
+/// The stock version of `node`, when `node` came from the stock library and has been changed
+/// since (its paths, macros, mode or descriptive fields; not where it sits in the editor).
+pub fn edited_stock(node: &neodag::Node) -> Option<&'static neodag::Node> {
+    if node.origin != neodag::Origin::Stock || node.is_genesis() {
+        return None;
+    }
+    let stock = stock_version(&node.id)?;
+    let same = node.kind == stock.kind
+        && node.name == stock.name
+        && node.description == stock.description
+        && node.tags == stock.tags
+        && node.family == stock.family;
+    (!same).then_some(stock)
+}
+
+/// The command that puts a node back as the stock library has it.
+pub fn revert_to_stock(stock: &neodag::Node) -> Intent {
+    Intent::Group {
+        label: trf("Revert {name} to Stock", &[("name", &stock.name)]),
+        cmds: vec![Command::NodeRestore { node: Box::new(stock.clone()) }],
+    }
+}
+
 /// What a person did, for the app to carry out.
 #[derive(Clone, Debug)]
 pub enum Intent {

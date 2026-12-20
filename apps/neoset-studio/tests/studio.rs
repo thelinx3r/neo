@@ -91,3 +91,26 @@ fn removing_a_path_from_its_menu_is_undoable() {
     h.run_steps(3);
     assert_eq!(paths(&h), start);
 }
+
+#[test]
+fn an_edited_stock_node_reverts_to_stock_in_one_step() {
+    let mut h = studio(Options { select: Some("l.cyber_neon".into()), ..Options::default() });
+    let stock = h.state().graph().node("l.cyber_neon").cloned();
+    assert!(h.query_by_label_contains("Revert to Stock").is_none(), "nothing to revert before an edit");
+    if let Some(menu) = h.get_all_by_label("⋯").next() {
+        menu.click();
+    }
+    h.run_steps(2);
+    h.get_by_label("Remove path").click();
+    h.run_steps(3);
+    assert_ne!(h.state().graph().node("l.cyber_neon").cloned(), stock);
+    h.get_by_label_contains("Revert to Stock").click();
+    h.run_steps(3);
+    let now = h.state().graph().node("l.cyber_neon").map(|n| (n.kind.clone(), n.name.clone()));
+    assert_eq!(now, stock.map(|n| (n.kind, n.name)), "back to the stock definition");
+    assert!(h.query_by_label_contains("Revert to Stock").is_none());
+    // One undo brings the edit back.
+    h.key_press_modifiers(cmd(), egui::Key::Z);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Revert to Stock").is_some());
+}

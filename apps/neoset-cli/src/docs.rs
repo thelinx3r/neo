@@ -226,7 +226,9 @@ fn commands() -> String {
     out += "Every change to a NeoDAG is one of these commands, whether it is made in NeoSet Studio, by NeoAgent, or \
             from a script (`neoset run script.json`, a JSON array of commands). Edge ids come from `neoset show NODE` \
             or from the outcome of the `neoset.path.connect` that made the path.\n\n";
-    out += "`neoset.node.insert` (a whole node, as NeoAgent adds its proposals) takes `{\"node\": {…}}` in the file format.\n\n";
+    out += "`neoset.node.insert` (a whole node, as NeoAgent adds its proposals) and `neoset.node.restore` (a node's whole \
+            definition, keeping its id and the paths into it, as the studio's Revert to Stock does) take `{\"node\": {…}}` \
+            in the file format.\n\n";
     for (what, cmd) in examples {
         let json = serde_json::to_string_pretty(&cmd).unwrap_or_default();
         out += &format!("## `{}`\n\n{what}\n\n```json\n{json}\n```\n\n", cmd.id());
