@@ -2,7 +2,7 @@
 
 **LINXENCraft plug-in set · #1** — agentic looks for [PhotoCraft](https://github.com/storytold/photocraft), the ArtCraft photo editor.
 
-![NeoSet Studio: the stock library, a live before/after preview of the LINXEN Signature look turning a photo of a cat into glowing neon contours with a holographic sheen, its lego-style stack, and every value of every path in the inspector](docs/images/studio.jpg)
+![NeoSet Studio: the stock library, a live before/after preview of the LINXEN Signature look turning a photo of a cat into glowing neon contours with a holographic sheen, its block stack, and every value of every path in the inspector](docs/images/studio.jpg)
 
 NeoSet builds looks the way a graphic artist thinks about them: small, precise adjustments combined into
 components, components into looks, looks into signature styles. That hierarchy is **NeoDAG**, a directed
@@ -31,7 +31,7 @@ it is written.
 | **Stock NeoDAG** (`crates/neodag/stock`) | 288 nodes on five levels: 158 micro settings, 66 components, 45 looks, 17 signatures, and LINXEN Odyssey and LINXEN Atlas on top. [Full list](docs/stock.md). |
 | **NeoAgent** (`crates/neoagent`) | Prompt or reference picture → proposals (balanced, fine-grained, alternative; matched, closest look, from your library), each explained block by block. [Design and research](docs/neoagent.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1), with its macros as the filter's dialog and an *Effect size* control. [Integration](docs/photocraft.md). |
-| **NeoSet Studio** (`apps/neoset-studio`) | The editor: library with live thumbnails, inspector, graph view, lego stack view, live before/after preview, NeoAgent panel, undo, command palette. |
+| **NeoSet Studio** (`apps/neoset-studio`) | The editor: library with live thumbnails, inspector, graph view, block stack view, live before/after preview, NeoAgent panel, undo, command palette. |
 | **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, ask NeoAgent, run command scripts, export plug-ins, generate the reference docs. |
 
 ![Sixteen pictures: a photo of a cat, and the same photo through fifteen stock looks, among them LINXEN Signature, Cyber Neon, Holo Chrome, a pencil notebook page, Detective Noir, a photocopied flyer, Oil on Canvas, a tiny planet, a hologram sticker, Vapor Dream, a pop-art print, Film Burn, a pointillist garden, a charcoal study and liquid mercury](docs/images/looks.jpg)
@@ -75,7 +75,7 @@ On Linux the studio needs the usual desktop libraries (X11 or Wayland, `libxkbco
   the node it uses. Any number setting can follow a macro (⇄), with a range and a response curve.
 - **Preview** (centre): renders in the background as you drag; *Before / After* splits it; *Draft*,
   *Fine* or *Full size*; your own picture, the sample scene or a test chart.
-- **Stack** (below): the selected node as lego blocks, genesis bricks on the ground and each block
+- **Stack** (below): the selected node as stacked blocks, genesis bricks on the ground and each block
   resting on what it is built from. A path that skips levels shows as a pillar. Click a block to edit
   that use of it, double-click to open it.
 - **Graph** (below): the node with everything it is built from and what uses it, or the whole NeoDAG.

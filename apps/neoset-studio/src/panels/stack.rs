@@ -1,4 +1,4 @@
-//! The stack view: one node as a lego-style tower of blocks. Genesis bricks lie on the ground;
+//! The stack view: one node as a tower of stacked blocks. Genesis bricks lie on the ground;
 //! every block rests on the blocks it is built from, one row per level, so a path that skips
 //! levels shows as a pillar reaching up to the block that uses it.
 

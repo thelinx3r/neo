@@ -10,7 +10,7 @@ use crate::par;
 use neodag::Params;
 
 /// A plane sampled between pixels, the edge repeated.
-fn plane_at(plane: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
+pub(super) fn plane_at(plane: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
     let (xf, yf) = (x.clamp(0.0, (w - 1) as f32), y.clamp(0.0, (h - 1) as f32));
     let (x0, y0) = (xf.floor() as usize, yf.floor() as usize);
     let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
@@ -21,7 +21,7 @@ fn plane_at(plane: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
 }
 
 /// The slope of a plane (central differences), in plane units per pixel.
-fn slope(plane: &[f32], w: usize, h: usize, x: usize, y: usize) -> (f32, f32) {
+pub(super) fn slope(plane: &[f32], w: usize, h: usize, x: usize, y: usize) -> (f32, f32) {
     let at = |x: usize, y: usize| plane[y * w + x];
     let (xl, xr) = (x.saturating_sub(1), (x + 1).min(w - 1));
     let (yu, yd) = (y.saturating_sub(1), (y + 1).min(h - 1));
@@ -31,7 +31,7 @@ fn slope(plane: &[f32], w: usize, h: usize, x: usize, y: usize) -> (f32, f32) {
 }
 
 /// A smoothed luma plane.
-fn smooth_luma(img: &Image, sigma: f32) -> Vec<f32> {
+pub(super) fn smooth_luma(img: &Image, sigma: f32) -> Vec<f32> {
     let mut l = luma_plane(img);
     if sigma > 0.3 {
         blur::blur_plane(&mut l, img.width, img.height, sigma);
