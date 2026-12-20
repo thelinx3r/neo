@@ -27,7 +27,12 @@ for p in "$rpms"/*.rpm; do
 done
 case " $ID ${ID_LIKE:-} " in
     *" suse "* | *" opensuse "* | *opensuse*)
-        zypper --non-interactive refresh
+        # openSUSE's mirrors are sometimes caught halfway through publishing new metadata: try again.
+        for attempt in 1 2 3 4; do
+            zypper --non-interactive refresh && break
+            [ "$attempt" = 4 ] && exit 1
+            sleep 60
+        done
         zypper --non-interactive install --allow-unsigned-rpm "$@"
         zypper --non-interactive install --no-recommends xorg-x11-server-Xvfb Mesa-dri
         ;;
