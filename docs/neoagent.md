@@ -62,7 +62,7 @@ the background.
 
 ### From words to a target
 
-The vocabulary has 162 concepts that graphic artists use: attributes (“warm”, “crushed blacks”,
+The vocabulary has 186 concepts that graphic artists use: attributes (“warm”, “crushed blacks”,
 “grainy”, “soft”), whole aesthetics (“vaporwave”, “noir”, “cyberpunk”) and media and materials
 (“pencil”, “halftone”, “photocopy”, “chrome”, “stained glass”, “torn edge”). Each concept has the words
 and phrases that name it, a direction in Look Space and the tags it points at. The prompt reader
