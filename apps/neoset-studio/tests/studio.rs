@@ -5,9 +5,12 @@ use eframe::egui;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use neoset_studio::theme::Brightness;
 use neoset_studio::{Options, Studio};
 
 fn studio(opts: Options) -> Harness<'static, Studio> {
+    // The person's saved brightness must not change what the tests see.
+    let opts = Options { brightness: opts.brightness.or(Some(Brightness::MediumGray)), ..opts };
     let mut h = Harness::builder().with_size([1600.0, 1000.0]).build_eframe(move |cc| Studio::new(&cc.egui_ctx, opts));
     h.run_steps(4);
     h
@@ -15,6 +18,22 @@ fn studio(opts: Options) -> Harness<'static, Studio> {
 
 fn cmd() -> egui::Modifiers {
     egui::Modifiers::COMMAND
+}
+
+/// Presses at `from`, moves to `to` in small steps and lets go, as a hand drags.
+fn drag(h: &mut Harness<'_, Studio>, from: egui::Pos2, to: egui::Pos2) {
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(egui::Event::PointerMoved(from));
+    h.run_steps(1);
+    h.event(button(from, true));
+    h.run_steps(1);
+    for k in 1..=12 {
+        h.event(egui::Event::PointerMoved(from.lerp(to, k as f32 / 12.0)));
+        h.run_steps(1);
+    }
+    h.event(button(to, false));
+    h.run_steps(3);
 }
 
 #[test]
@@ -113,4 +132,40 @@ fn an_edited_stock_node_reverts_to_stock_in_one_step() {
     h.key_press_modifiers(cmd(), egui::Key::Z);
     h.run_steps(3);
     assert!(h.query_by_label_contains("Revert to Stock").is_some());
+}
+
+#[test]
+fn a_library_row_dragged_onto_the_paths_becomes_a_path() {
+    let mut h = studio(Options::default());
+    h.key_press_modifiers(egui::Modifiers { shift: true, ..cmd() }, egui::Key::N);
+    h.run_steps(3);
+    let id = h.state().selected().map(str::to_owned).unwrap_or_default();
+    h.get_by_role_and_label(Role::ListItem, "Neon Noir").scroll_to_me();
+    h.run_steps(3);
+    let from = h.get_by_role_and_label(Role::ListItem, "Neon Noir").rect().center();
+    let to = h.get_by_role_and_label(Role::List, "Paths").rect().center();
+    drag(&mut h, from, to);
+    let sources: Vec<String> =
+        h.state().graph().node(&id).map(|n| n.inputs().iter().map(|e| e.source.clone()).collect()).unwrap_or_default();
+    assert_eq!(sources, ["s.neon_noir"], "the dropped node is the new node's path");
+}
+
+#[test]
+fn a_path_dragged_by_its_grip_below_the_next_one_moves_there() {
+    let mut h = studio(Options { select: Some("s.linxen_signature".into()), ..Options::default() });
+    let order = |h: &Harness<'_, Studio>| -> Vec<String> {
+        h.state().graph().node("s.linxen_signature").map(|n| n.inputs().iter().map(|e| e.source.clone()).collect()).unwrap_or_default()
+    };
+    let before = order(&h);
+    assert!(before.len() >= 2);
+    let first = h.state().graph().node(&before[0]).map(|n| n.name.clone()).unwrap_or_default();
+    assert!(before.len() >= 3);
+    let third = h.state().graph().node(&before[2]).map(|n| n.name.clone()).unwrap_or_default();
+    let from = h.get_by_role_and_label(Role::Button, &format!("Reorder {first}")).rect().center();
+    // Just above the third card: the slot between the second and the third.
+    let target = h.get_by_role_and_label(Role::Button, &format!("Reorder {third}")).rect().center() - egui::vec2(0.0, 12.0);
+    drag(&mut h, from, target);
+    let after = order(&h);
+    assert_eq!(after[0], before[1], "the second path is now first");
+    assert_eq!(after[1], before[0], "the dragged path follows it");
 }

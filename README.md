@@ -74,25 +74,39 @@ On Linux the studio needs the usual desktop libraries (X11 or Wayland, `libxkbco
 
 ![NeoAgent's proposal for “pencil sketch on rough paper with a torn edge”: a pencil study, a torn edge and rough paper, previewed on the photo with its stack](docs/images/studio-agent.jpg)
 
+The studio is laid out and styled like PhotoCraft: its Medium Gray interface (or Dark, from
+**View › Interface Brightness**), its Inter and JetBrains Mono type, a menu bar, an options bar for the
+selected node, the picture as a document tab, docks with tabs on both sides, and a status bar.
+
 - **Library** (left): every node by level, searchable by name, tag, family or description, with
   thumbnails rendered on your picture. Click to select, Ctrl-click to mark nodes for blending,
-  double-click to pin the preview, right-click for *Use in…*, duplicate and delete.
-- **Inspector** (right): the node's name, family, tags and description; its **macros** (the node's own
+  double-click to pin the preview, right-click for *Use in…*, duplicate and delete. **Drag a row** onto
+  the inspector's paths, a block of the stack or a node of the graph to use it there, or onto the
+  picture to preview it.
+- **Properties** (right): the node's name, family, tags and description; its **macros** (the node's own
   knobs); and its **paths**, in order, each with opacity, blend mode, mask, on/off and every setting of
   the node it uses. Any number setting can follow a macro (⇄), with a range and a response curve.
+  Drag a path by its grip (⠿) to reorder it. *Inside …* opens the blocks a path is built from, and theirs,
+  so every value down to the genesis operations can be changed in place.
+- **Back to defaults, everywhere**: double-click any slider to reset it (a hint shows the value);
+  *Reset Path to Defaults* in a path's ⋯ menu; ↺ beside a changed stock value; *Revert to Stock* for a
+  whole node.
 - **Preview** (centre): renders in the background as you drag; *Before / After* splits it; *Draft*,
-  *Fine* or *Full size*; your own picture, the sample scene or a test chart.
+  *Fine* or *Full size*; your own picture, the sample scene or a test chart. Ctrl+scroll or pinch zooms,
+  scroll pans, double-click switches between fit and 100 % (rendered at full size when zoomed in).
+  Drop a picture on the window to use it, or a `.neodag.json` file to open it.
 - **Stack** (below): the selected node as stacked blocks, genesis bricks on the ground and each block
   resting on what it is built from. A path that skips levels shows as a pillar. Click a block to edit
-  that use of it, double-click to open it.
+  that use of it, double-click to open it, drag it elsewhere to use it there.
 - **Graph** (below): the node with everything it is built from and what uses it, or the whole NeoDAG.
   Drag nodes to arrange them; drag a node's ● onto another node to use it there.
-- **NeoAgent** (left tab): describe a look or choose a reference picture, preview any proposal (with its
-  stack) on your picture, and add the one you like. It becomes an ordinary node, linked to the nodes it
-  uses, with one *Intensity* macro.
+- **NeoAgent** (left tab): describe a look or drop a reference picture on the panel. Every proposal
+  comes with a picture of itself on your photo; click one to preview it full size (with its stack), and
+  add the one you like. It becomes an ordinary node, linked to the nodes it uses, with one *Intensity*
+  macro.
 - **Ctrl+K** finds any action or node. Every change can be undone; a slider drag is one step.
 
-![The graph around Cyber Neon: the genesis operations it is built from on the left, the signatures that use it on the right](docs/images/studio-graph.jpg)
+![The graph around Cyber Neon, in the Dark interface: the genesis operations it is built from on the left, the signatures that use it on the right](docs/images/studio-graph.jpg)
 
 ## Documentation
 
@@ -116,4 +130,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules the code follows.
 ## Licence
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option, like PhotoCraft.
-NeoSet, NeoDAG, NeoAgent and LINXEN are names of the LINXEN project.
+NeoSet, NeoDAG, NeoAgent and LINXEN are names of the LINXEN project. The fonts and sample photos come
+from others under their own licences: see [ATTRIBUTION.md](ATTRIBUTION.md).

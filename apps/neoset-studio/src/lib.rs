@@ -12,6 +12,8 @@ pub mod doc;
 pub mod i18n;
 pub mod jobs;
 pub mod panels;
+pub mod prefs;
 pub mod theme;
+pub mod widgets;
 
 pub use app::{BottomTab, Options, SideTab, Studio};

@@ -120,6 +120,8 @@ impl Previewer {
 pub struct ThumbJob {
     pub graph: Arc<Graph>,
     pub node: NodeId,
+    /// What the finished thumbnail is filed under (the node's id for library rows).
+    pub key: String,
     pub source: Arc<Image>,
     /// Thumbnail pixels per length unit (see `neofx::look_scale`).
     pub scale: f32,
@@ -157,7 +159,7 @@ impl Thumbnailer {
                 };
                 let rctx = Ctx::preview(&job.source, job.scale);
                 if let Ok(img) = renderer.render(&job.graph, &job.node, &Params::default(), &job.source, &rctx) {
-                    lock(&d).push((job.node, job.hash, (*img).clone()));
+                    lock(&d).push((job.key, job.hash, (*img).clone()));
                     ctx.request_repaint();
                 }
             }
@@ -171,7 +173,7 @@ impl Thumbnailer {
     pub fn request(&self, job: ThumbJob) {
         let (m, cv) = &*self.queue;
         let mut q = lock(m);
-        if let Some(i) = q.iter().position(|j| j.node == job.node) {
+        if let Some(i) = q.iter().position(|j| j.key == job.key) {
             q.remove(i);
         }
         q.push_back(job);

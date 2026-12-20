@@ -18,6 +18,7 @@ Options:
   --whole-graph       show the whole NeoDAG in the graph view
   --agent PROMPT      ask NeoAgent at start, and preview its first proposal
   --compare           start with the before/after split
+  --brightness B      interface brightness for this run: medium (default) or dark
   --size WxH          window size in points (default 1600x1000)
   --screenshot FILE   save a picture of the window once it has rendered, then quit
   -h, --help          show this help";
@@ -44,6 +45,10 @@ fn parse() -> Result<(Options, [f32; 2]), String> {
                 o.side = Some(SideTab::Agent);
             }
             "--compare" => o.compare = true,
+            "--brightness" => {
+                let v = value("--brightness")?;
+                o.brightness = Some(neoset_studio::theme::Brightness::from_key(&v).ok_or("--brightness takes medium or dark")?);
+            }
             "--screenshot" => o.screenshot = Some(PathBuf::from(value("--screenshot")?)),
             "--size" => {
                 let v = value("--size")?;

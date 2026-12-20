@@ -20,7 +20,8 @@ use crate::panels::library::LibraryState;
 use crate::panels::preview::{PreviewState, Quality, Showing};
 use crate::panels::stack::StackState;
 use crate::panels::{self, Facts, Intent, Thumbs, View};
-use crate::theme::{self, TOKENS};
+use crate::theme::{self, tokens};
+use crate::widgets;
 
 /// The PhotoCraft plug-in every exported filter is made from (built by `scripts/build-plugin.sh`).
 pub const PLUGIN_TEMPLATE: &[u8] = include_bytes!("../../../plugins/photocraft-neoset/dist/neoset.wasm");
@@ -31,6 +32,15 @@ const SAMPLE: [usize; 2] = [1800, 1125];
 const THUMB_SIDE: usize = 120;
 /// Long side of the picture NeoAgent looks at.
 const AGENT_SIDE: usize = 320;
+/// Long side of the pictures of NeoAgent's proposals.
+const PROPOSAL_SIDE: usize = 240;
+
+/// The proposal a thumbnail key (`proposal:<ask>:<index>`) is for, if it answers ask `key`.
+fn proposal_thumb_index(id: &str, key: u64) -> Option<usize> {
+    let rest = id.strip_prefix("proposal:")?;
+    let (ask, i) = rest.split_once(':')?;
+    (ask.parse::<u64>().ok()? == key).then(|| i.parse().ok()).flatten()
+}
 
 /// The left-hand panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +70,8 @@ pub struct Options {
     pub whole_graph: bool,
     /// Saves a picture of the window once everything has rendered, then quits.
     pub screenshot: Option<PathBuf>,
+    /// The interface brightness for this run (otherwise the saved one).
+    pub brightness: Option<theme::Brightness>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +168,10 @@ pub struct Studio {
 
     palette: Option<Palette>,
     confirm_discard: Option<Action>,
+    /// A NeoDAG file dropped on the window, opened by the next Open.
+    pending_open: Option<PathBuf>,
+    /// Where the left panel is (a picture dropped there goes to NeoAgent when it shows).
+    side_rect: egui::Rect,
     about: bool,
     notices: Vec<Notice>,
     tasks: Vec<Task>,
@@ -175,7 +191,8 @@ impl std::fmt::Debug for Studio {
 
 impl Studio {
     pub fn new(ctx: &egui::Context, opts: Options) -> Self {
-        theme::apply(ctx);
+        theme::install_fonts(ctx);
+        theme::apply(ctx, opts.brightness.unwrap_or_else(|| crate::prefs::Prefs::load().brightness()));
         let mut notices = Vec::new();
         let (graph, path) = match &opts.file {
             Some(p) => match read_graph(p) {
@@ -238,6 +255,8 @@ impl Studio {
             agent_ui: AgentState::default(),
             palette: None,
             confirm_discard: None,
+            pending_open: None,
+            side_rect: egui::Rect::NOTHING,
             about: false,
             notices,
             tasks: Vec::new(),
@@ -369,6 +388,7 @@ impl Studio {
             Intent::AgentClearReference => self.agent_ui.reference = None,
             Intent::AgentPreview(i) => self.preview_proposal(i),
             Intent::AgentAccept(i) => self.accept_proposal(i),
+            Intent::Explain(text) => self.notify(Kind::Info, text),
         }
     }
 
@@ -382,7 +402,8 @@ impl Studio {
                 self.reset_document();
             }
             Action::Open => {
-                if let Some(p) = rfd::FileDialog::new().add_filter(tr("NeoDAG"), &["json"]).pick_file() {
+                let picked = self.pending_open.take().or_else(|| rfd::FileDialog::new().add_filter(tr("NeoDAG"), &["json"]).pick_file());
+                if let Some(p) = picked {
                     match read_graph(&p) {
                         Ok(g) => {
                             self.doc.replace(g, Some(p.clone()));
@@ -486,9 +507,26 @@ impl Studio {
             Action::FitView => {
                 self.graph_view.fit = true;
                 self.stack_view.fit = true;
+                self.preview.fit();
+            }
+            Action::SwitchBrightness => {
+                let next = match theme::brightness() {
+                    theme::Brightness::MediumGray => theme::Brightness::Dark,
+                    theme::Brightness::Dark => theme::Brightness::MediumGray,
+                };
+                self.set_brightness(ctx, next);
             }
             Action::CommandPalette => self.palette = Some(Palette::default()),
             Action::About => self.about = true,
+        }
+    }
+
+    /// Changes the interface brightness and keeps it for the next run.
+    fn set_brightness(&mut self, ctx: &egui::Context, b: theme::Brightness) {
+        theme::apply(ctx, b);
+        let prefs = crate::prefs::Prefs { brightness: b.key().to_owned() };
+        if let Err(e) = prefs.save() {
+            self.notify(Kind::Info, trf("The brightness applies now but could not be kept for next time: {error}", &[("error", &e)]));
         }
     }
 
@@ -672,12 +710,16 @@ impl Studio {
 
     fn pick_reference(&mut self, ctx: &egui::Context) {
         let Some(p) = rfd::FileDialog::new().add_filter(tr("Pictures"), &["png", "jpg", "jpeg", "webp"]).pick_file() else { return };
-        match read_picture(&p) {
+        self.set_reference(ctx, &p);
+    }
+
+    fn set_reference(&mut self, ctx: &egui::Context, p: &Path) {
+        match read_picture(p) {
             Ok(img) => {
                 let small = img.downscale(512);
                 let texture = ctx.load_texture("agent-reference", color_image(&small.downscale(160)), TextureOptions::LINEAR);
                 let image = Arc::new(small);
-                self.agent_ui.reference = Some(Reference { image: Arc::clone(&image), texture, name: file_name(&p) });
+                self.agent_ui.reference = Some(Reference { image: Arc::clone(&image), texture, name: file_name(p) });
                 self.ask_agent(AgentAsk::Reference(image));
             }
             Err(e) => self.notify(Kind::Problem, e),
@@ -705,7 +747,11 @@ impl Studio {
         let cmds = p.commands(self.doc.graph());
         let label = trf("Add {name}", &[("name", &p.name)]);
         let name = p.name.clone();
+        let before = self.selected.clone();
         self.run_group(&label, &cmds);
+        if let Some(id) = self.selected.clone().filter(|id| Some(id) != before.as_ref()) {
+            self.agent_ui.added.insert(i, id);
+        }
         self.proposal_preview = None;
         self.agent_ui.previewing = None;
         self.bottom = BottomTab::Stack;
@@ -728,10 +774,31 @@ impl Studio {
         self.thumbnailer.request(ThumbJob {
             graph: self.doc.shared(),
             node: id.clone(),
+            key: id.clone(),
             source: Arc::clone(&self.thumb_picture),
             scale,
             hash,
         });
+    }
+
+    /// Renders a small picture of every proposal, so they can be compared at a glance.
+    fn request_proposal_thumbs(&mut self) {
+        let Some(base) = &self.agent_graph else { return };
+        let source = Arc::new(self.picture.downscale(PROPOSAL_SIDE));
+        let scale = source.width as f32 / self.picture.width.max(1) as f32 * neofx::look_scale(self.picture.width, self.picture.height);
+        // Requested last-first: the thumbnailer starts with the newest request.
+        for (i, p) in self.agent_ui.proposals.iter().enumerate().rev() {
+            let mut g = (**base).clone();
+            let Ok(node) = p.apply(&mut g) else { continue };
+            self.thumbnailer.request(ThumbJob {
+                graph: Arc::new(g),
+                node,
+                key: format!("proposal:{}:{i}", self.agent_key),
+                source: Arc::clone(&source),
+                scale,
+                hash: self.agent_key,
+            });
+        }
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
@@ -748,6 +815,9 @@ impl Studio {
             match a.proposals {
                 Ok(p) => {
                     self.agent_ui.proposals = p;
+                    self.agent_ui.thumbs.clear();
+                    self.agent_ui.added.clear();
+                    self.request_proposal_thumbs();
                     if self.awaiting_agent && !self.agent_ui.proposals.is_empty() {
                         self.preview_proposal(Some(0));
                     }
@@ -760,7 +830,7 @@ impl Studio {
             self.awaiting_agent = false;
         }
         // Preview: request what should be on screen, take what finished.
-        let quality = self.preview.quality;
+        let quality = self.preview.render_quality();
         let fp = self.picture.fp;
         if self.preview_picture.as_ref().is_none_or(|(f, q, _)| *f != fp || *q != quality) {
             let small = match quality.max_side() {
@@ -819,6 +889,11 @@ impl Studio {
         }
         // Thumbnails.
         for (id, hash, img) in self.thumbnailer.take() {
+            if let Some(i) = proposal_thumb_index(&id, self.agent_key) {
+                let tex = ctx.load_texture(id, color_image(&img), TextureOptions::LINEAR);
+                self.agent_ui.thumbs.insert(i, tex);
+                continue;
+            }
             self.thumb_pending.remove(&id);
             let current = self.facts.hashes.get(&id).map(|h| h ^ self.thumb_picture.fp.rotate_left(17));
             if current != Some(hash) {
@@ -886,11 +961,12 @@ impl Studio {
     }
 
     fn menu_bar(&mut self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+        let t = tokens();
+        let bar = ui.max_rect();
         egui::MenuBar::new().ui(ui, |ui| {
-            let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+            let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
             brand_mark(ui.painter(), r);
-            ui.label(RichText::new("NeoSet").strong().color(TOKENS.text));
-            ui.add_space(6.0);
+            ui.add_space(2.0);
             ui.menu_button(tr("File"), |ui| {
                 for a in [Action::NewDocument, Action::Open, Action::Save, Action::SaveAs] {
                     menu_item(ui, a, true, out);
@@ -932,55 +1008,166 @@ impl Studio {
                 {
                     menu_item(ui, a, true, out);
                 }
+                ui.separator();
+                ui.menu_button(tr("Interface Brightness"), |ui| {
+                    let now = theme::brightness();
+                    for b in theme::Brightness::ALL {
+                        if ui.radio(now == b, tr(b.label())).clicked() && now != b {
+                            out.push(Intent::Act(Action::SwitchBrightness));
+                            ui.close();
+                        }
+                    }
+                });
             });
             ui.menu_button(tr("Help"), |ui| menu_item(ui, Action::About, true, out));
+            // The document's name in the middle of the bar, as PhotoCraft shows its open file.
+            let title = format!("{}{}", self.doc.title(), if self.doc.is_dirty() { " •" } else { "" });
+            ui.painter().text(bar.center(), egui::Align2::CENTER_CENTER, title, egui::FontId::proportional(12.5), t.text);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
-                if ui.button(RichText::new(format!("🔍 {}   {k}", tr("Search actions and nodes"))).color(TOKENS.text_weak)).clicked() {
+                let search = egui::Button::new(RichText::new(format!("🔍  {}", tr("Search"))).color(t.text_dim))
+                    .shortcut_text(RichText::new(k).color(t.text_faint))
+                    .min_size(egui::vec2(180.0, 22.0));
+                if ui.add(search).on_hover_text(tr("Run any action or jump to any node")).clicked() {
                     out.push(Intent::Act(Action::CommandPalette));
                 }
-                if ui.add_enabled(self.doc.redo_label().is_some(), egui::Button::new("↷")).on_hover_text(tr("Redo")).clicked() {
+                let sun = if theme::brightness() == theme::Brightness::Dark { "☀" } else { "🌙" };
+                if widgets::icon_button(ui, sun, tr("Switch Interface Brightness")).clicked() {
+                    out.push(Intent::Act(Action::SwitchBrightness));
+                }
+                ui.add_space(6.0);
+                if ui
+                    .add_enabled(self.doc.redo_label().is_some(), egui::Button::new("↷").frame_when_inactive(false))
+                    .on_hover_text(tr("Redo"))
+                    .clicked()
+                {
                     out.push(Intent::Act(Action::Redo));
                 }
-                if ui.add_enabled(self.doc.undo_label().is_some(), egui::Button::new("↶")).on_hover_text(tr("Undo")).clicked() {
+                if ui
+                    .add_enabled(self.doc.undo_label().is_some(), egui::Button::new("↶").frame_when_inactive(false))
+                    .on_hover_text(tr("Undo"))
+                    .clicked()
+                {
                     out.push(Intent::Act(Action::Undo));
                 }
             });
         });
     }
 
-    fn status_bar(&self, ui: &mut egui::Ui) {
+    /// The options bar under the menus: what is previewed and how, as PhotoCraft's options bar
+    /// carries the current tool's settings.
+    fn options_bar(&mut self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+        let t = tokens();
         ui.horizontal(|ui| {
+            ui.set_min_height(28.0);
+            let sel = self.selected.as_ref().and_then(|id| self.doc.graph().node(id));
+            match (&self.proposal_preview, sel) {
+                (Some(p), _) => {
+                    widgets::dot(ui, t.agent);
+                    ui.label(
+                        RichText::new(trf("NeoAgent proposal: {name}", &[("name", &p.name)])).font(theme::semibold(12.5)).color(t.agent),
+                    );
+                }
+                (None, Some(n)) => {
+                    widgets::dot(ui, self.facts.color(&n.id));
+                    ui.label(RichText::new(&n.name).font(theme::semibold(12.5)));
+                    ui.label(RichText::new(theme::level_name(self.facts.level(&n.id))).color(t.text_dim));
+                }
+                (None, None) => {
+                    ui.label(RichText::new(tr("Nothing selected")).color(t.text_dim));
+                }
+            }
+            widgets::bar_divider(ui);
+            ui.label(RichText::new(tr("Picture:")).color(t.text_dim));
+            ui.menu_button(format!("🖼 {}", self.picture_name), |ui| {
+                for a in [Action::OpenImage, Action::SampleScene, Action::SampleChart] {
+                    menu_item(ui, a, true, out);
+                }
+            })
+            .response
+            .on_hover_text(tr("The picture the preview, the thumbnails and NeoAgent use (you can also drop a picture on the window)"));
+            widgets::bar_divider(ui);
+            ui.checkbox(&mut self.preview.compare, tr("Before / After")).on_hover_text(tr(Action::ToggleCompare.info().help));
+            widgets::bar_divider(ui);
+            ui.label(RichText::new(tr("Preview:")).color(t.text_dim));
+            egui::ComboBox::from_id_salt("preview-quality").width(96.0).selected_text(tr(self.preview.quality.label())).show_ui(ui, |ui| {
+                for q in [Quality::Draft, Quality::Fine, Quality::Full] {
+                    ui.selectable_value(&mut self.preview.quality, q, tr(q.label()));
+                }
+            });
+            widgets::bar_divider(ui);
+            let mut pinned = self.pinned.is_some();
+            let pin_tip = match self.pinned.as_ref().and_then(|id| self.doc.graph().node(id)) {
+                Some(n) => trf("Previewing {name} while you edit other nodes; untick to preview the selected node", &[("name", &n.name)]),
+                None => tr(Action::PinPreview.info().help).to_owned(),
+            };
+            if ui.add_enabled(pinned || sel.is_some(), egui::Checkbox::new(&mut pinned, tr("Pin Preview"))).on_hover_text(pin_tip).changed()
+            {
+                out.push(Intent::Pin(if pinned { self.selected.clone() } else { None }));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let can = self.preview_node().is_some() || self.proposal_preview.is_some();
+                if ui
+                    .add_enabled_ui(can, |ui| widgets::pill(ui, tr("Export Plug-in…")))
+                    .inner
+                    .on_hover_text(tr(Action::ExportPlugin.info().help))
+                    .clicked()
+                {
+                    out.push(Intent::Act(Action::ExportPlugin));
+                }
+                if ui
+                    .add_enabled_ui(can, |ui| widgets::pill(ui, tr("Export Picture…")))
+                    .inner
+                    .on_hover_text(tr(Action::ExportPng.info().help))
+                    .clicked()
+                {
+                    out.push(Intent::Act(Action::ExportPng));
+                }
+            });
+        });
+    }
+
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        let t = tokens();
+        ui.horizontal(|ui| {
+            ui.set_min_height(20.0);
+            let small = |s: String| RichText::new(s).small().color(t.text_dim);
+            egui::Frame::new().fill(t.field).corner_radius(t.radius_sm).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+                ui.label(RichText::new(format!("{:.0} %", self.preview.zoom * 100.0)).monospace().small());
+            });
+            widgets::bar_divider(ui);
+            ui.label(small(format!("{} × {} px", self.picture.width, self.picture.height)));
+            widgets::bar_divider(ui);
+            let mut quality = if self.preview.detail {
+                tr("Full size while zoomed in").to_owned()
+            } else {
+                trf("{q} preview", &[("q", tr(self.preview.quality.label()))])
+            };
+            if let Some(took) = self.preview.took {
+                quality = format!("{quality} · {}", trf("{ms} ms", &[("ms", &format!("{:.0}", took.as_secs_f64() * 1000.0))]));
+            }
+            ui.label(small(quality));
+            widgets::bar_divider(ui);
             let g = self.doc.graph();
             let composites = g.nodes().filter(|n| !n.is_genesis()).count();
             let genesis = g.len() - composites;
-            ui.label(
-                RichText::new(trf("{a} nodes · {b} genesis", &[("a", &composites.to_string()), ("b", &genesis.to_string())]))
-                    .small()
-                    .color(TOKENS.text_weak),
-            );
-            ui.separator();
-            ui.label(
-                RichText::new(format!("{}{}", self.doc.title(), if self.doc.is_dirty() { " •" } else { "" }))
-                    .small()
-                    .color(TOKENS.text_weak),
-            );
+            ui.label(small(trf("{a} nodes · {b} genesis", &[("a", &composites.to_string()), ("b", &genesis.to_string())])));
             let s = self.agent.status();
             if s.total > 0 && s.measured < s.total {
-                ui.separator();
-                ui.label(
-                    RichText::new(trf("NeoAgent learning {a}/{b}", &[("a", &s.measured.to_string()), ("b", &s.total.to_string())]))
-                        .small()
-                        .color(TOKENS.text_weak),
-                );
+                widgets::bar_divider(ui);
+                ui.label(small(trf("NeoAgent learning {a}/{b}", &[("a", &s.measured.to_string()), ("b", &s.total.to_string())])));
             }
-            for t in &self.tasks {
-                ui.separator();
+            for task in &self.tasks {
+                widgets::bar_divider(ui);
                 ui.spinner();
-                ui.label(RichText::new(&t.label).small());
+                ui.label(RichText::new(&task.label).small());
+            }
+            if let Some(n) = self.notices.last() {
+                widgets::bar_divider(ui);
+                ui.label(small(n.text.clone()));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(trf("LINXEN · NeoSet {v}", &[("v", env!("CARGO_PKG_VERSION"))])).small().color(TOKENS.text_weak));
+                ui.label(RichText::new(trf("LINXEN · NeoSet {v}", &[("v", env!("CARGO_PKG_VERSION"))])).small().color(t.text_faint));
             });
         });
     }
@@ -1038,7 +1225,7 @@ impl Studio {
                     let r = ui.add(
                         egui::Button::new(label)
                             .selected(chosen)
-                            .right_text(RichText::new(hint).color(TOKENS.text_weak))
+                            .right_text(RichText::new(hint).color(tokens().text_dim))
                             .min_size(egui::vec2(ui.available_width(), 24.0)),
                     );
                     if chosen && (down || up) {
@@ -1050,7 +1237,7 @@ impl Studio {
                     }
                 }
                 if items.is_empty() {
-                    ui.label(RichText::new(tr("Nothing matches")).color(TOKENS.text_weak));
+                    ui.label(RichText::new(tr("Nothing matches")).color(tokens().text_dim));
                 }
             });
             if esc {
@@ -1069,14 +1256,15 @@ impl Studio {
                 ui.set_width(360.0);
                 ui.heading(tr("Discard your changes?"));
                 ui.label(tr("The NeoDAG has changes that are not saved."));
-                ui.horizontal(|ui| {
-                    if ui.button(tr("Save first")).clicked() {
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if widgets::pill_primary(ui, tr("Save First")).clicked() {
                         decided = Some(Some(Action::Save));
                     }
-                    if ui.button(RichText::new(tr("Discard")).color(TOKENS.danger)).clicked() {
+                    if widgets::pill(ui, RichText::new(tr("Discard")).color(tokens().danger).text()).clicked() {
                         decided = Some(Some(action));
                     }
-                    if ui.button(tr("Cancel")).clicked() {
+                    if widgets::pill(ui, tr("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                         decided = Some(None);
                     }
                 });
@@ -1103,15 +1291,87 @@ impl Studio {
                     brand_mark(ui.painter(), r);
                     ui.vertical(|ui| {
                         ui.heading(format!("NeoSet {}", env!("CARGO_PKG_VERSION")));
-                        ui.label(RichText::new(tr("LINXENCraft plug-in set · #1")).color(TOKENS.text_weak));
+                        ui.label(RichText::new(tr("LINXENCraft plug-in set · #1")).color(tokens().text_dim));
                     });
                 });
                 ui.label(tr("Agentic looks for PhotoCraft, built on NeoDAG: a hierarchy of tiny genesis operations, micro settings, components, looks and signatures, every one editable, blendable and reusable."));
                 ui.label(tr("NeoAgent runs entirely on your computer: no downloads, no account, no cloud."));
-                ui.label(RichText::new(tr("By LINXEN. Dual-licensed MIT or Apache-2.0.")).small().color(TOKENS.text_weak));
+                ui.label(RichText::new(tr("By LINXEN. Dual-licensed MIT or Apache-2.0.")).small().color(tokens().text_dim));
             });
             self.about = open;
         }
+    }
+
+    /// Files dropped on the window: a picture to preview on (or, over NeoAgent, to match), a
+    /// NeoDAG to open.
+    fn file_drops(&mut self, ctx: &egui::Context) {
+        let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
+        if hovering {
+            let over_agent = self.side == SideTab::Agent && ctx.pointer_hover_pos().is_some_and(|p| self.side_rect.contains(p));
+            let text = if over_agent {
+                tr("Drop a picture for NeoAgent to match")
+            } else {
+                tr("Drop a picture to preview on it, or a NeoDAG (.json) to open it")
+            };
+            let screen = ctx.content_rect();
+            let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("file-drop")));
+            p.rect_filled(screen, 0.0, egui::Color32::from_black_alpha(140));
+            p.rect_stroke(screen.shrink(8.0), 8.0, egui::Stroke::new(2.0, tokens().accent), egui::StrokeKind::Inside);
+            p.text(screen.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(18.0), egui::Color32::WHITE);
+        }
+        let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+        for f in dropped {
+            let path = f.path().to_path_buf();
+            if !path.is_absolute() {
+                self.notify(Kind::Problem, tr("Only files from your computer can be dropped here"));
+                continue;
+            }
+            let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            match ext.as_str() {
+                "json" => {
+                    self.pending_open = Some(path);
+                    self.act(ctx, Action::Open);
+                }
+                "png" | "jpg" | "jpeg" | "webp" => {
+                    let over_agent = self.side == SideTab::Agent && ctx.pointer_hover_pos().is_some_and(|p| self.side_rect.contains(p));
+                    if over_agent {
+                        self.set_reference(ctx, &path);
+                    } else {
+                        match read_picture(&path) {
+                            Ok(img) => self.set_picture(img, file_name(&path)),
+                            Err(e) => self.notify(Kind::Problem, e),
+                        }
+                    }
+                }
+                _ => self.notify(
+                    Kind::Problem,
+                    trf("NeoSet opens pictures (PNG, JPEG, WebP) and NeoDAG files (.json), not {name}", &[("name", &file_name(&path))]),
+                ),
+            }
+        }
+    }
+
+    /// The name of what is being dragged, beside the pointer.
+    fn drag_ghost(&self, ctx: &egui::Context) {
+        let text = if let Some(d) = egui::DragAndDrop::payload::<panels::DragNode>(ctx) {
+            format!("+ {}", self.doc.graph().node(&d.0).map_or(d.0.as_str(), |n| n.name.as_str()))
+        } else if let Some(d) = egui::DragAndDrop::payload::<panels::DragPath>(ctx) {
+            let name =
+                self.doc.graph().edge(&d.parent, d.edge).and_then(|e| self.doc.graph().node(&e.source)).map_or("", |n| n.name.as_str());
+            format!("↕ {name}")
+        } else {
+            return;
+        };
+        let Some(pos) = ctx.pointer_hover_pos() else { return };
+        egui::Area::new(egui::Id::unique("drag-ghost"))
+            .order(egui::Order::Tooltip)
+            .fixed_pos(pos + egui::vec2(16.0, 12.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.label(RichText::new(text).font(theme::semibold(12.5)));
+                });
+            });
     }
 
     fn notices(&mut self, ctx: &egui::Context) {
@@ -1126,17 +1386,18 @@ impl Studio {
             ui.set_max_width(420.0);
             for n in &self.notices {
                 let color = match n.kind {
-                    Kind::Info => TOKENS.text_weak,
-                    Kind::Done => TOKENS.ok,
-                    Kind::Problem => TOKENS.danger,
+                    Kind::Info => tokens().text_dim,
+                    Kind::Done => tokens().ok,
+                    Kind::Problem => tokens().danger,
                 };
                 egui::Frame::new()
-                    .fill(TOKENS.card)
+                    .fill(tokens().chrome)
+                    .shadow(egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: egui::Color32::from_black_alpha(120) })
                     .stroke(egui::Stroke::new(1.0, theme::fade(color, 0.7)))
-                    .corner_radius(TOKENS.radius)
+                    .corner_radius(tokens().radius)
                     .inner_margin(10.0)
                     .show(ui, |ui| {
-                        ui.label(RichText::new(&n.text).color(TOKENS.text));
+                        ui.label(RichText::new(&n.text).color(tokens().text));
                     });
                 ui.add_space(4.0);
             }
@@ -1194,44 +1455,96 @@ impl eframe::App for Studio {
         self.shortcuts(&ctx);
         let mut out: Vec<Intent> = Vec::new();
 
-        egui::Panel::top("menu").frame(egui::Frame::new().fill(TOKENS.panel).inner_margin(egui::Margin::symmetric(8, 4))).show(ui, |ui| {
+        let t = tokens();
+        egui::Panel::top("menu").frame(egui::Frame::new().fill(t.chrome).inner_margin(egui::Margin::symmetric(8, 3))).show(ui, |ui| {
             self.menu_bar(ui, &mut out);
         });
-        egui::Panel::bottom("status").frame(egui::Frame::new().fill(TOKENS.panel).inner_margin(egui::Margin::symmetric(8, 3))).show(
-            ui,
-            |ui| {
-                self.status_bar(ui);
-            },
-        );
-        egui::Panel::left("side").resizable(true).default_size(320.0).size_range(260.0..=560.0).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.side, SideTab::Library, RichText::new(tr("Library")).strong());
-                let agent = ui.selectable_value(&mut self.side, SideTab::Agent, RichText::new(format!("✨ {}", tr("NeoAgent"))).strong());
-                if agent.clicked() {
-                    self.agent_ui.focus_prompt = true;
+        egui::Panel::top("options").frame(egui::Frame::new().fill(t.chrome).inner_margin(egui::Margin::symmetric(10, 3))).show(ui, |ui| {
+            self.options_bar(ui, &mut out);
+        });
+        egui::Panel::bottom("status").frame(egui::Frame::new().fill(t.chrome).inner_margin(egui::Margin::symmetric(8, 2))).show(ui, |ui| {
+            self.status_bar(ui);
+        });
+        let dock = egui::Frame::new().fill(t.chrome);
+        let side = egui::Panel::left("side").frame(dock).resizable(true).default_size(320.0).size_range(260.0..=560.0).show(ui, |ui| {
+            let tabs = [(SideTab::Library, tr("Library")), (SideTab::Agent, tr("NeoAgent"))];
+            let library = &mut self.library;
+            let mut menu = |ui: &mut egui::Ui| {
+                ui.checkbox(&mut library.thumbnails, tr("Show Thumbnails"));
+                if ui.button(tr(Action::FocusSearch.info().label)).clicked() {
+                    library.focus_search = true;
+                    ui.close();
                 }
-            });
-            ui.separator();
+            };
+            if widgets::tab_strip(ui, &tabs, &mut self.side, Some(&mut menu)) && self.side == SideTab::Agent {
+                self.agent_ui.focus_prompt = true;
+            }
             let status = self.agent.status();
             let view = view!(self);
-            match self.side {
+            widgets::panel_body(ui, |ui| match self.side {
                 SideTab::Library => panels::library::show(ui, &mut self.library, &view, &mut out),
                 SideTab::Agent => panels::agent::show(ui, &mut self.agent_ui, &status, &view, &mut out),
-            }
-        });
-        egui::Panel::right("inspector").resizable(true).default_size(380.0).size_range(300.0..=640.0).show(ui, |ui| {
-            let view = view!(self);
-            let rev = self.doc.rev();
-            panels::inspector::show(ui, &mut self.inspector, &view, rev, &mut out);
-        });
-        egui::Panel::bottom("structure").resizable(true).default_size(360.0).size_range(160.0..=900.0).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.bottom, BottomTab::Stack, RichText::new(tr("Stack")).strong());
-                ui.selectable_value(&mut self.bottom, BottomTab::Graph, RichText::new(tr("Graph")).strong());
             });
+        });
+        self.side_rect = side.response.rect;
+        egui::Panel::right("inspector").frame(dock).resizable(true).default_size(380.0).size_range(300.0..=640.0).show(ui, |ui| {
+            let mut tab = 0;
+            let mut menu = |ui: &mut egui::Ui| {
+                for a in [Action::DuplicateNode, Action::PinPreview, Action::ExportPlugin, Action::ExportBundle, Action::DeleteNode] {
+                    menu_item(ui, a, true, &mut out);
+                }
+            };
+            widgets::tab_strip(ui, &[(0, tr("Properties"))], &mut tab, Some(&mut menu));
+            // While a proposal is on the picture, say so above the node these properties are of.
+            if let (Some(p), Some(i)) = (&self.proposal_preview, self.agent_ui.previewing) {
+                let t = theme::tokens();
+                egui::Frame::new()
+                    .fill(theme::fade(t.agent, 0.12))
+                    .stroke(egui::Stroke::new(1.0, theme::fade(t.agent, 0.5)))
+                    .corner_radius(t.radius)
+                    .inner_margin(8.0)
+                    .outer_margin(egui::Margin { left: 8, right: 8, top: 8, bottom: 0 })
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(
+                            egui::RichText::new(trf(
+                                "The picture shows NeoAgent's proposal “{name}”. Add it to your NeoDAG to edit it here.",
+                                &[("name", &p.name)],
+                            ))
+                            .color(t.text),
+                        );
+                        ui.horizontal(|ui| {
+                            if !self.agent_ui.added.contains_key(&i)
+                                && widgets::pill_primary(ui, format!("+ {}", tr("Add to NeoDAG"))).clicked()
+                            {
+                                out.push(Intent::AgentAccept(i));
+                            }
+                            if widgets::pill(ui, tr("Stop Preview")).clicked() {
+                                out.push(Intent::AgentPreview(None));
+                            }
+                        });
+                    });
+            }
             let view = view!(self);
             let rev = self.doc.rev();
-            match (self.bottom, &self.proposal_preview) {
+            widgets::panel_body(ui, |ui| panels::inspector::show(ui, &mut self.inspector, &view, rev, &mut out));
+        });
+        egui::Panel::bottom("structure").frame(dock).resizable(true).default_size(360.0).size_range(160.0..=900.0).show(ui, |ui| {
+            let tabs = [(BottomTab::Stack, tr("Stack")), (BottomTab::Graph, tr("Graph"))];
+            let mut fit = false;
+            let mut menu = |ui: &mut egui::Ui| {
+                if ui.button(tr(Action::FitView.info().label)).clicked() {
+                    fit = true;
+                    ui.close();
+                }
+            };
+            widgets::tab_strip(ui, &tabs, &mut self.bottom, Some(&mut menu));
+            if fit {
+                out.push(Intent::Act(Action::FitView));
+            }
+            let view = view!(self);
+            let rev = self.doc.rev();
+            widgets::panel_body(ui, |ui| match (self.bottom, &self.proposal_preview) {
                 (BottomTab::Graph, _) => panels::graph::show(ui, &mut self.graph_view, &view, rev, &mut out),
                 (BottomTab::Stack, None) => panels::stack::show(ui, &mut self.stack_view, &view, None, &mut out),
                 (BottomTab::Stack, Some(p)) => {
@@ -1239,7 +1552,7 @@ impl eframe::App for Studio {
                     let proposal = View { graph: &p.graph, facts: &p.facts, ..view };
                     panels::stack::show(ui, &mut self.stack_view, &proposal, Some(&p.node), &mut out);
                 }
-            }
+            });
         });
         egui::CentralPanel::no_frame().show(ui, |ui| {
             let name = match &self.proposal_preview {
@@ -1252,11 +1565,11 @@ impl eframe::App for Studio {
                 proposal: self.proposal_preview.as_ref().map(|p| p.name.as_str()),
                 busy: self.previewer.is_busy(),
             };
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
-                panels::preview::show(ui, &mut self.preview, showing, &mut out);
-            });
+            panels::preview::show(ui, &mut self.preview, showing, &mut out);
         });
 
+        self.drag_ghost(&ctx);
+        self.file_drops(&ctx);
         self.palette(&ctx, &mut out);
         self.dialogs(&ctx, &mut out);
         for intent in out {
@@ -1289,8 +1602,8 @@ fn brand_mark(p: &egui::Painter, r: egui::Rect) {
     let s = r.width() * 0.62;
     let a = egui::Rect::from_min_size(r.min, egui::vec2(s, s));
     let b = egui::Rect::from_min_size(r.max - egui::vec2(s, s), egui::vec2(s, s));
-    p.rect_filled(a, 3.0, theme::fade(TOKENS.accent, 0.9));
-    p.rect_filled(b, 3.0, theme::fade(TOKENS.accent_alt, 0.85));
+    p.rect_filled(a, 3.0, theme::fade(tokens().accent, 0.9));
+    p.rect_filled(b, 3.0, theme::fade(tokens().agent, 0.85));
     p.rect_filled(a.intersect(b), 1.0, Color32::WHITE);
 }
 
