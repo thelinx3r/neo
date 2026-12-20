@@ -55,6 +55,7 @@ test -f /usr/share/applications/com.linxen.neoset.desktop
 test -f /usr/share/metainfo/com.linxen.neoset.metainfo.xml
 test -f /usr/share/icons/hicolor/scalable/apps/com.linxen.neoset.svg
 test -f /usr/share/licenses/neoset/LICENSE.dependencies
+test -f /usr/share/licenses/neoset-studio/OFL-Inter.txt
 
 echo "== neoset"
 neoset --help | head -n 3

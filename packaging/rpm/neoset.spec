@@ -50,7 +50,8 @@ the NeoDAG, and export any look as a PhotoCraft filter plug-in.
 
 %package studio
 Summary:        NeoSet Studio: edit photo looks as a graph, with live preview and NeoAgent
-# As above, plus the fonts egui bundles (Ubuntu, Hack, Noto Emoji) and the crates only the studio uses.
+# As above, plus the crates only the studio uses and its fonts: Inter and JetBrains Mono (OFL-1.1, see
+# ATTRIBUTION.md) and the ones egui bundles (Ubuntu, Hack, Noto Emoji).
 License:        (MIT OR Apache-2.0) AND (0BSD OR Apache-2.0 OR MIT) AND Apache-2.0 AND (Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR MIT) AND (Apache-2.0 OR BSD-2-Clause OR MIT) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR GPL-2.0-only) AND (Apache-2.0 OR MIT OR Zlib) AND ISC AND MIT AND (MIT OR Unlicense) AND OFL-1.1 AND Ubuntu-font-1.0 AND Unicode-3.0 AND Zlib AND Bitstream-Vera
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 Requires:       hicolor-icon-theme
@@ -119,12 +120,13 @@ test -s smoke-test.png
 
 %files
 %license LICENSE-MIT LICENSE-APACHE licenses/LICENSE.dependencies licenses/crates
-%doc README.md docs/architecture.md docs/commands.md docs/genesis.md docs/neoagent.md docs/neodag.md docs/photocraft.md docs/stock.md
+%doc README.md docs/*.md
 %{_bindir}/neoset
 %{_mandir}/man1/neoset.1*
 
 %files studio
-%license LICENSE-MIT LICENSE-APACHE
+%license LICENSE-MIT LICENSE-APACHE ATTRIBUTION.md
+%license apps/neoset-studio/assets/fonts/OFL-Inter.txt apps/neoset-studio/assets/fonts/OFL-JetBrainsMono.txt
 %{_bindir}/neoset-studio
 %{_mandir}/man1/neoset-studio.1*
 %{_datadir}/applications/%{appid}.desktop
