@@ -8,7 +8,8 @@ use super::library::matches;
 use super::{Intent, SettingChange, View, badge, heading, node_summary, setting_row};
 use crate::actions::Action;
 use crate::i18n::{tr, trf};
-use crate::theme::{self, TOKENS};
+use crate::theme::{self, tokens};
+use crate::widgets;
 
 /// Text being edited, kept until the field loses focus (one undo step per edit, not per key).
 #[derive(Debug, Default)]
@@ -39,7 +40,7 @@ pub fn show(ui: &mut Ui, st: &mut InspectorState, view: &View<'_>, rev: u64, out
     let Some(node) = view.selected.and_then(|id| view.graph.node(id)) else {
         ui.add_space(24.0);
         ui.vertical_centered(|ui| {
-            ui.label(RichText::new(tr("Select a node in the library, the graph or a stack")).color(TOKENS.text_weak));
+            ui.label(RichText::new(tr("Select a node in the library, the graph or a stack")).color(tokens().text_dim));
         });
         return;
     };
@@ -49,6 +50,8 @@ pub fn show(ui: &mut Ui, st: &mut InspectorState, view: &View<'_>, rev: u64, out
         st.load(node, rev);
     }
 
+    // Sliders take the room the panel has, so unfolded paths never widen it.
+    ui.spacing_mut().slider_width = (ui.available_width() - 250.0).clamp(60.0, 220.0);
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         header(ui, st, view, node, out);
         ui.add_space(6.0);
@@ -89,9 +92,9 @@ fn header(ui: &mut Ui, st: &mut InspectorState, view: &View<'_>, node: &Node, ou
             neodag::Origin::User => tr("Yours"),
             neodag::Origin::Agent => tr("Made by NeoAgent"),
         };
-        badge(ui, origin, TOKENS.text_weak);
+        badge(ui, origin, tokens().text_dim);
         if ui
-            .add(egui::Label::new(RichText::new(&node.id).monospace().small().color(TOKENS.text_weak)).sense(egui::Sense::click()))
+            .add(egui::Label::new(RichText::new(&node.id).monospace().small().color(tokens().text_dim)).sense(egui::Sense::click()))
             .on_hover_text(tr("Node id: click to copy"))
             .clicked()
         {
@@ -99,25 +102,27 @@ fn header(ui: &mut Ui, st: &mut InspectorState, view: &View<'_>, node: &Node, ou
         }
     });
     ui.horizontal(|ui| {
-        let pinned = view.pinned == Some(node.id.as_str());
-        let pin = if pinned { tr("Unpin preview") } else { tr("Pin preview") };
-        if ui.selectable_label(pinned, format!("📌 {pin}")).on_hover_text(tr("Keep previewing this node while you edit others")).clicked()
+        if !node.is_genesis()
+            && widgets::pill(ui, tr("Duplicate")).on_hover_text(tr("Copy this node to change it freely (Ctrl+D)")).clicked()
         {
-            out.push(Intent::Pin(if pinned { None } else { Some(node.id.clone()) }));
-        }
-        if ui.button(tr("Duplicate")).on_hover_text(Action::DuplicateNode.info().help).clicked() {
             out.push(Intent::Act(Action::DuplicateNode));
         }
-        if ui.button(tr("Plug-in…")).on_hover_text(Action::ExportPlugin.info().help).clicked() {
-            out.push(Intent::Act(Action::ExportPlugin));
+        if let Some(stock) = super::edited_stock(node)
+            && widgets::pill(ui, format!("↺ {}", tr("Revert to Stock")))
+                .on_hover_text(tr(
+                    "Undo every change made to this node since it came from the stock library (the nodes it uses keep theirs)",
+                ))
+                .clicked()
+        {
+            out.push(super::revert_to_stock(stock));
         }
-        if !node.is_genesis() && ui.button(RichText::new(tr("Delete")).color(TOKENS.danger)).clicked() {
+        if !node.is_genesis() && widgets::pill(ui, RichText::new(tr("Delete")).color(tokens().danger).text()).clicked() {
             out.push(Intent::Act(Action::DeleteNode));
         }
     });
     if node.is_genesis() {
         if !node.description.is_empty() {
-            ui.label(RichText::new(tr(&node.description)).color(TOKENS.text_weak));
+            ui.label(RichText::new(tr(&node.description)).color(tokens().text_dim));
         }
         return;
     }
@@ -171,11 +176,11 @@ fn genesis(ui: &mut Ui, node: &Node) {
     heading(ui, "Operation");
     ui.label(RichText::new(trf("{op} · {category}", &[("op", &spec.op), ("category", tr(spec.category.label()))])).monospace());
     if spec.full_frame {
-        ui.label(RichText::new(tr("Needs the whole picture at once (it cannot run on bands of a larger image).")).color(TOKENS.warn));
+        ui.label(RichText::new(tr("Needs the whole picture at once (it cannot run on bands of a larger image).")).color(tokens().warning));
     }
     ui.label(
         RichText::new(tr("Genesis nodes are the fixed foundation of the NeoDAG. Use one by adding it as a path of a node you make; each path sets its own values."))
-            .color(TOKENS.text_weak),
+            .color(tokens().text_dim),
     );
     heading(ui, "Settings");
     egui::Grid::new("genesis-settings").num_columns(2).striped(true).spacing([10.0, 4.0]).show(ui, |ui| {
@@ -184,7 +189,7 @@ fn genesis(ui: &mut Ui, node: &Node) {
             if !p.help.is_empty() {
                 l.on_hover_text(tr(&p.help));
             }
-            ui.label(RichText::new(describe_domain(p)).color(TOKENS.text_weak));
+            ui.label(RichText::new(describe_domain(p)).color(tokens().text_dim));
             ui.end_row();
         }
     });
@@ -235,12 +240,12 @@ fn macros_section(ui: &mut Ui, st: &mut InspectorState, node: &Node, macros: &[P
                 "Macros are this node's own knobs: link any path setting to one, and the node becomes adjustable as a whole.",
             ))
             .small()
-            .color(TOKENS.text_weak),
+            .color(tokens().text_dim),
         );
         return;
     }
     st.macro_names.resize(macros.len(), String::new());
-    egui::Grid::new(("macros", &node.id)).num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
+    egui::Grid::new(("macros", &node.id)).num_columns(4).spacing([8.0, 4.0]).show(ui, |ui| {
         for (i, m) in macros.iter().enumerate() {
             let name = ui.add_sized([92.0, 20.0], egui::TextEdit::singleline(&mut st.macro_names[i]));
             if name.lost_focus() && st.macro_names[i].trim() != m.name && !st.macro_names[i].trim().is_empty() {
@@ -249,13 +254,31 @@ fn macros_section(ui: &mut Ui, st: &mut InspectorState, node: &Node, macros: &[P
                 out.push(Intent::Run { cmd: Command::MacroSet { id: node.id.clone(), macros: all }, merge: None });
             }
             let id = ui.make_persistent_id(("macro", &node.id, &m.key));
-            if let Some(v) = super::value_editor(ui, m, &m.default_value(), id) {
+            // A macro's value is its default, so a double-click puts back the stock value.
+            let stock_value = (node.origin == neodag::Origin::Stock)
+                .then(|| super::stock_version(&node.id))
+                .flatten()
+                .and_then(|n| n.settings().iter().find(|x| x.key == m.key).map(ParamSpec::default_value));
+            if let Some(v) = super::value_editor_reset(ui, m, &m.default_value(), id, stock_value.as_ref()) {
                 let mut all = macros.to_vec();
                 set_default(&mut all[i], &v);
                 out.push(Intent::Run {
                     cmd: Command::MacroSet { id: node.id.clone(), macros: all },
                     merge: Some(format!("macro:{}:{}", node.id, m.key)),
                 });
+            }
+            // Back to the value the stock library gives this macro.
+            let stock = (node.origin == neodag::Origin::Stock)
+                .then(|| super::stock_version(&node.id))
+                .flatten()
+                .and_then(|n| n.settings().iter().find(|x| x.key == m.key))
+                .filter(|x| x.default_value() != m.default_value());
+            if let Some(x) = stock
+                && ui.small_button("↺").on_hover_text(tr("Back to the stock value")).clicked()
+            {
+                let mut all = macros.to_vec();
+                set_default(&mut all[i], &x.default_value());
+                out.push(Intent::Run { cmd: Command::MacroSet { id: node.id.clone(), macros: all }, merge: None });
             }
             if ui.small_button("×").on_hover_text(tr("Remove this macro (paths that follow it keep its current value)")).clicked() {
                 out.push(Intent::Run { cmd: Command::MacroRemove { id: node.id.clone(), key: m.key.clone() }, merge: None });
@@ -289,7 +312,7 @@ fn paths_section(
 ) {
     ui.horizontal(|ui| {
         heading(ui, "Paths");
-        ui.label(RichText::new(inputs.len().to_string()).small().color(TOKENS.text_weak));
+        ui.label(RichText::new(inputs.len().to_string()).small().color(tokens().text_dim));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             add_path_menu(ui, st, view, node, out);
         });
@@ -298,15 +321,62 @@ fn paths_section(
         Mode::Chain => tr("Applied from the first path to the last, each on the result of the one before."),
         Mode::Mix => tr("Each path works on this node's input; the results are blended over one another in order."),
     };
-    ui.label(RichText::new(order).small().color(TOKENS.text_weak));
+    ui.label(RichText::new(order).small().color(tokens().text_dim));
+    let mut rects = Vec::with_capacity(inputs.len());
     if inputs.is_empty() {
         ui.add_space(6.0);
-        ui.label(
-            RichText::new(tr("No paths yet. Add nodes from the library (right-click › Use in…) or with + Path.")).color(TOKENS.text_weak),
+        let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 64.0), egui::Sense::hover());
+        let t = tokens();
+        ui.painter().rect_stroke(r, t.radius, egui::Stroke::new(1.0, t.field_border), egui::StrokeKind::Inside);
+        ui.painter().text(
+            r.center(),
+            egui::Align2::CENTER_CENTER,
+            tr("Drag nodes here from the library, or use + Path"),
+            egui::FontId::proportional(12.0),
+            t.text_dim,
         );
+        rects.push(r);
     }
     for (i, e) in inputs.iter().enumerate() {
-        path_card(ui, view, node, e, i, inputs.len(), macros, out);
+        rects.push(path_card(ui, view, node, e, i, inputs.len(), macros, 0, out));
+    }
+    drop_paths(ui, view, node, inputs, &rects, out);
+}
+
+/// Dropping on the paths: a node from the library (or a stack, or the graph) becomes a new path
+/// where it is dropped; a path dragged by its grip moves there.
+fn drop_paths(ui: &mut Ui, view: &View<'_>, node: &Node, inputs: &[Edge], rects: &[egui::Rect], out: &mut Vec<Intent>) {
+    let Some(area) = rects.iter().copied().reduce(egui::Rect::union) else { return };
+    let resp = ui.interact(area.expand(6.0), ui.scope_id().with(("paths-drop", &node.id)), egui::Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, tr("Paths")));
+    let dragging_node = resp.dnd_hover_payload::<super::DragNode>();
+    let dragging_path = resp.dnd_hover_payload::<super::DragPath>().filter(|p| p.parent == node.id);
+    if dragging_node.is_none() && dragging_path.is_none() {
+        return;
+    }
+    let y = ui.input(|i| i.pointer.hover_pos()).map_or(area.bottom(), |p| p.y);
+    // The slot before card `slot` (or after the last).
+    let slot = if inputs.is_empty() { 0 } else { rects.iter().filter(|r| r.center().y < y).count() };
+    let line_y = match slot {
+        0 => area.top() - 3.0,
+        s => rects[s - 1].bottom() + 2.0,
+    };
+    let t = tokens();
+    ui.painter().line_segment([egui::pos2(area.left(), line_y), egui::pos2(area.right(), line_y)], egui::Stroke::new(2.0, t.accent));
+    // (Taking a payload takes it whatever its type, so only the type being dragged is taken.)
+    if dragging_node.is_some()
+        && let Some(d) = resp.dnd_release_payload::<super::DragNode>()
+    {
+        out.push(super::connect(view, &node.id, &d.0, Some(slot)).unwrap_or_else(Intent::Explain));
+    } else if dragging_path.is_some()
+        && let Some(d) = resp.dnd_release_payload::<super::DragPath>()
+        && d.parent == node.id
+        && let Some(from) = inputs.iter().position(|e| e.id == d.edge)
+    {
+        let to = if slot > from { slot - 1 } else { slot };
+        if to != from {
+            out.push(Intent::Run { cmd: Command::PathReorder { parent: node.id.clone(), edge: d.edge, index: to }, merge: None });
+        }
     }
 }
 
@@ -349,17 +419,32 @@ fn add_path_menu(ui: &mut Ui, st: &mut InspectorState, view: &View<'_>, node: &N
                 }
             }
             if shown == 0 {
-                ui.label(RichText::new(tr("No node matches")).color(TOKENS.text_weak));
+                ui.label(RichText::new(tr("No node matches")).color(tokens().text_dim));
             }
         });
     });
 }
 
-fn path_card(ui: &mut Ui, view: &View<'_>, node: &Node, e: &Edge, index: usize, count: usize, macros: &[ParamSpec], out: &mut Vec<Intent>) {
-    let selected = view.selected_path == Some(e.id);
+/// One path as a card: its switch, name, blend mode, opacity, settings and mask, and (folded) the
+/// paths of the node it uses, editable in place down to the genesis nodes. `depth` is how far
+/// inside the selected node the card is (0 for its own paths). Returns where the card is.
+#[allow(clippy::too_many_arguments)]
+fn path_card(
+    ui: &mut Ui,
+    view: &View<'_>,
+    node: &Node,
+    e: &Edge,
+    index: usize,
+    count: usize,
+    macros: &[ParamSpec],
+    depth: usize,
+    out: &mut Vec<Intent>,
+) -> egui::Rect {
+    let selected = depth == 0 && view.selected_path == Some(e.id);
     let color = view.facts.color(&e.source);
-    let stroke = if selected { egui::Stroke::new(1.5, TOKENS.accent) } else { egui::Stroke::new(1.0, TOKENS.line) };
-    let frame = egui::Frame::new().fill(TOKENS.card).stroke(stroke).corner_radius(TOKENS.radius).inner_margin(8.0);
+    let stroke = if selected { egui::Stroke::new(1.5, tokens().accent) } else { egui::Stroke::new(1.0, tokens().field_border) };
+    let fill = if depth == 0 { tokens().card } else { theme::shade(tokens().card, 0.92) };
+    let frame = egui::Frame::new().fill(fill).stroke(stroke).corner_radius(tokens().radius).inner_margin(8.0);
     let parent = node.id.clone();
     let set = |opacity: Option<Binding>, blend: Option<BlendMode>, mask: Option<Option<Mask>>, enabled: Option<bool>| Command::PathSet {
         parent: parent.clone(),
@@ -373,14 +458,17 @@ fn path_card(ui: &mut Ui, view: &View<'_>, node: &Node, e: &Edge, index: usize, 
     ui.add_space(4.0);
     let resp = frame.show(ui, |ui| {
         ui.horizontal(|ui| {
+            if depth == 0 {
+                grip(ui, view, node, e);
+            }
             let mut on = e.enabled;
             if ui.checkbox(&mut on, "").on_hover_text(tr("Turn this path on or off")).changed() {
                 out.push(Intent::Run { cmd: set(None, None, None, Some(on)), merge: None });
             }
-            ui.label(RichText::new(format!("{}", index + 1)).small().color(TOKENS.text_weak));
+            ui.label(RichText::new(format!("{}", index + 1)).small().color(tokens().text_dim));
             let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
             ui.painter().circle_filled(r.center(), 4.0, color);
-            let name = RichText::new(view.name_of(&e.source)).strong().color(if e.enabled { TOKENS.text } else { TOKENS.text_weak });
+            let name = RichText::new(view.name_of(&e.source)).strong().color(if e.enabled { tokens().text } else { tokens().text_dim });
             if ui.link(name).on_hover_text(node_summary(view, &e.source)).clicked() {
                 out.push(Intent::Select(e.source.clone()));
             }
@@ -404,29 +492,57 @@ fn path_card(ui: &mut Ui, view: &View<'_>, node: &Node, e: &Edge, index: usize, 
                         out.push(Intent::Select(e.source.clone()));
                         ui.close();
                     }
+                    let plain = e.values.is_empty()
+                        && e.mask.is_none()
+                        && e.blend == BlendMode::Normal
+                        && e.opacity == Binding::num(1.0)
+                        && e.enabled;
+                    if ui
+                        .add_enabled(!plain, egui::Button::new(format!("↺ {}", tr("Reset Path to Defaults"))))
+                        .on_hover_text(tr("Full opacity, Normal blending, no mask, and every setting back to its default"))
+                        .clicked()
+                    {
+                        let mut cmds = vec![Command::PathSet {
+                            parent: node.id.clone(),
+                            edge: e.id,
+                            opacity: Some(Binding::num(1.0)),
+                            blend: Some(BlendMode::Normal),
+                            mask: Some(None),
+                            enabled: Some(true),
+                            label: None,
+                        }];
+                        for key in e.values.keys() {
+                            cmds.push(Command::PathValue { parent: node.id.clone(), edge: e.id, key: key.clone(), value: None });
+                        }
+                        out.push(Intent::Group { label: trf("Reset {name}", &[("name", view.name_of(&e.source))]), cmds });
+                        ui.close();
+                    }
                     ui.separator();
-                    if ui.button(RichText::new(tr("Remove path")).color(TOKENS.danger)).clicked() {
+                    if ui.button(RichText::new(tr("Remove path")).color(tokens().danger)).clicked() {
                         out.push(Intent::Run { cmd: Command::PathDisconnect { parent: node.id.clone(), edge: e.id }, merge: None });
                         ui.close();
                     }
                 });
                 let mut blend = e.blend;
-                egui::ComboBox::from_id_salt(("blend", &node.id, e.id)).width(100.0).selected_text(tr(blend.label())).show_ui(ui, |ui| {
-                    for b in BlendMode::ALL {
-                        ui.selectable_value(&mut blend, b, tr(b.label()));
-                    }
-                });
+                egui::ComboBox::from_id_salt(("blend", &node.id, e.id, depth)).width(100.0).selected_text(tr(blend.label())).show_ui(
+                    ui,
+                    |ui| {
+                        for b in BlendMode::ALL {
+                            ui.selectable_value(&mut blend, b, tr(b.label()));
+                        }
+                    },
+                );
                 if blend != e.blend {
                     out.push(Intent::Run { cmd: set(None, Some(blend), None, None), merge: None });
                 }
             });
         });
         if let Some(l) = &e.label {
-            ui.label(RichText::new(l).italics().small().color(TOKENS.text_weak));
+            ui.label(RichText::new(l).italics().small().color(tokens().text_dim));
         }
         let opacity_spec = ParamSpec::number("opacity", "Opacity", 0.0, 1.0, 1.0).help("How strongly this path applies");
-        egui::Grid::new(("path-top", &node.id, e.id)).num_columns(3).spacing([8.0, 3.0]).show(ui, |ui| {
-            if let Some(ch) = setting_row(ui, &opacity_spec, Some(&e.opacity), macros, ("opacity", &node.id, e.id)) {
+        egui::Grid::new(("path-top", &node.id, e.id, depth)).num_columns(3).spacing([8.0, 3.0]).show(ui, |ui| {
+            if let Some(ch) = setting_row(ui, &opacity_spec, Some(&e.opacity), macros, ("opacity", &node.id, e.id, depth)) {
                 let b = match ch {
                     SettingChange::Set(b) => b,
                     SettingChange::Reset => Binding::num(1.0),
@@ -444,12 +560,12 @@ fn path_card(ui: &mut Ui, view: &View<'_>, node: &Node, e: &Edge, index: usize, 
                 trf("Settings ({n}, {k} set)", &[("n", &settings.len().to_string()), ("k", &changed.to_string())])
             };
             egui::CollapsingHeader::new(title)
-                .id_salt(("path-settings", &node.id, e.id))
+                .id_salt(("path-settings", &node.id, e.id, depth))
                 .default_open(selected || settings.len() <= 4)
                 .show(ui, |ui| {
-                    egui::Grid::new(("path-settings-grid", &node.id, e.id)).num_columns(3).spacing([8.0, 3.0]).show(ui, |ui| {
+                    egui::Grid::new(("path-settings-grid", &node.id, e.id, depth)).num_columns(3).spacing([8.0, 3.0]).show(ui, |ui| {
                         for s in settings {
-                            if let Some(ch) = setting_row(ui, s, e.values.get(&s.key), macros, (&node.id, e.id)) {
+                            if let Some(ch) = setting_row(ui, s, e.values.get(&s.key), macros, (&node.id, e.id, depth)) {
                                 let value = match ch {
                                     SettingChange::Set(b) => Some(b),
                                     SettingChange::Reset => None,
@@ -463,16 +579,72 @@ fn path_card(ui: &mut Ui, view: &View<'_>, node: &Node, e: &Edge, index: usize, 
                     });
                 });
         }
-        mask_editor(ui, node, e, out, &set);
+        mask_editor(ui, node, e, depth, out, &set);
+        inside(ui, view, source, depth, out);
     });
     // A click anywhere on the card selects the path (shown in the stack and the graph), without
     // taking the click from the controls on it.
-    if !selected && ui.rect_contains_pointer(resp.response.rect) && ui.input(|i| i.pointer.primary_clicked()) {
+    if depth == 0 && !selected && ui.rect_contains_pointer(resp.response.rect) && ui.input(|i| i.pointer.primary_clicked()) {
         out.push(Intent::SelectPath(node.id.clone(), e.id));
     }
+    resp.response.rect
 }
 
-fn mask_editor(ui: &mut Ui, node: &Node, e: &Edge, out: &mut Vec<Intent>, set: &PathSet<'_>) {
+/// The grip a path is dragged by, to reorder it.
+fn grip(ui: &mut Ui, view: &View<'_>, node: &Node, e: &Edge) {
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(10.0, 18.0), egui::Sense::drag());
+    let name = trf("Reorder {name}", &[("name", view.name_of(&e.source))]);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    let t = tokens();
+    let ink = if resp.hovered() || resp.dragged() { t.text } else { t.text_faint };
+    for row in 0..3 {
+        for col in 0..2 {
+            ui.painter().circle_filled(egui::pos2(r.left() + 2.5 + col as f32 * 5.0, r.top() + 4.0 + row as f32 * 5.0), 1.2, ink);
+        }
+    }
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    resp.dnd_set_drag_payload(super::DragPath { parent: node.id.clone(), edge: e.id });
+    resp.on_hover_text(tr("Drag to reorder"));
+}
+
+/// The paths of the node a path uses, folded: open them to see and change every value inside,
+/// down to the genesis nodes, without leaving this node. A shared node changes everywhere it
+/// is used, so the fold says where else that is.
+fn inside(ui: &mut Ui, view: &View<'_>, source: &Node, depth: usize, out: &mut Vec<Intent>) {
+    let NodeKind::Composite { inputs, macros, .. } = &source.kind else { return };
+    if inputs.is_empty() || depth >= MAX_INSIDE {
+        return;
+    }
+    let users = view.facts.users_of(&source.id).len();
+    let title = trf("Inside {name} ({n})", &[("name", &source.name), ("n", &inputs.len().to_string())]);
+    egui::CollapsingHeader::new(RichText::new(title).color(tokens().text_dim))
+        .id_salt(("inside", &source.id, depth))
+        .default_open(false)
+        .show(ui, |ui| {
+            // Each level in is a little narrower.
+            ui.spacing_mut().slider_width = (ui.spacing().slider_width - 30.0).max(50.0);
+            if users > 1 {
+                ui.label(
+                    RichText::new(trf(
+                        "{name} is used by {n} nodes: changes here show in all of them. Duplicate it first to change it only here.",
+                        &[("name", &source.name), ("n", &users.to_string())],
+                    ))
+                    .small()
+                    .color(tokens().warning),
+                );
+            }
+            for (i, e) in inputs.iter().enumerate() {
+                path_card(ui, view, source, e, i, inputs.len(), macros, depth + 1, out);
+            }
+        });
+}
+
+/// How many levels deep the inspector unfolds paths in place.
+const MAX_INSIDE: usize = 6;
+
+fn mask_editor(ui: &mut Ui, node: &Node, e: &Edge, depth: usize, out: &mut Vec<Intent>, set: &PathSet<'_>) {
     let merge = Some(format!("mask:{}:{}", node.id, e.id));
     ui.horizontal(|ui| {
         let mut on = e.mask.is_some();
@@ -488,7 +660,7 @@ fn mask_editor(ui: &mut Ui, node: &Node, e: &Edge, out: &mut Vec<Intent>, set: &
         }
         if let Some(m) = e.mask {
             let mut m2 = m;
-            egui::ComboBox::from_id_salt(("mask-src", &node.id, e.id)).width(96.0).selected_text(tr(mask_label(m.source))).show_ui(
+            egui::ComboBox::from_id_salt(("mask-src", &node.id, e.id, depth)).width(96.0).selected_text(tr(mask_label(m.source))).show_ui(
                 ui,
                 |ui| {
                     for s in [MaskSource::Luma, MaskSource::Saturation, MaskSource::Radial] {
@@ -504,16 +676,19 @@ fn mask_editor(ui: &mut Ui, node: &Node, e: &Edge, out: &mut Vec<Intent>, set: &
     });
     if let Some(m) = e.mask {
         let mut m2 = m;
-        egui::Grid::new(("mask-grid", &node.id, e.id)).num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
-            ui.label(tr("From"));
-            ui.add(egui::Slider::new(&mut m2.lo, 0.0..=1.0).max_decimals(2));
-            ui.end_row();
-            ui.label(tr("To"));
-            ui.add(egui::Slider::new(&mut m2.hi, 0.0..=1.0).max_decimals(2));
-            ui.end_row();
-            ui.label(tr("Softness"));
-            ui.add(egui::Slider::new(&mut m2.soft, 0.0..=0.5).max_decimals(2));
-            ui.end_row();
+        egui::Grid::new(("mask-grid", &node.id, e.id, depth)).num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
+            for (label, x, hi, default) in
+                [("From", &mut m2.lo, 1.0, 0.0), ("To", &mut m2.hi, 1.0, 0.5), ("Softness", &mut m2.soft, 0.5, 0.15)]
+            {
+                ui.label(tr(label));
+                let mut v = f64::from(*x);
+                let spec =
+                    widgets::NumberSpec { lo: 0.0, hi, default: Some(default), log: false, decimals: 2, suffix: "", label: tr(label) };
+                if widgets::number(ui, &mut v, spec) {
+                    *x = v as f32;
+                }
+                ui.end_row();
+            }
         });
         if m2 != m {
             out.push(Intent::Run { cmd: set(None, None, Some(Some(m2)), None), merge });
@@ -536,7 +711,7 @@ fn used_by(ui: &mut Ui, view: &View<'_>, node: &Node, out: &mut Vec<Intent>) {
     let users = view.facts.users_of(&node.id);
     heading(ui, "Used by");
     if users.is_empty() {
-        ui.label(RichText::new(tr("Nothing uses this node yet.")).small().color(TOKENS.text_weak));
+        ui.label(RichText::new(tr("Nothing uses this node yet.")).small().color(tokens().text_dim));
         return;
     }
     let mut names: Vec<(&str, &NodeId, u64)> = users.iter().map(|(p, e)| (view.name_of(p), p, *e)).collect();

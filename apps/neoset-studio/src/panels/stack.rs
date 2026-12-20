@@ -1,4 +1,4 @@
-//! The stack view: one node as a lego-style tower of blocks. Genesis bricks lie on the ground;
+//! The stack view: one node as a tower of stacked blocks. Genesis bricks lie on the ground;
 //! every block rests on the blocks it is built from, one row per level, so a path that skips
 //! levels shows as a pillar reaching up to the block that uses it.
 
@@ -8,7 +8,7 @@ use neodag::{BlendMode, NodeId};
 
 use super::{Intent, View};
 use crate::i18n::{tr, trf};
-use crate::theme::{self, TOKENS};
+use crate::theme::{self, tokens};
 
 const UNIT: f32 = 106.0;
 const BRICK_H: f32 = 40.0;
@@ -25,11 +25,24 @@ pub struct StackState {
     trail: Vec<NodeId>,
     last_selected: Option<NodeId>,
     own_click: bool,
+    /// A block of this stack is being dragged.
+    own_drag: bool,
+    /// The shape of what the stack showed last (its node, width and number of blocks).
+    shape: Option<(NodeId, u64, u32)>,
 }
 
 impl Default for StackState {
     fn default() -> Self {
-        Self { scene_rect: Rect::ZERO, fit: true, depth: 8, trail: Vec::new(), last_selected: None, own_click: false }
+        Self {
+            scene_rect: Rect::ZERO,
+            fit: true,
+            depth: 8,
+            trail: Vec::new(),
+            last_selected: None,
+            own_click: false,
+            own_drag: false,
+            shape: None,
+        }
     }
 }
 
@@ -80,12 +93,12 @@ pub fn show(ui: &mut Ui, st: &mut StackState, view: &View<'_>, only: Option<&Nod
 
     ui.horizontal(|ui| {
         if st.trail.is_empty() {
-            ui.label(RichText::new(tr("Select a node to see its stack")).color(TOKENS.text_weak));
+            ui.label(RichText::new(tr("Select a node to see its stack")).color(tokens().text_dim));
         }
         let mut cut = None;
         for (i, id) in st.trail.iter().enumerate() {
             if i > 0 {
-                ui.label(RichText::new("›").color(TOKENS.text_weak));
+                ui.label(RichText::new("›").color(tokens().text_dim));
             }
             let last = i + 1 == st.trail.len();
             let text = RichText::new(view.name_of(id));
@@ -98,17 +111,37 @@ pub fn show(ui: &mut Ui, st: &mut StackState, view: &View<'_>, only: Option<&Nod
             st.fit = true;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tr("Fit")).clicked() {
+            if crate::widgets::pill(ui, tr("Fit")).on_hover_text(tr("Fit the stack in view")).clicked() {
                 st.fit = true;
             }
-            ui.add(egui::Slider::new(&mut st.depth, 1..=12).text(tr("Depth")));
-            ui.label(RichText::new(tr("Double-click a block to open it")).small().color(TOKENS.text_weak));
+            let mut depth = f64::from(st.depth);
+            let spec = crate::widgets::NumberSpec {
+                lo: 1.0,
+                hi: 12.0,
+                default: Some(8.0),
+                log: false,
+                decimals: 0,
+                suffix: "",
+                label: tr("Depth"),
+            };
+            if crate::widgets::number(ui, &mut depth, spec) {
+                st.depth = depth.round() as _;
+            }
+            ui.label(tr("Depth")).on_hover_text(tr("How many levels of blocks the stack shows below the top"));
+            ui.label(RichText::new(tr("Double-click a block to open it")).small().color(tokens().text_dim));
         });
     });
     let Some(root) = st.root().cloned() else { return };
     let Some(top) = stack::build(view.graph, &root, st.depth) else { return };
     let mut placed = Vec::new();
     place(&top, 0.0, top.level, None, &mut placed);
+    // Fit again when the stack changes shape (another node, a path added or removed), not
+    // when a value changes.
+    let shape = (root.clone(), top.width as u64, placed.len() as u32);
+    if st.shape.as_ref() != Some(&shape) {
+        st.fit = true;
+        st.shape = Some(shape);
+    }
     if std::mem::take(&mut st.fit) {
         let mut bounds = Rect::NOTHING;
         for p in &placed {
@@ -117,20 +150,44 @@ pub fn show(ui: &mut Ui, st: &mut StackState, view: &View<'_>, only: Option<&Nod
         st.scene_rect = bounds.expand2(Vec2::new(30.0, 40.0));
     }
     let mut clicked: Option<(&Block, bool)> = None;
-    egui::Frame::new().fill(TOKENS.canvas).show(ui, |ui| {
+    let mut dropped: Option<(NodeId, NodeId)> = None;
+    // A block dragged out of this stack and let go over it again is not a request to add it.
+    if !egui::DragAndDrop::has_any_payload(ui.ctx()) {
+        st.own_drag = false;
+    }
+    let mut own_drag = st.own_drag;
+    let frame = egui::Frame::new().fill(tokens().canvas).show(ui, |ui| {
         egui::Scene::new().zoom_range(0.1..=2.0).show(ui, &mut st.scene_rect, |ui| {
             // Ground line under the genesis row.
             if let Some(ground) = placed.iter().map(|p| p.rect.max.y).reduce(f32::max) {
                 let w = top.width as f32 * UNIT;
-                ui.painter()
-                    .line_segment([Pos2::new(-12.0, ground + 6.0), Pos2::new(w + 6.0, ground + 6.0)], Stroke::new(2.0, TOKENS.line));
+                ui.painter().line_segment(
+                    [Pos2::new(-12.0, ground + 6.0), Pos2::new(w + 6.0, ground + 6.0)],
+                    Stroke::new(2.0, tokens().field_border),
+                );
             }
-            for p in &placed {
+            for (i, p) in placed.iter().enumerate() {
                 let b = p.block;
-                let id = ui.scope_id().with(("brick", &b.node, b.edge, &b.parent));
-                let r = ui.interact(p.rect, id, Sense::click());
+                // A block shared by two parents shows its whole subtree twice, so the place in
+                // the stack (not only node, path and parent) tells its bricks apart.
+                let id = ui.scope_id().with(("brick", i, &b.node, b.edge, &b.parent));
+                let r = ui.interact(p.rect, id, Sense::click_and_drag());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &b.name));
                 brick(ui, view, p, r.hovered());
+                // Blocks can be dragged out (onto the paths, the graph, the picture), and a node
+                // dropped on a block that has paths becomes one of them.
+                r.dnd_set_drag_payload(super::DragNode(b.node.clone()));
+                if r.drag_started() {
+                    own_drag = true;
+                }
+                if !b.genesis && r.dnd_hover_payload::<super::DragNode>().is_some() {
+                    ui.painter().rect_stroke(p.rect.expand(2.0), 4.0, Stroke::new(2.0, tokens().accent), egui::StrokeKind::Outside);
+                }
+                if !b.genesis
+                    && let Some(d) = r.dnd_release_payload::<super::DragNode>()
+                {
+                    dropped = Some((b.node.clone(), d.0.clone()));
+                }
                 if r.clicked() {
                     clicked = Some((b, false));
                 }
@@ -141,6 +198,23 @@ pub fn show(ui: &mut Ui, st: &mut StackState, view: &View<'_>, only: Option<&Nod
             }
         });
     });
+    st.own_drag = own_drag;
+    if own_drag {
+        dropped = None;
+    }
+    // Dropped on the stack but not on a block: a new path of the node the stack shows.
+    if dropped.is_none()
+        && !own_drag
+        && let Some(d) = frame.response.dnd_release_payload::<super::DragNode>()
+    {
+        dropped = Some((root.clone(), d.0.clone()));
+    }
+    if frame.response.dnd_hover_payload::<super::DragNode>().is_some() {
+        ui.painter().rect_stroke(frame.response.rect, 0.0, Stroke::new(1.5, theme::fade(tokens().accent, 0.6)), egui::StrokeKind::Inside);
+    }
+    if let Some((parent, source)) = dropped {
+        out.push(super::connect(view, &parent, &source, None).unwrap_or_else(Intent::Explain));
+    }
     if let Some((b, open)) = clicked {
         st.own_click = true;
         if open && !b.genesis {
@@ -158,8 +232,8 @@ pub fn show(ui: &mut Ui, st: &mut StackState, view: &View<'_>, only: Option<&Nod
 /// A stack that can be looked at but not clicked into (its nodes are not in the NeoDAG yet).
 fn preview_stack(ui: &mut Ui, st: &mut StackState, view: &View<'_>, root: &NodeId) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(trf("Stack of the proposal “{name}”", &[("name", view.name_of(root))])).strong().color(TOKENS.accent_alt));
-        ui.label(RichText::new(tr("Add it to your NeoDAG to edit it")).small().color(TOKENS.text_weak));
+        ui.label(RichText::new(trf("Stack of the proposal “{name}”", &[("name", view.name_of(root))])).strong().color(tokens().agent));
+        ui.label(RichText::new(tr("Add it to your NeoDAG to edit it")).small().color(tokens().text_dim));
     });
     let Some(top) = stack::build(view.graph, root, st.depth) else { return };
     let mut placed = Vec::new();
@@ -169,10 +243,10 @@ fn preview_stack(ui: &mut Ui, st: &mut StackState, view: &View<'_>, root: &NodeI
         bounds = bounds.union(p.rect);
     }
     let mut rect = bounds.expand2(Vec2::new(30.0, 40.0));
-    egui::Frame::new().fill(TOKENS.canvas).show(ui, |ui| {
+    egui::Frame::new().fill(tokens().canvas).show(ui, |ui| {
         egui::Scene::new().zoom_range(0.1..=2.0).show(ui, &mut rect, |ui| {
-            for p in &placed {
-                let r = ui.interact(p.rect, ui.scope_id().with(("proposal-brick", &p.block.node, p.block.edge)), Sense::hover());
+            for (i, p) in placed.iter().enumerate() {
+                let r = ui.interact(p.rect, ui.scope_id().with(("proposal-brick", i, &p.block.node, p.block.edge)), Sense::hover());
                 brick(ui, view, p, r.hovered());
                 r.on_hover_text(tooltip(view, p.block));
             }
@@ -210,9 +284,9 @@ fn brick(ui: &Ui, view: &View<'_>, p: &Placed<'_>, hovered: bool) {
     let selected = view.selected == Some(b.node.as_str())
         || (b.edge.is_some() && b.edge == view.selected_path && b.parent.as_deref() == view.selected);
     if selected {
-        painter.rect_stroke(p.rect.expand(1.5), 6.0, Stroke::new(2.0, TOKENS.accent), egui::StrokeKind::Outside);
+        painter.rect_stroke(p.rect.expand(1.5), 6.0, Stroke::new(2.0, tokens().accent), egui::StrokeKind::Outside);
     }
-    let text = if b.enabled { TOKENS.text } else { TOKENS.text_weak };
+    let text = if b.enabled { tokens().text } else { tokens().text_dim };
     let max_chars = ((p.rect.width() - 12.0) / 6.9).max(3.0) as usize;
     let name: String = if b.name.chars().count() > max_chars {
         b.name.chars().take(max_chars.saturating_sub(1)).collect::<String>() + "…"

@@ -17,7 +17,70 @@ use neodag::{Binding, Category, Command, Curve, EdgeId, Graph, Link, NodeId, Par
 use crate::actions::Action;
 use crate::i18n::{tr, trf};
 use crate::jobs::AgentAsk;
-use crate::theme::{self, TOKENS};
+use crate::theme::{self, tokens};
+use crate::widgets;
+
+/// The stock library's version of a node (for Revert to Stock), read once.
+pub fn stock_version(id: &str) -> Option<&'static neodag::Node> {
+    static STOCK: std::sync::OnceLock<Option<Graph>> = std::sync::OnceLock::new();
+    STOCK.get_or_init(|| neodag::stock::graph().ok()).as_ref()?.node(id)
+}
+
+/// The stock version of `node`, when `node` came from the stock library and has been changed
+/// since (its paths, macros, mode or descriptive fields; not where it sits in the editor).
+pub fn edited_stock(node: &neodag::Node) -> Option<&'static neodag::Node> {
+    if node.origin != neodag::Origin::Stock || node.is_genesis() {
+        return None;
+    }
+    let stock = stock_version(&node.id)?;
+    let same = node.kind == stock.kind
+        && node.name == stock.name
+        && node.description == stock.description
+        && node.tags == stock.tags
+        && node.family == stock.family;
+    (!same).then_some(stock)
+}
+
+/// The command that puts a node back as the stock library has it.
+pub fn revert_to_stock(stock: &neodag::Node) -> Intent {
+    Intent::Group {
+        label: trf("Revert {name} to Stock", &[("name", &stock.name)]),
+        cmds: vec![Command::NodeRestore { node: Box::new(stock.clone()) }],
+    }
+}
+
+/// A node being dragged (from the library, a stack or the graph).
+#[derive(Clone, Debug)]
+pub struct DragNode(pub NodeId);
+
+/// A path being dragged by its grip in the inspector, to reorder it.
+#[derive(Clone, Debug)]
+pub struct DragPath {
+    pub parent: NodeId,
+    pub edge: EdgeId,
+}
+
+/// The command that adds `source` as a path of `parent` (at `index`, or last), or why it cannot.
+pub fn connect(view: &View<'_>, parent: &str, source: &str, index: Option<usize>) -> Result<Intent, String> {
+    let (Some(p), Some(s)) = (view.graph.node(parent), view.graph.node(source)) else { return Err(tr("That node is gone").to_owned()) };
+    if p.is_genesis() {
+        return Err(trf("{name} is a genesis node: it has no paths", &[("name", &p.name)]));
+    }
+    if parent == source || view.graph.depends_on(source, parent) {
+        return Err(trf("{a} already uses {b}: adding it would make a loop", &[("a", &s.name), ("b", &p.name)]));
+    }
+    Ok(Intent::Run {
+        cmd: Command::PathConnect {
+            parent: parent.to_owned(),
+            source: source.to_owned(),
+            index,
+            values: Default::default(),
+            opacity: None,
+            blend: None,
+        },
+        merge: None,
+    })
+}
 
 /// What a person did, for the app to carry out.
 #[derive(Clone, Debug)]
@@ -50,6 +113,8 @@ pub enum Intent {
     AgentPreview(Option<usize>),
     /// Adds proposal `i` to the NeoDAG.
     AgentAccept(usize),
+    /// Something could not be done; tell the person why.
+    Explain(String),
 }
 
 /// Facts about the graph that several panels need, recomputed when the graph changes.
@@ -120,7 +185,7 @@ impl View<'_> {
 /// A section title.
 pub fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(4.0);
-    ui.label(RichText::new(tr(text).to_uppercase()).small().strong().color(TOKENS.text_weak));
+    ui.label(RichText::new(tr(text).to_uppercase()).small().strong().color(tokens().text_dim));
 }
 
 /// A small coloured tag.
@@ -164,7 +229,7 @@ pub fn setting_row(
             ui.horizontal(|ui| {
                 let mut l = link.clone();
                 let macro_name = macros.iter().find(|m| m.key == l.macro_key).map_or(l.macro_key.as_str(), |m| m.name.as_str());
-                ui.label(RichText::new(format!("⇄ {}", tr(macro_name))).color(TOKENS.accent)).on_hover_text(tr(
+                ui.label(RichText::new(format!("⇄ {}", tr(macro_name))).color(tokens().accent)).on_hover_text(tr(
                     "Follows a macro of this node: as the macro goes from its lowest to its highest value, this setting goes from the first number to the second",
                 ));
                 let (lo, hi) = spec.range().unwrap_or((0.0, 1.0));
@@ -198,7 +263,7 @@ pub fn setting_row(
             ui.horizontal(|ui| {
                 let linkable: Vec<&ParamSpec> = macros.iter().filter(|m| m.is_linkable()).collect();
                 if spec.is_linkable() && !linkable.is_empty() {
-                    ui.menu_button(RichText::new("⇄").color(TOKENS.text_weak), |ui| {
+                    ui.menu_button(RichText::new("⇄").color(tokens().text_dim), |ui| {
                         ui.label(RichText::new(tr("Follow a macro")).strong());
                         for m in linkable {
                             if ui.button(tr(&m.name)).clicked() {
@@ -233,23 +298,38 @@ pub fn setting_row(
 
 /// The control for one value; returns the new value when the person changed it.
 pub fn value_editor(ui: &mut Ui, spec: &ParamSpec, current: &Value, id: egui::Id) -> Option<Value> {
+    value_editor_reset(ui, spec, current, id, Some(&spec.default_value()))
+}
+
+/// [`value_editor`] with the value a double-click on a slider puts back (none: no reset).
+pub fn value_editor_reset(ui: &mut Ui, spec: &ParamSpec, current: &Value, id: egui::Id, reset: Option<&Value>) -> Option<Value> {
+    let reset = reset.and_then(Value::as_f64);
     match &spec.kind {
         ParamKind::Number { min, max, unit, scale, .. } => {
             let mut x = current.as_f64().unwrap_or(*min);
-            let decimals = if (max - min) >= 50.0 { 1 } else { 3 };
-            let r = ui.add(
-                egui::Slider::new(&mut x, *min..=*max)
-                    .logarithmic(*scale == neodag::Scale::Log)
-                    .suffix(unit.suffix())
-                    .max_decimals(decimals)
-                    .clamping(egui::SliderClamping::Always),
-            );
-            r.changed().then_some(Value::Num(x))
+            let n = widgets::NumberSpec {
+                lo: *min,
+                hi: *max,
+                default: reset,
+                log: *scale == neodag::Scale::Log,
+                decimals: if (max - min) >= 50.0 { 1 } else { 3 },
+                suffix: unit.suffix(),
+                label: &spec.name,
+            };
+            widgets::number(ui, &mut x, n).then_some(Value::Num(x))
         }
         ParamKind::Int { min, max, unit, .. } => {
-            let mut x = current.as_f64().unwrap_or(*min as f64).round() as i64;
-            let r = ui.add(egui::Slider::new(&mut x, *min..=*max).suffix(unit.suffix()));
-            r.changed().then_some(Value::Num(x as f64))
+            let mut x = current.as_f64().unwrap_or(*min as f64).round();
+            let n = widgets::NumberSpec {
+                lo: *min as f64,
+                hi: *max as f64,
+                default: reset.map(f64::round),
+                log: false,
+                decimals: 0,
+                suffix: unit.suffix(),
+                label: &spec.name,
+            };
+            widgets::number(ui, &mut x, n).then_some(Value::Num(x.round()))
         }
         ParamKind::Bool { .. } => {
             let mut b = matches!(current, Value::Bool(true));
@@ -301,7 +381,9 @@ pub fn curve_label(c: Curve) -> &'static str {
 pub fn node_summary(view: &View<'_>, id: &str) -> String {
     let Some(n) = view.graph.node(id) else { return String::new() };
     let level = theme::level_name(view.facts.level(id));
-    let family = if n.family.is_empty() { String::new() } else { format!(" · {}", tr(&n.family)) };
+    // Stock looks sit in the family named like their level: say it once.
+    let family =
+        if n.family.is_empty() || tr(&n.family).eq_ignore_ascii_case(&level) { String::new() } else { format!(" · {}", tr(&n.family)) };
     if n.is_genesis() {
         format!("{level}{family}")
     } else {

@@ -1,4 +1,4 @@
-//! Stacks: the lego-style view of how one node is built.
+//! Stacks: the block-stack view of how one node is built.
 //!
 //! A [`Block`] is a node as used through one path. Its children are the blocks it is built from,
 //! in path order, down to the genesis bricks. Widths count the genesis bricks under a block, so a

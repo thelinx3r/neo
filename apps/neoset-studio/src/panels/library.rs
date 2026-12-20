@@ -6,7 +6,7 @@ use neodag::{Command, Node, NodeId, Origin};
 use super::{Intent, View, node_summary};
 use crate::actions::Action;
 use crate::i18n::{tr, trf};
-use crate::theme::{self, TOKENS};
+use crate::theme::{self, tokens};
 
 /// The library's own state.
 #[derive(Debug)]
@@ -39,9 +39,22 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
     let search = ui
         .horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.toggle_value(&mut st.thumbnails, "🖼").on_hover_text(tr("Show thumbnails"));
+                let level = match st.level {
+                    None => tr("All levels").to_owned(),
+                    Some(4) => format!("{}+", theme::level_name(4)),
+                    Some(l) => theme::level_name(l),
+                };
+                egui::ComboBox::from_id_salt("library-level").width(104.0).selected_text(level).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut st.level, None, tr("All levels"));
+                    for l in 0..=4u32 {
+                        let name = if l == 4 { format!("{}+", theme::level_name(4)) } else { theme::level_name(l) };
+                        ui.selectable_value(&mut st.level, Some(l), name);
+                    }
+                });
                 ui.add(
-                    egui::TextEdit::singleline(&mut st.query).hint_text(tr("Search names, tags, families…")).desired_width(f32::INFINITY),
+                    egui::TextEdit::singleline(&mut st.query)
+                        .hint_text(format!("🔍 {}", tr("Search names, tags, families…")))
+                        .desired_width(f32::INFINITY),
                 )
             })
             .inner
@@ -53,21 +66,9 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
     if search.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         st.query.clear();
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        ui.selectable_value(&mut st.level, None, tr("All"));
-        for l in 0..=5u32 {
-            let name = if l == 5 { format!("{}+", theme::level_name(4)) } else { theme::level_name(l) };
-            let shown = if l == 5 { Some(4) } else { Some(l) };
-            ui.selectable_value(&mut st.level, shown, name);
-            if l == 4 {
-                break;
-            }
-        }
-    });
     if !view.marked.is_empty() {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(trf("{n} marked", &[("n", &view.marked.len().to_string())])).color(TOKENS.accent_alt));
+            ui.label(RichText::new(trf("{n} marked", &[("n", &view.marked.len().to_string())])).color(tokens().agent));
             if ui.small_button(tr("Blend them")).clicked() {
                 out.push(Intent::Act(Action::BlendMarked));
             }
@@ -76,7 +77,7 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
             }
         });
     }
-    ui.separator();
+    ui.add_space(2.0);
 
     let query = st.query.trim().to_owned();
     let mut by_level: std::collections::BTreeMap<u32, Vec<&Node>> = std::collections::BTreeMap::new();
@@ -91,11 +92,13 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
             by_level.entry(level).or_default().push(n);
         }
     }
-    let reveal = std::mem::take(&mut st.reveal);
+    // A node made this frame is not in the facts yet: reveal it once it is.
+    let pending = view.selected.is_some_and(|s| !view.facts.levels.contains_key(s));
+    let reveal = !pending && std::mem::take(&mut st.reveal);
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         if by_level.is_empty() {
             ui.add_space(12.0);
-            ui.vertical_centered(|ui| ui.label(RichText::new(tr("No node matches")).color(TOKENS.text_weak)));
+            ui.vertical_centered(|ui| ui.label(RichText::new(tr("No node matches")).color(tokens().text_dim)));
             return;
         }
         for (level, mut nodes) in by_level.into_iter().rev() {
@@ -117,7 +120,9 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
 
 fn row(ui: &mut Ui, st: &LibraryState, view: &View<'_>, n: &Node, reveal: bool, out: &mut Vec<Intent>) {
     let h = if st.thumbnails { THUMB.y + 8.0 } else { 30.0 };
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click_and_drag());
+    // Drag a row onto the stack, the paths of the inspector, the graph or the picture.
+    resp.dnd_set_drag_payload(super::DragNode(n.id.clone()));
     let selected = view.selected == Some(n.id.as_str());
     let marked = view.marked.contains(&n.id);
     let pinned = view.pinned == Some(n.id.as_str());
@@ -129,13 +134,13 @@ fn row(ui: &mut Ui, st: &LibraryState, view: &View<'_>, n: &Node, reveal: bool, 
         let p = ui.painter();
         let color = view.facts.color(&n.id);
         let bg = if selected {
-            theme::fade(TOKENS.accent, 0.18)
+            tokens().row_selected
         } else if resp.hovered() {
-            TOKENS.card_hover
+            tokens().hover
         } else {
             egui::Color32::TRANSPARENT
         };
-        p.rect_filled(rect, 5.0, bg);
+        p.rect_filled(rect, tokens().radius_sm, bg);
         p.rect_filled(Rect::from_min_size(rect.min + Vec2::new(0.0, 4.0), Vec2::new(3.0, rect.height() - 8.0)), 1.5, color);
         let mut x = rect.min.x + 10.0;
         if st.thumbnails {
@@ -148,18 +153,18 @@ fn row(ui: &mut Ui, st: &LibraryState, view: &View<'_>, n: &Node, reveal: bool, 
                     p.rect_filled(r, 3.0, theme::fade(color, 0.12));
                 }
             }
-            p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, TOKENS.line), egui::StrokeKind::Inside);
+            p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, tokens().field_border), egui::StrokeKind::Inside);
             x = r.max.x + 8.0;
             out.push(Intent::WantThumb(n.id.clone()));
         }
         let name_pos = if st.thumbnails { Pos2::new(x, rect.center().y - 8.0) } else { Pos2::new(x, rect.center().y) };
         let right = rect.max.x - 6.0;
         let name_font = FontId::proportional(13.5);
-        let name = p.layout(n.name.clone(), name_font, TOKENS.text, (right - x - 40.0).max(20.0));
-        p.galley(Pos2::new(name_pos.x, name_pos.y - name.size().y / 2.0), name, TOKENS.text);
+        let name = p.layout(n.name.clone(), name_font, tokens().text, (right - x - 40.0).max(20.0));
+        p.galley(Pos2::new(name_pos.x, name_pos.y - name.size().y / 2.0), name, tokens().text);
         if st.thumbnails {
             let summary = node_summary(view, &n.id);
-            p.text(Pos2::new(x, rect.center().y + 9.0), Align2::LEFT_CENTER, summary, FontId::proportional(11.0), TOKENS.text_weak);
+            p.text(Pos2::new(x, rect.center().y + 9.0), Align2::LEFT_CENTER, summary, FontId::proportional(11.0), tokens().text_dim);
         }
         let mut bx = right;
         let mut mark = |text: &str, c: egui::Color32| {
@@ -171,15 +176,16 @@ fn row(ui: &mut Ui, st: &LibraryState, view: &View<'_>, n: &Node, reveal: bool, 
             bx -= w + 4.0;
         };
         match n.origin {
-            Origin::Agent => mark(tr("NeoAgent"), TOKENS.accent_alt),
-            Origin::User => mark(tr("Yours"), TOKENS.ok),
+            Origin::Agent => mark(tr("NeoAgent"), tokens().agent),
+            Origin::User => mark(tr("Yours"), tokens().ok),
+            Origin::Stock if super::edited_stock(n).is_some() => mark(tr("Edited"), tokens().warning),
             Origin::Genesis | Origin::Stock => {}
         }
         if pinned {
-            mark(tr("Pinned"), TOKENS.accent);
+            mark(tr("Pinned"), tokens().accent);
         }
         if marked {
-            mark("✔", TOKENS.accent_alt);
+            mark("✔", tokens().agent);
         }
     }
     if resp.clicked() {
@@ -192,7 +198,8 @@ fn row(ui: &mut Ui, st: &LibraryState, view: &View<'_>, n: &Node, reveal: bool, 
     if resp.double_clicked() {
         out.push(Intent::Pin(Some(n.id.clone())));
     }
-    let tip = if n.description.is_empty() { n.name.clone() } else { format!("{}\n{}", n.name, n.description) };
+    let hint = tr("Drag onto the stack, the paths or the graph to use it; onto the picture to preview it");
+    let tip = if n.description.is_empty() { format!("{}\n{hint}", n.name) } else { format!("{}\n{}\n{hint}", n.name, n.description) };
     let resp = resp.on_hover_text(tip);
     resp.context_menu(|ui| node_menu(ui, view, &n.id, out));
 }
@@ -242,6 +249,12 @@ pub fn node_menu(ui: &mut Ui, view: &View<'_>, id: &NodeId, out: &mut Vec<Intent
             label: format!("{} {}", tr("Duplicate"), n.name),
             cmds: vec![Command::NodeDuplicate { id: id.clone(), new_id: None }],
         });
+        ui.close();
+    }
+    if let Some(stock) = super::edited_stock(n)
+        && ui.button(format!("↺ {}", tr("Revert to Stock"))).clicked()
+    {
+        out.push(super::revert_to_stock(stock));
         ui.close();
     }
     if !n.is_genesis() && ui.button(tr("Delete")).clicked() {

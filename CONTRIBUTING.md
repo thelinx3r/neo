@@ -29,7 +29,8 @@ tests run headless; they need no display.
    edit means a new command, with a test, before any UI for it.
 5. **Every studio action is registered.** Menu items, shortcuts and the command palette come from
    `apps/neoset-studio/src/actions.rs`; panels emit intents, they do not change the document themselves.
-6. **Colours and sizes come from the theme.** Use `theme::Tokens`, not literal colours in panels.
+6. **Colours and sizes come from the theme.** Use `theme::tokens()`, not literal colours in panels, and
+   the shared widgets in `widgets.rs` (tab strips, pills, sliders) so the studio stays in PhotoCraft's style.
 7. **Text a person reads goes through `i18n::tr`,** keyed by its English wording.
 8. **Accessible widgets.** Custom rows and bricks report a role and a label (`WidgetInfo`), so screen
    readers and the UI tests can find them by name.

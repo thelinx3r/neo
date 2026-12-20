@@ -202,3 +202,19 @@ fn a_fused_colour_run_matches_the_exact_render() {
     assert!(worst <= 1, "the fused grade differs by {worst} levels");
     assert!(exact.data != img.data, "the grade changes the picture");
 }
+
+/// Seeded noise gives bit for bit the values of the plain functions.
+#[test]
+fn seeded_noise_matches_the_plain_noise_exactly() {
+    use crate::noise::{FbmNoise, ValueNoise, fbm, value2};
+    for seed in [0, 99, u64::MAX] {
+        let one = ValueNoise::new(seed);
+        let octaves = FbmNoise::new(3, seed);
+        for i in 0..4000 {
+            let x = -2000.0 + (i % 80) as f64 * 51.37 + (i as f64 * 0.618).fract();
+            let y = -50.0 + (i / 80) as f64 * 1.11 + (i as f64 * 0.414).fract();
+            assert_eq!(one.value2(x, y).to_bits(), value2(x, y, seed).to_bits(), "value at {x}, {y}");
+            assert_eq!(octaves.at(x, y).to_bits(), fbm(x, y, 3, seed).to_bits(), "fbm at {x}, {y}");
+        }
+    }
+}

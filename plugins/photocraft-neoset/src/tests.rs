@@ -184,8 +184,7 @@ fn the_built_module_carries_a_working_look() {
     // Every setting of the look is offered, in order, then the effect size.
     let keys: Vec<&String> = m["params"].as_object().map(|o| o.keys().collect()).unwrap_or_default();
     assert_eq!(keys.last().map(|k| k.as_str()), Some(SIZE_KEY));
-    let settings: Vec<String> =
-        look.graph.node(&look.root).map(|n| n.settings().iter().map(|s| host_key(&s.key)).collect()).unwrap_or_default();
+    let settings: Vec<String> = look.graph.node(&look.root).map(|n| host_keys(n.settings())).unwrap_or_default();
     assert_eq!(
         keys[..keys.len() - 1].iter().map(|k| k.as_str()).collect::<Vec<_>>(),
         settings.iter().map(String::as_str).collect::<Vec<_>>()
@@ -301,11 +300,71 @@ fn export_checks_what_photocraft_checks() {
 }
 
 #[test]
-fn reserved_names_are_renamed_for_the_host() {
-    assert_eq!(host_key("amount"), "amount");
-    assert_eq!(host_key("id"), "n_id");
-    assert_eq!(host_key("layer"), "n_layer");
-    assert_eq!(host_key(SIZE_KEY), format!("n_{SIZE_KEY}"));
+fn settings_are_named_after_their_labels_and_clear_of_reserved_names() {
+    use neodag::ParamSpec;
+    let specs = [
+        ParamSpec::number("amount", "Film Grain · Size", 0.0, 1.0, 0.5),
+        ParamSpec::number("id", "Id", 0.0, 1.0, 0.5),
+        ParamSpec::number("layer", "", 0.0, 1.0, 0.5),
+        ParamSpec::number("size", "Effect Size", 0.0, 1.0, 0.5),
+        ParamSpec::number("twin", "Film grain size", 0.0, 1.0, 0.5),
+        ParamSpec::number("three", "3D Depth", 0.0, 1.0, 0.5),
+    ];
+    let keys = host_keys(&specs);
+    // PhotoCraft's dialog reads camelCase as words: "filmGrainSize" shows as "Film Grain Size".
+    assert_eq!(keys, ["filmGrainSize", "idValue", "layerValue", "effectSize2", "filmGrainSize2", "setting3dDepth"]);
+    for k in &keys {
+        assert!(k.bytes().all(|b| b.is_ascii_alphanumeric()) && k.starts_with(|c: char| c.is_ascii_lowercase()), "{k}");
+    }
+}
+
+/// Every building block's opacity and fixed numbers become dials after the look's own settings;
+/// at their defaults the look renders exactly as designed, and turning one changes the picture.
+#[test]
+fn building_block_dials_open_up_a_look_without_changing_it() {
+    let g = stock();
+    let (w, h) = (64, 48);
+    let img = picture(w, h);
+    let input = Arc::new(Image::from_pixels(w, h, img.as_chunks::<4>().0.to_vec()));
+    let ctx = Ctx::look(&input);
+    let mut checked = 0;
+    for root in ["l.cyber_neon", "s.neon_noir", "l.woodcut_print", "c.street_wall", "s.linxen_signature"] {
+        let Some(node) = g.node(root) else { continue };
+        let dialled = dials::with_dials(&g, root, dials::MAX_DEPTH);
+        let Some(after) = dialled.node(root) else { continue };
+        let own = node.settings().len();
+        let added = &after.settings()[own..];
+        assert!(!added.is_empty(), "{root}: no dials");
+        assert!(added.iter().all(|s| dials::is_dial(&s.key)), "{root}");
+        assert!(node.settings().iter().all(|s| !dials::is_dial(&s.key)), "{root}");
+        // The manifest: own settings, Effect Size, then dials; within PhotoCraft's limits.
+        let m = manifest::manifest(&meta("t.t", "T"), &dialled, root);
+        assert_eq!(check_manifest(&m), Ok(()), "{root}");
+        let keys: Vec<&String> = m["params"].as_object().map(|o| o.keys().collect()).unwrap_or_default();
+        assert!(keys.len() <= dials::MAX_PARAMS, "{root}: {} settings", keys.len());
+        let at = keys.iter().position(|k| *k == SIZE_KEY);
+        assert_eq!(at, Some(node.settings().iter().filter(|s| !matches!(s.kind, neodag::ParamKind::Color { .. })).count()), "{root}");
+        // Exactly the look as designed at the defaults.
+        let r = |graph: &Graph, values: &Params| Renderer::new(0).render(graph, root, values, &input, &ctx).map(|i| i.to_rgba8());
+        let designed = r(&g, &Params::default());
+        let with_dials = r(&dialled, &Params::default());
+        assert!(designed.is_ok() && with_dials.is_ok(), "{root}");
+        let (Ok(designed), Ok(with_dials)) = (designed, with_dials) else { continue };
+        let worst = designed.iter().zip(&with_dials).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        assert!(worst <= 1, "{root}: dials at their defaults change the picture by {worst} levels");
+        // A block's opacity at zero takes that block out.
+        let Some(opacity) = added.iter().find(|s| s.name.ends_with(" Opacity")) else { continue };
+        let mut v = Params::default();
+        v.set(&opacity.key, Value::Num(0.0));
+        let turned = r(&dialled, &v).unwrap_or_default();
+        let moved = designed.iter().zip(&turned).filter(|(a, b)| a.abs_diff(**b) > 2).count();
+        assert!(moved > 0, "{root}: {} at 0 changes nothing", opacity.name);
+        // Dials never stretch the band overlap past what the look as designed needs, by much.
+        let base = neofx::max_reach(&g, root);
+        assert!(neofx::max_reach(&dialled, root) <= dials::allowed_reach(base) * 1.01 + 1e-9, "{root}");
+        checked += 1;
+    }
+    assert!(checked >= 4);
 }
 
 #[test]

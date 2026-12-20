@@ -2,19 +2,71 @@
 //!
 //! This file is also compiled by the crate's build script, for the default payload.
 
-use neodag::{Graph, ParamKind};
+use neodag::{Graph, ParamKind, ParamSpec};
 use serde_json::{Map, Value as Json, json};
 
 use crate::payload::PluginMeta;
 
-/// The parameter that carries the document scale.
-pub const SIZE_KEY: &str = "effect_size";
+/// The parameter that carries the document scale (PhotoCraft's dialog reads camelCase names as
+/// words: "Effect Size").
+pub const SIZE_KEY: &str = "effectSize";
 /// The host's largest overlap.
 pub const MAX_OVERLAP: f64 = 256.0;
 
-/// The name a setting has in PhotoCraft (a few names are reserved by the host or by NeoSet).
-pub fn host_key(key: &str) -> String {
-    if matches!(key, "id" | "layer" | SIZE_KEY) { format!("n_{key}") } else { key.to_owned() }
+/// Parameter names PhotoCraft keeps for itself.
+const HOST_KEYS: [&str; 4] = ["id", "layer", "target", "channel"];
+
+/// The names `specs` have in PhotoCraft, in order. PhotoCraft's dialog labels a parameter with its
+/// name, reading camelCase as Title Case words, so each setting is named after its English label
+/// ("Film Grain Size" is `filmGrainSize`), made unique, and kept clear of the names the host and
+/// NeoSet reserve.
+pub fn host_keys(specs: &[ParamSpec]) -> Vec<String> {
+    let mut taken = vec![SIZE_KEY.to_owned()];
+    specs
+        .iter()
+        .map(|s| {
+            let mut k = camel(&s.name);
+            if k.is_empty() {
+                k = camel(&s.key.replace('_', " "));
+            }
+            if !k.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                k.insert_str(0, "setting");
+            }
+            if HOST_KEYS.contains(&k.as_str()) {
+                k.push_str("Value");
+            }
+            k.truncate(60);
+            let mut unique = k.clone();
+            for n in 2.. {
+                if !taken.contains(&unique) {
+                    break;
+                }
+                unique = format!("{k}{n}");
+            }
+            taken.push(unique.clone());
+            unique
+        })
+        .collect()
+}
+
+/// `text`'s ASCII words in camelCase ("Film Grain · Size" is `filmGrainSize`).
+fn camel(text: &str) -> String {
+    let mut out = String::new();
+    for word in text.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()) {
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            out.push(if out.is_empty() { first.to_ascii_lowercase() } else { first.to_ascii_uppercase() });
+            out.extend(chars.map(|c| c.to_ascii_lowercase()));
+        }
+    }
+    out
+}
+
+/// Whether `key` is the macro key of a building-block dial (`dial<block>_<n>`, see `dials`).
+pub fn is_dial(key: &str) -> bool {
+    key.strip_prefix("dial").and_then(|r| r.split_once('_')).is_some_and(|(b, n)| {
+        !b.is_empty() && !n.is_empty() && b.bytes().all(|c| c.is_ascii_digit()) && n.bytes().all(|c| c.is_ascii_digit())
+    })
 }
 
 /// How far (document pixels, at effect size 100) the output of `root` depends on its input.
@@ -39,10 +91,15 @@ pub fn max_size(reach: f64) -> f64 {
     if reach <= 1.0 { 1000.0 } else { (100.0 * MAX_OVERLAP / reach).clamp(100.0, 1000.0).floor() }
 }
 
-/// The manifest of a plug-in that runs `root`.
+/// The manifest of a plug-in that runs `root`: the node's own settings, then Effect Size, then
+/// the dials of its building blocks.
 pub fn manifest(meta: &PluginMeta, graph: &Graph, root: &str) -> Json {
+    let specs = graph.node(root).map_or(&[][..], |n| n.settings());
+    let keys = host_keys(specs);
+    let r = reach(graph, root);
     let mut params = Map::new();
-    for s in graph.node(root).map_or(&[][..], |n| n.settings()) {
+    let mut dials = Map::new();
+    for (s, key) in specs.iter().zip(keys) {
         let spec = match &s.kind {
             // Lengths follow the canvas (a reduced preview's canvas is reduced too), so none is
             // marked for the host's length scaling.
@@ -53,10 +110,14 @@ pub fn manifest(meta: &PluginMeta, graph: &Graph, root: &str) -> Json {
             // PhotoCraft v1 has no colour parameter: colours keep the node's values.
             ParamKind::Color { .. } => continue,
         };
-        params.insert(host_key(&s.key), spec);
+        if is_dial(&s.key) {
+            dials.insert(key, spec)
+        } else {
+            params.insert(key, spec)
+        };
     }
-    let r = reach(graph, root);
     params.insert(SIZE_KEY.into(), json!({"type": "number", "min": 1, "max": max_size(r), "default": 100}));
+    params.extend(dials);
     let clip = |s: &str, n: usize| s.chars().take(n).collect::<String>();
     json!({
         "id": meta.id,

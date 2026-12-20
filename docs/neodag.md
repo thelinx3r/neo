@@ -81,7 +81,7 @@ node above it sets those knobs on its own path: configurations all the way up.
 
 ## Stacks
 
-A **stack** is the lego-style view of how one node is built: the node as the top block, resting on the
+A **stack** is the block-stack view of how one node is built: the node as the top block, resting on the
 blocks of the nodes it uses, in path order, down to the genesis bricks. Block widths count the genesis
 bricks underneath, so every brick has the same width and every block sits centred on what it is made
 of. A block used by other nodes too is marked as shared. `neoset stack NODE` prints one:

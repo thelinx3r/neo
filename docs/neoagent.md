@@ -57,12 +57,12 @@ Each composite node is rendered once on a probe picture and the change it makes 
 **profile**. Profiles are keyed by the node's structure hash, so after an edit only the changed nodes
 (and those built on them) are measured again. Every dimension is normalised to *typical units*: one unit
 is half of what the library's 90th-percentile node changes it by, so “a clear, ordinary change” means
-the same thing for contrast as for grain. Measuring the 288 stock nodes takes a few seconds, once, in
+the same thing for contrast as for grain. Measuring the 418 stock nodes takes a few seconds, once, in
 the background.
 
 ### From words to a target
 
-The vocabulary has 162 concepts that graphic artists use: attributes (“warm”, “crushed blacks”,
+The vocabulary has 186 concepts that graphic artists use: attributes (“warm”, “crushed blacks”,
 “grainy”, “soft”), whole aesthetics (“vaporwave”, “noir”, “cyberpunk”) and media and materials
 (“pencil”, “halftone”, “photocopy”, “chrome”, “stained glass”, “torn edge”). Each concept has the words
 and phrases that name it, a direction in Look Space and the tags it points at. The prompt reader

@@ -795,6 +795,94 @@ fn stylize() -> Vec<GenesisSpec> {
             ],
         )
         .reach(2.0, &[("smooth", 3.0)]),
+        GenesisSpec::new(
+            "line_field",
+            "Line Field",
+            C,
+            "Redraws the picture with lines alone: stacked ridges that rise over light areas, waves that ripple harder in the shadows, or rings and spirals that swell around a centre.",
+            "lines op art ridges waves rings spiral moire concentric engraved signal plot",
+            vec![
+                P::choice("style", "Style", &["ridges", "relief", "waves", "rings", "spiral"]).help(
+                    "Ridges: a stack of lines lifted by the light, front ones hiding those behind. Relief: engraved parallel lines bowed by the light. Waves: rippling lines. Rings and spiral: around a centre",
+                ),
+                px(P::number("spacing", "Line spacing", 2.0, 80.0, 9.0)).log(),
+                P::number("weight", "Line weight", 0.0, 1.0, 0.45),
+                P::number("response", "Tone response", 0.0, 1.0, 0.8).help("How much darker areas thicken the lines (1: the lines carry the tones)"),
+                px(P::number("lift", "Displacement", 0.0, 300.0, 40.0)).help("How far the picture's tones push the lines"),
+                px(P::number("wavelength", "Wavelength", 4.0, 400.0, 36.0)).log().help("Length of one ripple (waves)"),
+                P::number("noise", "Signal noise", 0.0, 1.0, 0.0).help("Jagged, signal-like ridges (ridges)"),
+                deg(P::number("angle", "Angle", 0.0, 180.0, 0.0)),
+                P::int("arms", "Spiral arms", 1, 24, 1),
+                P::number("center_x", "Center X", 0.0, 1.0, 0.5),
+                P::number("center_y", "Center Y", 0.0, 1.0, 0.5),
+                px(P::number("smooth", "Smoothing", 0.0, 30.0, 2.0)).help("Simplifies the picture first, so lines follow forms rather than texture"),
+                P::choice("lines", "Line colour", &["ink", "picture"]),
+                P::color("ink", "Ink", [0.95, 0.95, 0.93]),
+                P::color("paper", "Background", [0.03, 0.03, 0.04]),
+                seed(),
+            ],
+        )
+        .reach(2.0, &[("lift", 2.0), ("spacing", 3.0), ("smooth", 3.0)])
+        .seeded(),
+        GenesisSpec::new(
+            "flow",
+            "Flow Strokes",
+            C,
+            "Strokes that follow the forms of the picture: engraved lines, woodcut gouges, or swirling paint pulled along every edge.",
+            "flow strokes woodcut linocut engraving gouge swirl brush impasto painterly expressive",
+            vec![
+                P::choice("style", "Style", &["ink", "woodcut", "paint"])
+                    .help("Ink: flowing pen strokes. Woodcut: bold gouges in a few cut levels. Paint: colour pulled along the forms"),
+                px(P::number("length", "Stroke length", 2.0, 60.0, 14.0)),
+                px(P::number("spacing", "Stroke width", 0.8, 30.0, 3.0)).log(),
+                px(P::number("smooth", "Follow forms", 1.0, 40.0, 6.0)).help("How broad the forms are that strokes follow: low traces every detail, high sweeps around big shapes"),
+                P::number("contrast", "Contrast", 0.0, 1.0, 0.45),
+                P::number("relief", "Relief", 0.0, 1.0, 0.5),
+                deg(P::number("angle", "Calm angle", 0.0, 180.0, 45.0)).help("Stroke direction where the picture is flat"),
+                P::color("ink", "Ink", [0.07, 0.06, 0.06]),
+                P::color("paper", "Paper", [0.95, 0.93, 0.87]),
+                seed(),
+            ],
+        )
+        .reach(2.0, &[("length", 2.0), ("smooth", 3.0), ("spacing", 2.0)])
+        .seeded(),
+        GenesisSpec::new(
+            "textile",
+            "Textile",
+            C,
+            "Turns the picture into fabric: cross-stitch on even-weave cloth, a woven tapestry, a knit, or a canvas weave pressed into it.",
+            "textile fabric cross stitch embroidery tapestry woven weave knit knitted yarn thread canvas linen craft",
+            vec![
+                P::choice("style", "Style", &["cross_stitch", "tapestry", "knit", "canvas"]),
+                px(P::number("stitch", "Stitch size", 2.0, 80.0, 10.0)).log(),
+                P::int("levels", "Thread shades", 0, 16, 8).help("Shades per colour channel (0 keeps every colour)"),
+                P::number("relief", "Relief", 0.0, 1.0, 0.7),
+                P::number("blank", "Leave light areas", 0.0, 1.0, 0.0).help("Cross-stitch: the lightest areas stay bare cloth"),
+                P::color("fabric", "Cloth", [0.93, 0.91, 0.85]),
+                seed(),
+            ],
+        )
+        .reach(1.0, &[("stitch", 1.5)])
+        .seeded(),
+        GenesisSpec::new(
+            "bleed",
+            "Fibre Bleed",
+            C,
+            "Dark (or light) areas grow hair-fine fibres that creep along a flowing field, like ink soaking into felt or frost spreading over glass.",
+            "bleed fibres hairy fuzzy ink soak spread mould frost creeping tendrils",
+            vec![
+                px(P::number("length", "Reach", 1.0, 120.0, 36.0)),
+                P::number("density", "Density", 0.0, 1.0, 0.6),
+                px(P::number("fibre", "Fibre size", 0.5, 12.0, 1.4)).log(),
+                px(P::number("curl", "Curl", 4.0, 400.0, 60.0)).log().help("Size of the swirls the fibres follow"),
+                P::choice("source", "Grows from", &["dark", "light"]),
+                P::choice("colour", "Colour", &["picture", "ink"]),
+                P::color("ink", "Ink", [0.05, 0.12, 0.06]),
+                seed(),
+            ],
+        )
+        .reach(2.0, &[("length", 1.1)])
+        .seeded()
     ]
 }
 
@@ -887,6 +975,25 @@ fn print() -> Vec<GenesisSpec> {
             ],
         )
         .seeded(),
+        GenesisSpec::new(
+            "cracks",
+            "Cracks & Peeling",
+            C,
+            "Ages the surface: the fine craquelure of old varnish, a poster peeling off a wall in flakes, or dry earth split into plates.",
+            "cracks crackle craquelure aged old varnish peeling peeled flaking weathered worn wall dry earth fresco",
+            vec![
+                P::choice("style", "Style", &["craquelure", "peeling", "dry_earth"]),
+                px(P::number("cell", "Plate size", 4.0, 400.0, 46.0)).log(),
+                px(P::number("width", "Crack width", 0.0, 16.0, 1.2)),
+                P::number("depth", "Depth", 0.0, 1.0, 0.6),
+                P::number("peel", "Peeled", 0.0, 1.0, 0.45).help("Peeling: how much of the surface has come away"),
+                P::number("roughness", "Roughness", 0.0, 1.0, 0.6),
+                P::color("under", "Beneath", [0.88, 0.86, 0.8]),
+                seed(),
+            ],
+        )
+        .reach(1.0, &[("cell", 3.0), ("width", 2.0)])
+        .seeded()
     ]
 }
 
@@ -1076,6 +1183,27 @@ fn distort() -> Vec<GenesisSpec> {
             ],
         )
         .full_frame(),
+        GenesisSpec::new(
+            "disperse",
+            "Dispersion",
+            C,
+            "The picture breaks into square particles that blow away along a direction, shrinking and fading as they fly, leaving holes and a trail of dust.",
+            "dispersion disperse disintegrate particles shatter dust blow away scatter dissolve fragments",
+            vec![
+                px(P::number("distance", "Flight", 0.0, 600.0, 180.0)),
+                deg(P::number("angle", "Direction", 0.0, 360.0, 0.0)),
+                P::number("amount", "Amount", 0.0, 1.0, 0.6),
+                P::number("start", "Break-up starts", 0.0, 1.0, 0.4).help("Where along the direction the picture starts to come apart"),
+                px(P::number("particle", "Particle size", 1.0, 60.0, 6.0)).log(),
+                P::number("scatter", "Scatter", 0.0, 1.0, 0.3),
+                P::number("dust", "Dust", 0.0, 1.0, 0.5),
+                P::choice("fill", "Behind", &["blur", "color", "picture"]).help("What shows where particles left: a blur of the picture, a colour, or the picture itself"),
+                P::color("color", "Colour", [0.06, 0.06, 0.07]),
+                seed(),
+            ],
+        )
+        .reach(2.0, &[("distance", 2.0), ("particle", 6.0)])
+        .seeded()
     ]
 }
 
@@ -1447,6 +1575,27 @@ fn glitch() -> Vec<GenesisSpec> {
             ],
         )
         .reach(1.0, &[("amount", 1.0), ("smooth", 3.0)]),
+        GenesisSpec::new(
+            "interference",
+            "Interference",
+            C,
+            "Tones turned into bands of spectral colour, rippled by a carrier wave and grained with signal noise, like a picture caught in radio interference.",
+            "interference modulation rainbow spectral signal psychedelic moire fringes iridescent",
+            vec![
+                P::number("bands", "Bands", 0.2, 16.0, 3.0),
+                px(P::number("wavelength", "Carrier", 0.0, 80.0, 5.0)).help("Ripple wavelength; 0 turns the ripple off"),
+                P::number("ripple", "Ripple", 0.0, 2.0, 0.6),
+                deg(P::number("angle", "Carrier angle", 0.0, 180.0, 90.0)),
+                P::number("noise", "Signal noise", 0.0, 1.0, 0.45),
+                deg(P::number("shift", "Hue shift", 0.0, 360.0, 0.0)),
+                P::number("keep", "Keep shading", 0.0, 1.0, 0.6).help("How much of the picture's light and shade survives under the colour"),
+                P::number("strength", "Strength", 0.0, 1.0, 0.9),
+                px(P::number("smooth", "Smoothing", 0.0, 20.0, 1.5)),
+                seed(),
+            ],
+        )
+        .reach(1.0, &[("smooth", 3.0)])
+        .seeded()
     ]
 }
 
@@ -1554,6 +1703,26 @@ fn generate() -> Vec<GenesisSpec> {
                 P::color("color", "Color", [1.0, 1.0, 1.0]),
             ],
         ),
+        GenesisSpec::new(
+            "tracker",
+            "Tracking Overlay",
+            C,
+            "A computer-vision overlay: boxes locked onto the busiest parts of the picture, with corner brackets, crosshairs, coordinate labels and dashed links, or a survey grid with ticks and a readout.",
+            "tracking tracker hud overlay boxes detection surveillance vision interface coordinates labels micrographics grid readout",
+            vec![
+                P::choice("style", "Style", &["boxes", "survey"]),
+                P::int("boxes", "Targets", 1, 80, 14),
+                px(P::number("size", "Box size", 10.0, 500.0, 110.0)).log(),
+                px(P::number("line", "Line width", 0.5, 8.0, 1.4)),
+                P::boolean("labels", "Labels", true),
+                P::boolean("links", "Links", true),
+                P::number("tint", "Highlight", 0.0, 1.0, 0.35).help("How much the boxed areas light up"),
+                P::color("color", "Colour", [0.45, 1.0, 0.45]),
+                seed(),
+            ],
+        )
+        .full_frame()
+        .seeded()
     ]
 }
 

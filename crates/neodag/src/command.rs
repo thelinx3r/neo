@@ -33,6 +33,11 @@ pub enum Command {
     /// Adds a whole node (with its paths and macros), e.g. one made by the agent.
     #[serde(rename = "neoset.node.insert")]
     NodeInsert { node: Box<Node> },
+    /// Replaces a composite node's definition (paths, macros, mode and descriptive fields) with
+    /// `node`'s, keeping its id and the paths into it: reverts a node to the stock library's
+    /// version, or restores a saved one.
+    #[serde(rename = "neoset.node.restore")]
+    NodeRestore { node: Box<Node> },
     /// Deletes a composite node and every path that uses it.
     #[serde(rename = "neoset.node.delete")]
     NodeDelete { id: NodeId },
@@ -154,6 +159,7 @@ impl Command {
         match self {
             Command::NodeCreate { .. } => "neoset.node.create",
             Command::NodeInsert { .. } => "neoset.node.insert",
+            Command::NodeRestore { .. } => "neoset.node.restore",
             Command::NodeDelete { .. } => "neoset.node.delete",
             Command::NodeDuplicate { .. } => "neoset.node.duplicate",
             Command::NodeSet { .. } => "neoset.node.set",
@@ -194,6 +200,16 @@ impl Command {
                 let name = node.name.clone();
                 let id = g.insert((**node).clone())?;
                 Ok(Outcome { message: format!("Added {name}"), node: Some(id), edge: None })
+            }
+            Command::NodeRestore { node } => {
+                let mut n = (**node).clone();
+                // Where it sits in the editor is not part of the look.
+                if let Some(old) = g.node(&n.id) {
+                    n.ui = old.ui.clone();
+                }
+                let name = n.name.clone();
+                g.replace(n)?;
+                Ok(Outcome { message: format!("Restored {name}"), ..Outcome::default() })
             }
             Command::NodeDelete { id } => {
                 let name = g.node(id).map(|n| n.name.clone()).unwrap_or_default();

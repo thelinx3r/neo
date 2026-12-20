@@ -10,6 +10,7 @@
 //! - **Scale-true**: lengths come through [`Ctx::px`], so a reduced preview matches the full render.
 //! - **Total**: any finite settings give finite pixels; nothing panics.
 
+pub mod art;
 pub mod distort;
 pub mod draw;
 pub mod glitch;
@@ -161,6 +162,15 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "gradient_fill" => optics::gradient_fill,
         "clouds" => optics::clouds,
         "stripes" => optics::stripes,
+        // Art
+        "line_field" => art::line_field,
+        "flow" => art::flow,
+        "textile" => art::textile,
+        "bleed" => art::bleed,
+        "cracks" => art::cracks,
+        "disperse" => art::disperse,
+        "interference" => art::interference,
+        "tracker" => art::tracker,
         _ => return None,
     })
 }

@@ -89,8 +89,17 @@ the PhotoCraft plug-in 2–4× cheaper inside the WebAssembly interpreter (see
 - `jobs.rs`: the background workers. The interface never waits; a worker keeps only the newest request,
   so dragging a slider renders the latest value, not a queue of old ones.
 - `actions.rs`, `theme.rs`, `i18n.rs`: the registry, the tokens and the translations described above.
+  `theme.rs` holds PhotoCraft's two Pro palettes (Medium Gray, the suite's default, and Dark) and
+  applies them the way PhotoCraft's `ui-egui` theme does, with the same fonts (Inter, JetBrains Mono).
+  The choice is kept in `neoset/studio.json` in the user's configuration folder (`prefs.rs`;
+  `NEOSET_NO_PREFS=1` ignores it, as the tests do).
+- `widgets.rs`: PhotoCraft's building blocks: the dock tab strip with its ≡ menu, pill buttons, the
+  slider with its number field (double-click resets it), and their accessibility roles.
+- Drag and drop uses egui's typed payloads: `DragNode` (a node from the library or the stack) and
+  `DragPath` (a path's grip, to reorder). Each drop target takes only the payload type it is hovered by.
 - `tests/studio.rs`: the studio driven through its widgets (with `egui_kittest`): selecting from the
-  library, adding a path from the inspector's menu, undo, the command palette, shortcut precedence.
+  library, adding a path from the inspector's menu, undo, the command palette, shortcut precedence,
+  dragging a library row onto the paths and reordering paths by their grips.
 
-`neoset-studio --screenshot out.png [--select NODE] [--agent "prompt"] [--graph] [--compare]` renders
+`neoset-studio --screenshot out.png [--select NODE] [--agent "prompt"] [--graph] [--compare] [--brightness dark]` renders
 the window once everything has settled and quits; the pictures in this documentation are made that way.
