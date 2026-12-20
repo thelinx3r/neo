@@ -5,6 +5,8 @@
 #   run both programs on six distributions. Nothing is published.
 # - A tag vX.Y.Z (or vX.Y.Z-rc.N): the same, then sign the packages and attach them to a GitHub
 #   release. The "RPM repository" workflow then rebuilds the dnf/zypper repository on GitHub Pages.
+#   The tag can be pushed with git, or made by publishing a release with a new tag on the Releases
+#   page: this workflow then fills in that release.
 #
 # Releases need the RPM_SIGNING_KEY secret: see packaging/rpm/README.md.
 
@@ -253,8 +255,8 @@ jobs:
         run: |
           tag=${GITHUB_REF#refs/tags/}
           pages="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/rpm"
-          prerelease=
-          case "$VERSION" in *~*) prerelease=--prerelease ;; esac
+          prerelease=false
+          case "$VERSION" in *~*) prerelease=true ;; esac
           cat > notes.md <<EOF
           ## Install
 
@@ -277,6 +279,14 @@ jobs:
           The packages are signed with the key at $pages/RPM-GPG-KEY-neoset.
           The \`.src.rpm\` and the two source tarballs rebuild everything offline.
           EOF
-          gh release create "$tag" --verify-tag $prerelease \
-            --title "NeoSet $VERSION" --notes-file notes.md \
-            rpms/*.rpm sources/*.tar.xz
+          if gh release view "$tag" > /dev/null 2>&1; then
+            # The release was published by hand on the Releases page, which also made the tag:
+            # fill it in.
+            gh release edit "$tag" --prerelease="$prerelease" \
+              --title "NeoSet $VERSION" --notes-file notes.md
+            gh release upload "$tag" --clobber rpms/*.rpm sources/*.tar.xz
+          else
+            gh release create "$tag" --verify-tag --prerelease="$prerelease" \
+              --title "NeoSet $VERSION" --notes-file notes.md \
+              rpms/*.rpm sources/*.tar.xz
+          fi

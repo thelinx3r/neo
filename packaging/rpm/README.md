@@ -30,7 +30,9 @@ main [README](../../README.md#install-on-linux) and on the repository's page,
 1. Set the version in the workspace `Cargo.toml` and add a `<release>` entry for it to
    `packaging/linux/com.linxen.neoset.metainfo.xml` (`make-sources.sh` refuses otherwise).
 2. Tag the commit `vX.Y.Z` (or `vX.Y.Z-rc.N` for a release candidate, packaged as `X.Y.Z~rc.N`, which
-   sorts before `X.Y.Z`) and push the tag.
+   sorts before `X.Y.Z`) and push the tag. Without git: on GitHub, open Releases › Draft a new release,
+   type the new tag `vX.Y.Z`, pick the branch, and publish. GitHub makes the tag, and step 3 fills in
+   that release's title, notes and files.
 3. **RPM packages** (`.github/workflows/rpm.yml`) builds the packages on AlmaLinux 9, so they run on every
    distribution with glibc 2.34 or newer; installs them and runs both programs on Fedora (x86_64 and
    ARM), AlmaLinux 9 and 10, openSUSE Tumbleweed and Leap 16; signs them; and attaches them, the source
