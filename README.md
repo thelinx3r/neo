@@ -43,6 +43,29 @@ block inside it, three levels deep; a whole **plug-in pack** installs in one ste
 
 <sub>Art blocks: line fields, flow strokes, textiles, cracks and peeling, dispersion, interference, fibre bleed and tracking overlays, each the base of several looks. Photo: astronaut Eileen Collins, NASA, public domain (from the scikit-image sample data).</sub>
 
+## Install on Linux
+
+Fedora, RHEL, AlmaLinux and Rocky Linux, on x86_64 or ARM:
+
+```sh
+sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo https://thelinx3r.github.io/neo/rpm/neoset.repo
+sudo dnf install neoset-studio
+```
+
+openSUSE Tumbleweed and Leap:
+
+```sh
+sudo rpm --import https://thelinx3r.github.io/neo/rpm/RPM-GPG-KEY-neoset
+sudo zypper addrepo --refresh https://thelinx3r.github.io/neo/rpm/neoset.repo
+sudo zypper install neoset-studio
+```
+
+NeoSet Studio then appears with your other applications, and the `neoset` command comes with it
+(install `neoset` alone for the command line only). Updates arrive with your system updates. Every
+package is signed; the key's fingerprint is `57FC FA8A 4A1A E568 8FF2 3587 AD49 2904 1FF6 9592`.
+The packages and source packages are also attached to each [release](https://github.com/thelinx3r/neo/releases),
+and [packaging/rpm](packaging/rpm/README.md) explains how they are built.
+
 ## Quick start
 
 You need [Rust](https://rustup.rs) 1.95 or newer.
@@ -131,4 +154,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules the code follows.
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option, like PhotoCraft.
 NeoSet, NeoDAG, NeoAgent and LINXEN are names of the LINXEN project. The fonts and sample photos come
-from others under their own licences: see [ATTRIBUTION.md](ATTRIBUTION.md).
+from others under their own licences: see [ATTRIBUTION.md](ATTRIBUTION.md). PhotoCraft and ArtCraft are
+the names of their own authors' projects; NeoSet is an independent project, not affiliated with or
+endorsed by them.

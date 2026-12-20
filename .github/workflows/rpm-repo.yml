@@ -1,0 +1,151 @@
+# The dnf/zypper repository on GitHub Pages: https://OWNER.github.io/REPO/rpm/
+#
+# Rebuilt from the signed packages attached to the most recent GitHub releases, after every release
+# made by the "RPM packages" workflow, or by hand (Actions > RPM repository > Run workflow). It runs
+# from the default branch, which is the branch GitHub Pages is allowed to deploy from.
+#
+# Needs GitHub Pages set to "GitHub Actions" (Settings > Pages) and the RPM_SIGNING_KEY secret, to
+# sign the repository metadata: see packaging/rpm/README.md.
+
+name: RPM repository
+
+on:
+  workflow_run:
+    workflows: ["RPM packages"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rpm-repository
+  cancel-in-progress: false
+
+env:
+  # How many releases the repository keeps, so `dnf downgrade` has somewhere to go.
+  KEEP_RELEASES: 8
+
+jobs:
+  site:
+    name: Build the repository
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-24.04
+    outputs:
+      url: ${{ steps.site.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq createrepo-c rpm
+
+      - name: Signed packages from the latest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p site/rpm/packages
+          gh release list --limit "$KEEP_RELEASES" --exclude-drafts --json tagName --jq '.[].tagName' > releases.txt
+          if [ ! -s releases.txt ]; then echo "::error::No releases yet: push a tag vX.Y.Z first."; exit 1; fi
+          while read -r tag; do
+            echo "== $tag"
+            gh release download "$tag" --dir site/rpm/packages --pattern '*.x86_64.rpm' --pattern '*.aarch64.rpm' || true
+          done < releases.txt
+          # Every package must carry a valid signature from the published key.
+          db=$(mktemp -d)
+          rpmkeys --dbpath "$db" --import packaging/rpm/RPM-GPG-KEY-neoset
+          for p in site/rpm/packages/*.rpm; do
+            out=$(rpmkeys --dbpath "$db" --checksig "$p")
+            echo "$out"
+            case "$out" in *"signatures OK"*) ;; *) echo "::error::$p is not signed with packaging/rpm/RPM-GPG-KEY-neoset"; exit 1 ;; esac
+          done
+
+      - name: Repository metadata, signed
+        env:
+          RPM_SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
+        run: |
+          createrepo_c --no-database --general-compress-type=gz site/rpm
+          if [ -z "$RPM_SIGNING_KEY" ]; then
+            echo "::error::The RPM_SIGNING_KEY secret is not set (Settings > Secrets and variables > Actions). See packaging/rpm/README.md."
+            exit 1
+          fi
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          printf '%s\n' "$RPM_SIGNING_KEY" | gpg --batch --quiet --import
+          want=$(gpg --batch --with-colons --show-keys packaging/rpm/RPM-GPG-KEY-neoset | awk -F: '/^fpr/ { print $10; exit }')
+          gpg --batch --yes --local-user "$want" --armor --detach-sign site/rpm/repodata/repomd.xml
+          gpg --batch --verify site/rpm/repodata/repomd.xml.asc site/rpm/repodata/repomd.xml
+          cp packaging/rpm/RPM-GPG-KEY-neoset site/rpm/RPM-GPG-KEY-neoset
+          # zypper looks for the key next to the metadata.
+          cp packaging/rpm/RPM-GPG-KEY-neoset site/rpm/repodata/repomd.xml.key
+
+      - name: Repository file and landing page
+        id: site
+        run: |
+          url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          fingerprint=$(gpg --batch --with-colons --show-keys packaging/rpm/RPM-GPG-KEY-neoset | awk -F: '/^fpr/ { print $10; exit }' | sed 's/.\{4\}/& /g; s/ $//')
+          sed "s|@URL@|$url|g" packaging/rpm/neoset.repo.in > site/rpm/neoset.repo
+          packages=$(find site/rpm/packages -name '*.rpm' -printf '%f\n' | sort | sed 's|.*|<li><code>&</code></li>|' | tr -d '\n')
+          sed -e "s|@URL@|$url|g" -e "s|@FINGERPRINT@|$fingerprint|g" -e "s|@PACKAGES@|$packages|g" \
+            -e "s|@REPOSITORY@|https://github.com/$GITHUB_REPOSITORY|g" \
+            packaging/site/index.html > site/index.html
+          cp packaging/linux/com.linxen.neoset.svg site/icon.svg
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          find site -type f | sort
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Publish on GitHub Pages
+    needs: site
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify:
+    name: Install from the live repository on ${{ matrix.name }}
+    needs: [site, deploy]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Fedora, image: "fedora:latest" }
+          - { name: AlmaLinux 9, image: "almalinux:9" }
+          - { name: openSUSE Tumbleweed, image: "opensuse/tumbleweed" }
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    steps:
+      - name: Add the repository and install, as the README says
+        env:
+          URL: ${{ needs.site.outputs.url }}
+        run: |
+          if command -v zypper > /dev/null; then zypper --non-interactive install --no-recommends curl; fi
+          # Pages can take a minute to serve a new deployment everywhere.
+          for _ in 1 2 3 4 5 6; do curl -fsS -o /dev/null "$URL/rpm/repodata/repomd.xml.asc" && break; sleep 20; done
+          if command -v zypper > /dev/null; then
+            rpm --import "$URL/rpm/RPM-GPG-KEY-neoset"
+            zypper --non-interactive addrepo --refresh "$URL/rpm/neoset.repo"
+            zypper --non-interactive refresh
+            zypper --non-interactive install --no-recommends neoset-studio
+          else
+            curl -fsSL -o /etc/yum.repos.d/neoset.repo "$URL/rpm/neoset.repo"
+            dnf -y install --setopt=install_weak_deps=False neoset-studio
+          fi
+          rpm -q neoset neoset-studio
+          neoset list --level 5
+          neoset-studio --help | head -n 1

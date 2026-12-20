@@ -1,0 +1,83 @@
+#!/bin/sh
+# Installs the NeoSet RPMs on the distribution this runs on, the way a user would (the package
+# manager pulls the dependencies from the distribution's own repositories), then checks that both
+# programs work: the neoset command renders a look, and NeoSet Studio opens a window and renders
+# itself on a virtual X display. Used by .github/workflows/rpm.yml in Fedora, AlmaLinux and
+# openSUSE containers, as root.
+#
+#   smoke-test.sh RPM_DIR OUT_DIR
+#
+#   OUT_DIR/render.png      a look rendered by `neoset render`
+#   OUT_DIR/studio.png      NeoSet Studio's window, from its --screenshot option
+set -eu
+
+rpms=$1
+out=$2
+mkdir -p "$out"
+
+# shellcheck source=/dev/null
+. /etc/os-release
+echo "== $PRETTY_NAME ($(uname -m))"
+
+# The packages (not the source package), and what the test needs besides them: a virtual X server and
+# Mesa's software OpenGL.
+set --
+for p in "$rpms"/*.rpm; do
+    case "$p" in *.src.rpm) ;; *) set -- "$@" "$p" ;; esac
+done
+case " $ID ${ID_LIKE:-} " in
+    *" suse "* | *" opensuse "* | *opensuse*)
+        # openSUSE's mirrors are sometimes caught halfway through publishing new metadata: try again.
+        for attempt in 1 2 3 4; do
+            zypper --non-interactive refresh && break
+            [ "$attempt" = 4 ] && exit 1
+            sleep 60
+        done
+        zypper --non-interactive install --allow-unsigned-rpm "$@"
+        zypper --non-interactive install --no-recommends xorg-x11-server-Xvfb Mesa-dri
+        ;;
+    *)
+        dnf -y install "$@"
+        dnf -y install --setopt=install_weak_deps=False mesa-dri-drivers
+        # Enterprise Linux 10 has no X server in its main repositories: look in CRB, then EPEL.
+        dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb ||
+            dnf -y install --setopt=install_weak_deps=False --enablerepo=crb xorg-x11-server-Xvfb ||
+            { dnf -y install epel-release && dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb; } ||
+            true
+        ;;
+esac
+
+echo "== installed"
+rpm -q neoset neoset-studio
+test -x /usr/bin/neoset
+test -x /usr/bin/neoset-studio
+test -f /usr/share/applications/com.linxen.neoset.desktop
+test -f /usr/share/metainfo/com.linxen.neoset.metainfo.xml
+test -f /usr/share/icons/hicolor/scalable/apps/com.linxen.neoset.svg
+test -f /usr/share/licenses/neoset/LICENSE.dependencies
+test -f /usr/share/licenses/neoset-studio/OFL-Inter.txt
+
+echo "== neoset"
+neoset --help | head -n 3
+neoset check
+neoset list --level 5
+neoset render l.cyber_neon -o "$out/render.png" --size 480x320
+test -s "$out/render.png"
+neoset plugin l.cyber_neon -o "$out/cyber-neon.wasm"
+test -s "$out/cyber-neon.wasm"
+
+echo "== neoset-studio"
+neoset-studio --help | head -n 1
+if ! command -v Xvfb > /dev/null; then
+    # Reported, not hidden: the window test then runs on the other distributions only.
+    echo "::warning::$PRETTY_NAME offers no virtual X server (Xvfb), so NeoSet Studio's window was not opened here"
+    echo "== packages and neoset good on $PRETTY_NAME (no window test)"
+    exit 0
+fi
+Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp > "$out/xvfb.log" 2>&1 &
+xvfb=$!
+trap 'kill $xvfb 2>/dev/null || true' EXIT
+sleep 2
+DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 timeout 300 neoset-studio --size 1400x900 --screenshot "$out/studio.png"
+test -s "$out/studio.png"
+echo "== all good on $PRETTY_NAME"

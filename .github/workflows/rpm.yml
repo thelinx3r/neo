@@ -1,0 +1,282 @@
+# RPM packages of NeoSet (the `neoset` command and NeoSet Studio) for Fedora, RHEL and its rebuilds,
+# and openSUSE.
+#
+# - Pull requests that touch packaging or dependencies: build for x86_64 and aarch64, then install and
+#   run both programs on six distributions. Nothing is published.
+# - A tag vX.Y.Z (or vX.Y.Z-rc.N): the same, then sign the packages and attach them to a GitHub
+#   release. The "RPM repository" workflow then rebuilds the dnf/zypper repository on GitHub Pages.
+#
+# Releases need the RPM_SIGNING_KEY secret: see packaging/rpm/README.md.
+
+name: RPM packages
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/rpm.yml"
+      - ".github/workflows/rpm-repo.yml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "*/*/Cargo.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rpm-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sources:
+    name: Sources and checks
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # v0.2.0 -> 0.2.0, v0.2.0-rc.1 -> 0.2.0~rc.1 (sorts before 0.2.0, as it should)
+            tag=${GITHUB_REF#refs/tags/v}
+            version=${tag/-/\~}
+          else
+            version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "RPM version: $version"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo-vendor-filterer
+        id: filterer
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-vendor-filterer
+          key: cargo-vendor-filterer-0.5.18-${{ runner.os }}
+
+      - name: Install cargo-vendor-filterer
+        if: steps.filterer.outputs.cache-hit != 'true'
+        run: cargo install cargo-vendor-filterer --locked --version 0.5.18
+
+      - name: License tags match the crates built into each binary
+        run: python3 -I packaging/rpm/licenses.py check packaging/rpm/neoset.spec
+
+      - name: Desktop entry and AppStream metadata are valid
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq desktop-file-utils appstream
+          desktop-file-validate packaging/linux/com.linxen.neoset.desktop
+          appstreamcli validate --no-net --pedantic packaging/linux/com.linxen.neoset.metainfo.xml
+
+      - name: Source tarballs and spec
+        run: packaging/rpm/make-sources.sh "${{ steps.version.outputs.version }}" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sources
+          path: dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test
+          path: packaging/rpm/smoke-test.sh
+          if-no-files-found: error
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: sources
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # The oldest supported glibc (2.34), so the same packages run on every distribution tested below.
+    container: almalinux:9
+    steps:
+      - name: Build tools
+        run: dnf -y -q install rpm-build gcc python3 desktop-file-utils xz tar findutils
+
+      - name: Rust (stable, from rustup)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources
+          path: sources
+
+      - name: rpmbuild
+        run: |
+          rustc --version
+          mkdir -p "$HOME/rpmbuild/SOURCES"
+          cp sources/*.tar.xz "$HOME/rpmbuild/SOURCES/"
+          # The source package is the same for both architectures: make it once.
+          if [ "${{ matrix.arch }}" = x86_64 ]; then mode=-ba; else mode=-bb; fi
+          rpmbuild $mode --without system_rust sources/neoset.spec
+          mkdir out
+          cp "$HOME"/rpmbuild/RPMS/*/*.rpm out/
+          cp "$HOME"/rpmbuild/SRPMS/*.rpm out/ 2>/dev/null || true
+          for p in out/*.rpm; do echo "== $p"; rpm -qpi "$p" | sed -n '1,4p;/^Size/p'; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpms-${{ matrix.arch }}
+          path: out/
+          if-no-files-found: error
+
+  test:
+    name: Install on ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Fedora, image: "fedora:latest", arch: x86_64, runner: ubuntu-24.04, lint: true }
+          - { name: Fedora ARM, image: "fedora:latest", arch: aarch64, runner: ubuntu-24.04-arm }
+          - { name: AlmaLinux 9, image: "almalinux:9", arch: x86_64, runner: ubuntu-24.04 }
+          - { name: AlmaLinux 10, image: "almalinux:10", arch: x86_64, runner: ubuntu-24.04 }
+          - { name: openSUSE Tumbleweed, image: "opensuse/tumbleweed", arch: x86_64, runner: ubuntu-24.04 }
+          - { name: openSUSE Leap 16, image: "opensuse/leap:16.0", arch: x86_64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpms-${{ matrix.arch }}
+          path: rpms
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: smoke-test
+          path: test
+
+      - name: Install, render a look, open the studio
+        run: sh test/smoke-test.sh rpms "shots/${{ matrix.name }}"
+
+      - name: rpmlint
+        if: matrix.lint
+        continue-on-error: true
+        run: |
+          dnf -y -q install rpmlint appstream
+          appstreamcli validate --no-net /usr/share/metainfo/com.linxen.neoset.metainfo.xml
+          rpmlint rpms/*.rpm
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: shots/
+
+  sign:
+    name: Sign
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    # Signed with the rpm of the oldest distribution supported, so every rpm can read the signatures.
+    container: almalinux:9
+    steps:
+      - name: Tools
+        run: dnf -y -q install rpm-sign gnupg2 git
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packaging/rpm
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rpms-*
+          merge-multiple: true
+          path: rpms
+
+      - name: Sign the packages
+        env:
+          RPM_SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
+        run: |
+          if [ -z "$RPM_SIGNING_KEY" ]; then
+            echo "::error::The RPM_SIGNING_KEY secret is not set (Settings > Secrets and variables > Actions). See packaging/rpm/README.md."
+            exit 1
+          fi
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          printf '%s\n' "$RPM_SIGNING_KEY" | gpg --batch --quiet --import
+          have=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr/ { print $10; exit }')
+          want=$(gpg --batch --with-colons --show-keys packaging/rpm/RPM-GPG-KEY-neoset | awk -F: '/^fpr/ { print $10; exit }')
+          if [ "$have" != "$want" ]; then
+            echo "::error::RPM_SIGNING_KEY ($have) is not the key published in packaging/rpm/RPM-GPG-KEY-neoset ($want)."
+            exit 1
+          fi
+          rpmsign --define "_gpg_name $want" --define "_gpg_sign_cmd_extra_args --batch --pinentry-mode loopback" --addsign rpms/*.rpm
+          rpm --import packaging/rpm/RPM-GPG-KEY-neoset
+          rpm --checksig rpms/*.rpm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-rpms
+          path: rpms/
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: [sources, sign]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-rpms
+          path: rpms
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources
+          path: sources
+
+      - name: Create the release with the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.sources.outputs.version }}
+        run: |
+          tag=${GITHUB_REF#refs/tags/}
+          pages="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/rpm"
+          prerelease=
+          case "$VERSION" in *~*) prerelease=--prerelease ;; esac
+          cat > notes.md <<EOF
+          ## Install
+
+          Fedora, RHEL, AlmaLinux, Rocky Linux:
+
+          \`\`\`sh
+          sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo $pages/neoset.repo
+          sudo dnf install neoset-studio
+          \`\`\`
+
+          openSUSE:
+
+          \`\`\`sh
+          sudo rpm --import $pages/RPM-GPG-KEY-neoset
+          sudo zypper addrepo --refresh $pages/neoset.repo
+          sudo zypper install neoset-studio
+          \`\`\`
+
+          \`neoset-studio\` is the desktop editor and brings the \`neoset\` command with it; install \`neoset\` alone for the command line only.
+          The packages are signed with the key at $pages/RPM-GPG-KEY-neoset.
+          The \`.src.rpm\` and the two source tarballs rebuild everything offline.
+          EOF
+          gh release create "$tag" --verify-tag $prerelease \
+            --title "NeoSet $VERSION" --notes-file notes.md \
+            rpms/*.rpm sources/*.tar.xz

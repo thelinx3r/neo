@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeoSet packages</title>
+<meta name="description" content="Install NeoSet Studio and the neoset command on Fedora, RHEL, AlmaLinux, Rocky Linux and openSUSE.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; --bg: #16171a; --panel: #1e2024; --card: #272a30; --line: #3a3e46;
+          --text: #e6e8ec; --weak: #969ba5; --accent: #21d4fd; --accent2: #ff3cc7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Cantarell, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+  header { display: flex; gap: 18px; align-items: center; margin-bottom: 8px; }
+  header img { width: 72px; height: 72px; }
+  h1 { margin: 0; font-size: 2rem; letter-spacing: -0.01em; }
+  h1 span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text;
+            background-clip: text; color: transparent; }
+  .lead { color: var(--weak); margin: 4px 0 32px; }
+  h2 { font-size: 1.1rem; margin: 32px 0 10px; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+        overflow-x: auto; margin: 0; }
+  code { font: 0.9rem/1.5 ui-monospace, "Cascadia Code", "DejaVu Sans Mono", monospace; }
+  p code, li code { background: var(--card); border-radius: 5px; padding: 1px 5px; }
+  a { color: var(--accent); }
+  .note { color: var(--weak); font-size: 0.95rem; }
+  ul { padding-left: 20px; }
+  footer { margin-top: 48px; color: var(--weak); font-size: 0.9rem; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.svg" alt="">
+    <div>
+      <h1><span>NeoSet</span> packages</h1>
+    </div>
+  </header>
+  <p class="lead">NeoSet Studio and the <code>neoset</code> command for Fedora, RHEL, AlmaLinux, Rocky Linux
+    and openSUSE, on x86_64 and ARM (aarch64).</p>
+
+  <h2>Fedora, RHEL, AlmaLinux, Rocky Linux</h2>
+  <pre><code>sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo @URL@/rpm/neoset.repo
+sudo dnf install neoset-studio</code></pre>
+
+  <h2>openSUSE Tumbleweed and Leap</h2>
+  <pre><code>sudo rpm --import @URL@/rpm/RPM-GPG-KEY-neoset
+sudo zypper addrepo --refresh @URL@/rpm/neoset.repo
+sudo zypper install neoset-studio</code></pre>
+
+  <p><code>neoset-studio</code> is the desktop editor and brings the <code>neoset</code> command with it.
+    For the command line only, install <code>neoset</code>. Updates arrive with your system updates
+    (<code>sudo dnf upgrade</code> or <code>sudo zypper update</code>).</p>
+
+  <h2>Signing key</h2>
+  <p>Every package and the repository itself are signed with
+    <a href="rpm/RPM-GPG-KEY-neoset">RPM-GPG-KEY-neoset</a> (LINXEN NeoSet packages). When your package
+    manager asks you to trust it, check that the fingerprint is:</p>
+  <pre><code>@FINGERPRINT@</code></pre>
+
+  <h2>In the repository</h2>
+  <ul>@PACKAGES@</ul>
+  <p class="note">Source packages and source tarballs are attached to each
+    <a href="@REPOSITORY@/releases">release on GitHub</a>.</p>
+
+  <footer>
+    NeoSet is made by LINXEN and licensed MIT OR Apache-2.0.
+    Source, documentation and issues: <a href="@REPOSITORY@">@REPOSITORY@</a>.
+  </footer>
+</main>
+</body>
+</html>
