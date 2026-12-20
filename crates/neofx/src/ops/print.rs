@@ -133,7 +133,7 @@ pub fn paper(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         let (ax, ay) = (c2.ax(x) as f64 + 0.5, c2.ay(y) as f64 + 0.5);
         // Tooth: small bumps lit from the top left (a diagonal slope of the height field).
         let ts = s * st.tooth_scale;
-        let h = |dx: f64, dy: f64| noise::fbm((ax + dx) / ts, (ay + dy) / ts, 3, seed);
+        let h = |dx: f64, dy: f64| noise::fbm((ax + dx) / ts, (ay + dy) / ts, 2, seed);
         let slope = h(-s, -s) - h(s, s);
         let mut shade = texture * st.tooth * 0.16 * slope;
         // Fibres: long thin strands, some lighter and some darker than the sheet.

@@ -63,7 +63,9 @@ pub struct Probe {
 impl Probe {
     pub fn new(img: &Image) -> Self {
         let small = Arc::new(img.downscale(TONAL_SIDE));
-        let scale = small.width as f32 / img.width.max(1) as f32;
+        // Lengths follow the picture's size, as when the look is used.
+        let unit = neofx::look_scale(img.width, img.height);
+        let scale = small.width as f32 / img.width.max(1) as f32 * unit;
         let small_ctx = Ctx::preview(&small, scale);
         let cw = img.width.min(TEXTURE_CROP + 2 * MARGIN);
         let ch = img.height.min(TEXTURE_CROP + 2 * MARGIN);
@@ -73,7 +75,7 @@ impl Probe {
             data.extend_from_slice(&img.data[y * img.width + x0..y * img.width + x0 + cw]);
         }
         let crop = Arc::new(Image::from_pixels(cw, ch, data));
-        let crop_ctx = Ctx { scale: 1.0, origin: [x0 as i64, y0 as i64], canvas: [img.width as f64, img.height as f64], seed: 0 };
+        let crop_ctx = Ctx { scale: unit, origin: [x0 as i64, y0 as i64], canvas: [img.width as f64, img.height as f64], seed: 0 };
         let (iw, ih) = (cw.min(TEXTURE_CROP), ch.min(TEXTURE_CROP));
         let inner = [(cw - iw) / 2, (ch - ih) / 2, iw, ih];
         let mut p = Self { small, small_ctx, crop, crop_ctx, inner, base: Descriptor::default() };
@@ -171,7 +173,7 @@ mod tests {
         let mut r = Renderer::default();
         let steps = [Step::genesis("grain", &[("amount", 0.7)]), Step::genesis("white_balance", &[("temperature", 0.7)])];
         let m = probe.measure(&mut r, &g, &hashes, &steps).expect("measure");
-        let whole = run(&mut r, &g, &hashes, &steps, &Arc::new(img.clone()), &Ctx::full(&img)).expect("render");
+        let whole = run(&mut r, &g, &hashes, &steps, &Arc::new(img.clone()), &Ctx::look(&img)).expect("render");
         let d = crate::descriptor::describe(&whole);
         assert!(m.get(Dim::Warmth) > probe.base.get(Dim::Warmth) + 0.05);
         assert!((m.get(Dim::Warmth) - d.get(Dim::Warmth)).abs() < 0.05, "tone from the preview matches the whole image");

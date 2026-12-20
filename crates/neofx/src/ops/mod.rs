@@ -13,6 +13,7 @@
 pub mod distort;
 pub mod draw;
 pub mod glitch;
+pub mod graphic;
 pub mod optics;
 pub mod print;
 pub mod style;
@@ -24,6 +25,34 @@ use neodag::Params;
 
 /// A kernel.
 pub type Kernel = fn(&Image, &Params, &Ctx) -> Image;
+
+/// Operations whose output at a pixel depends only on that pixel's colour, smoothly: a run of them
+/// is one colour transform, which a renderer may bake into a lookup table ([`crate::Renderer::fused`]).
+/// Steps with hard thresholds (posterize, threshold, banded ramps, solarize) are left out, as a
+/// table would round their edges, and so are hue-selective steps (hue band, colour splash), whose
+/// effect swings across a hair of colour near grey.
+pub const POINTWISE: &[&str] = &[
+    "exposure",
+    "contrast",
+    "levels",
+    "tone_curve",
+    "fade",
+    "white_balance",
+    "saturation",
+    "vibrance",
+    "hue_shift",
+    "split_tone",
+    "lift_gamma_gain",
+    "channel_mixer",
+    "channel_curves",
+    "gradient_map",
+    "duotone",
+    "monochrome",
+    "colorize",
+    "channel_swap",
+    "invert",
+    "color_fill",
+];
 
 /// The kernel of an operation.
 pub fn kernel(op: &str) -> Option<Kernel> {
@@ -53,6 +82,7 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "channel_swap" => tone::channel_swap,
         "color_splash" => tone::color_splash,
         "palette_map" => tone::palette_map,
+        "ramp" => graphic::ramp,
         // Stylize
         "invert" => style::invert,
         "solarize" => style::solarize,
@@ -64,6 +94,9 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "edge_detect" => style::edge_detect,
         "emboss" => style::emboss,
         "kuwahara" => style::kuwahara,
+        "surface_blur" => graphic::surface_blur,
+        "contours" => graphic::contours,
+        "cells" => graphic::cells,
         "crt_mask" => style::crt_mask,
         "hatching" => draw::hatching,
         "stipple" => draw::stipple,
@@ -73,6 +106,7 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "holo_foil" => style::holo_foil,
         // Print
         "spot_inks" => print::spot_inks,
+        "paper_cut" => graphic::paper_cut,
         "ink_spread" => print::ink_spread,
         "paper" => print::paper,
         "border" => print::border,
@@ -132,6 +166,11 @@ pub fn kernel(op: &str) -> Option<Kernel> {
 }
 
 /// A point operation over every pixel.
+/// [`map`], for the renderer.
+pub(crate) fn map_pub(img: &Image, f: impl Fn([f32; 4]) -> [f32; 4] + Sync + Send) -> Image {
+    map(img, f)
+}
+
 pub(crate) fn map(img: &Image, f: impl Fn([f32; 4]) -> [f32; 4] + Sync + Send) -> Image {
     let w = img.width;
     let data = par::build(w, img.height, [0.0f32; 4], |y, row| {

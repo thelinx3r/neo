@@ -61,6 +61,9 @@ Commands:
   run SCRIPT.json [--out GRAPH]       run NeoDAG commands from a file (an array, or {\"commands\": […]})
   plugin NODE -o OUT.wasm             make a PhotoCraft filter plug-in of a node
          [--id ID] [--name NAME]
+  pack FOLDER [NODE…]                 a PhotoCraft plug-in of every look and signature (or of the
+                                      nodes named) in one folder, with a read-me; point PhotoCraft's
+                                      Additional Plug-ins Folder at it to install them all
   check [GRAPH.neodag.json]           validate a NeoDAG file
   docs genesis|stock|commands         reference documentation, as Markdown
 
@@ -135,6 +138,7 @@ fn main() -> ExitCode {
         "agent" => load(&args).and_then(|g| agent(g, &args)),
         "run" => load(&args).and_then(|g| run(g, &args)),
         "plugin" => load(&args).and_then(|g| plugin(&g, &args)),
+        "pack" => load(&args).and_then(|g| pack(&g, &args)),
         "check" => check(&args),
         "docs" => load(&args).and_then(|g| docs::print(&g, args.words.first().map_or("", String::as_str))),
         other => Err(format!("unknown command {other:?} (try neoset --help)")),
@@ -344,7 +348,7 @@ fn render(g: &Graph, args: &Args) -> Result<(), String> {
     let values = settings(n, args.all("--set"))?;
     let input = Arc::new(picture(args)?);
     let t = Instant::now();
-    let img = Renderer::new(1 << 30).render(g, &n.id, &values, &input, &Ctx::full(&input)).map_err(|e| e.to_string())?;
+    let img = Renderer::new(1 << 30).render(g, &n.id, &values, &input, &Ctx::look(&input)).map_err(|e| e.to_string())?;
     let took = t.elapsed();
     neofx::files::write(&img, &out)?;
     eprintln!("{} → {} ({}×{}, {:.0} ms)", n.name, out.display(), img.width, img.height, took.as_secs_f64() * 1000.0);
@@ -432,6 +436,34 @@ fn plugin(g: &Graph, args: &Args) -> Result<(), String> {
     for w in &e.warnings {
         say!("note: {w}");
     }
+    Ok(())
+}
+
+fn pack(g: &Graph, args: &Args) -> Result<(), String> {
+    use photocraft_neoset::pack;
+    let (dir, named) = args.words.split_first().ok_or("which folder? (neoset pack FOLDER)")?;
+    let nodes: Vec<String> = if named.is_empty() { pack::ready_made(g) } else { named.to_vec() };
+    if let Some(missing) = nodes.iter().find(|id| g.node(id).is_none()) {
+        return Err(format!("no node {missing:?}"));
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+    eprintln!("making {} plug-ins and running each the way PhotoCraft will…", nodes.len());
+    let items = pack::pack(PLUGIN_TEMPLATE, g, &nodes);
+    let dir = Path::new(dir);
+    let mut made = 0;
+    for i in &items {
+        match &i.result {
+            Ok(e) => {
+                let path = dir.join(&i.file);
+                std::fs::write(&path, &e.module).map_err(|err| format!("{}: {err}", path.display()))?;
+                made += 1;
+            }
+            Err(e) => say!("not in the pack: {}: {e}", i.name),
+        }
+    }
+    let readme = dir.join("READ ME.txt");
+    std::fs::write(&readme, pack::read_me(&items)).map_err(|e| format!("{}: {e}", readme.display()))?;
+    say!("{made} of {} plug-ins written to {}; see {}", items.len(), dir.display(), readme.display());
     Ok(())
 }
 

@@ -59,6 +59,10 @@ pub struct Payload {
     /// The root and every composite node it is built from (none for a genesis operation).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graph: Option<neodag::io::GraphFile>,
+    /// Render runs of colour-only steps through one lookup table ([`neofx::Renderer::fused`]).
+    /// Set by the exporter only for looks whose result it checked against NeoSet's exact render.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fuse: bool,
 }
 
 /// The two documents of a block.

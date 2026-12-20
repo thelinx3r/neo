@@ -171,7 +171,7 @@ impl Catalog {
 pub fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        let mut specs = Vec::with_capacity(96);
+        let mut specs = Vec::with_capacity(100);
         specs.extend(light());
         specs.extend(color());
         specs.extend(stylize());
@@ -469,6 +469,24 @@ fn color() -> Vec<GenesisSpec> {
             ],
         ),
         GenesisSpec::new(
+            "ramp",
+            "Colour Ramp",
+            C,
+            "Maps tones onto five colours, smoothly or cut into flat poster bands.",
+            "ramp gradient palette poster bands posterize screenprint thermal heatmap",
+            vec![
+                P::color("c1", "Shadows", [0.04, 0.02, 0.12]),
+                P::color("c2", "Dark tones", [0.32, 0.05, 0.42]),
+                P::color("c3", "Middle tones", [0.92, 0.22, 0.38]),
+                P::color("c4", "Light tones", [1.0, 0.62, 0.22]),
+                P::color("c5", "Highlights", [1.0, 0.96, 0.78]),
+                P::int("steps", "Bands", 0, 16, 0).help("0 keeps the ramp smooth; 2 to 16 cuts it into flat bands of colour"),
+                P::number("softness", "Band softness", 0.0, 1.0, 0.08).help("How much of each band blends into the next"),
+                P::number("contrast", "Contrast", -1.0, 1.0, 0.0).help("Spreads the middle tones over more of the ramp"),
+                P::number("shift", "Shift", -0.5, 0.5, 0.0).help("Moves every tone up or down the ramp"),
+            ],
+        ),
+        GenesisSpec::new(
             "palette_map",
             "Palette Map",
             C,
@@ -569,7 +587,11 @@ fn stylize() -> Vec<GenesisSpec> {
             C,
             "Averages the image into large cells, drawn as squares or round dots.",
             "pixelate mosaic pixel 8bit censor blocks",
-            vec![px(P::number("cell", "Cell size", 1.0, 128.0, 12.0)), P::choice("shape", "Shape", &["square", "dots"])],
+            vec![
+                px(P::number("cell", "Cell size", 1.0, 128.0, 12.0)),
+                P::choice("shape", "Shape", &["square", "dots"]),
+                P::number("gap", "Gap", 0.0, 0.9, 0.0).help("Dark space between cells: a mosaic's grout or the black of an LED wall"),
+            ],
         )
         .reach(0.0, &[("cell", 1.0)]),
         GenesisSpec::new(
@@ -595,6 +617,58 @@ fn stylize() -> Vec<GenesisSpec> {
             vec![deg(P::number("angle", "Light angle", 0.0, 360.0, 135.0)), P::number("strength", "Strength", 0.0, 4.0, 1.0)],
         )
         .reach(2.0, &[]),
+        GenesisSpec::new(
+            "surface_blur",
+            "Flatten",
+            C,
+            "Smooths surfaces into clean areas of colour while keeping their edges crisp: the first step of posters, cut paper and paint.",
+            "flatten smooth simplify edge-preserving surface denoise cartoon poster",
+            vec![
+                px(P::number("radius", "Radius", 0.0, 60.0, 8.0)),
+                P::number("tolerance", "Edge tolerance", 0.01, 0.5, 0.1).help("Steps in brightness larger than this are kept as edges"),
+            ],
+        )
+        .reach(1.0, &[("radius", 2.0)]),
+        GenesisSpec::new(
+            "contours",
+            "Contour Lines",
+            C,
+            "Draws lines of equal brightness, like the contours of a map: on paper, over the picture, as bands, or glowing on black.",
+            "contour lines topographic map isolines relief engraving",
+            vec![
+                P::int("levels", "Levels", 2, 64, 14),
+                px(P::number("smooth", "Smoothing", 0.0, 40.0, 4.0))
+                    .help("Simplifies the picture first, so lines follow forms rather than texture"),
+                px(P::number("width", "Line width", 0.2, 12.0, 1.2)),
+                P::int("major", "Heavier every", 0, 10, 5).help("Every Nth line is drawn twice as heavy; 0 draws every line alike"),
+                P::choice("fill", "Background", &["paper", "picture", "bands", "dark"]),
+                P::choice("lines", "Line colour", &["ink", "picture"]),
+                P::color("ink", "Ink", [0.12, 0.1, 0.09]),
+                P::color("paper", "Paper", [0.96, 0.94, 0.88]),
+            ],
+        )
+        .reach(2.0, &[("smooth", 3.0)]),
+        GenesisSpec::new(
+            "cells",
+            "Cell Mosaic",
+            C,
+            "Rebuilds the picture from irregular cells, each one colour: mosaic tiles with grout, leaded glass, or cut crystal facets.",
+            "cells mosaic stained glass leaded crystal crystallize facets voronoi shards",
+            vec![
+                px(P::number("cell", "Cell size", 4.0, 300.0, 36.0)).log(),
+                P::choice("style", "Style", &["mosaic", "glass", "facets"]).help(
+                    "Mosaic: flat tiles. Glass: glowing panes with dark leading. Facets: each cell catches the light at its own angle",
+                ),
+                P::number("jitter", "Irregularity", 0.0, 1.0, 0.85),
+                px(P::number("line", "Line width", 0.0, 20.0, 2.0)),
+                P::color("line_color", "Line colour", [0.9, 0.88, 0.84]),
+                P::number("bevel", "Relief", 0.0, 1.0, 0.4),
+                P::number("vivid", "Vividness", 0.0, 1.0, 0.2).help("Richer colour in every cell"),
+                seed(),
+            ],
+        )
+        .reach(2.0, &[("cell", 2.0), ("line", 1.0)])
+        .seeded(),
         GenesisSpec::new(
             "kuwahara",
             "Painterly",
@@ -727,6 +801,25 @@ fn stylize() -> Vec<GenesisSpec> {
 fn print() -> Vec<GenesisSpec> {
     use Category::Print as C;
     vec![
+        GenesisSpec::new(
+            "paper_cut",
+            "Paper Cut-Out",
+            C,
+            "Rebuilds the picture from layers of cut paper stacked by brightness, each casting a soft shadow on the layers below.",
+            "paper cut cutout layers collage craft shadow depth diorama",
+            vec![
+                P::int("layers", "Layers", 2, 12, 5),
+                px(P::number("smooth", "Simplify", 0.0, 40.0, 6.0)).help("Rounds the shapes off, so each layer is cut in clean curves"),
+                px(P::number("depth", "Shadow length", 0.0, 60.0, 10.0)),
+                deg(P::number("angle", "Shadow direction", 0.0, 360.0, 45.0)),
+                P::number("softness", "Shadow softness", 0.0, 1.0, 0.5),
+                P::number("shadow", "Shadow strength", 0.0, 1.0, 0.55),
+                P::color("back", "Deepest layer", [0.1, 0.12, 0.24]),
+                P::color("front", "Top layer", [0.98, 0.93, 0.8]),
+                P::number("tint", "Picture colour", 0.0, 1.0, 0.0).help("0 cuts every layer from the two paper colours; 1 takes each layer's colour from the picture"),
+            ],
+        )
+        .reach(6.0, &[("smooth", 3.0), ("depth", 2.5)]),
         GenesisSpec::new(
             "spot_inks",
             "Spot Inks",

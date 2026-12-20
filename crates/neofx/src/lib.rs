@@ -22,7 +22,7 @@ pub mod par;
 pub mod render;
 pub mod sample;
 
-pub use image::{Ctx, Image};
+pub use image::{Ctx, Image, LOOK_SIDE, look_scale};
 pub use render::{RenderError, Renderer, max_reach, reach};
 
 #[cfg(test)]

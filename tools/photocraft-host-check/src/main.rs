@@ -251,8 +251,9 @@ fn check(module: &[u8], label: &str, picture: &Surface, w: i32, h: i32) -> Resul
     let px = src.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect();
     let input = Arc::new(Image::from_pixels(w as usize, h as usize, px));
     let defaults = defaults(&look.graph, &look.root);
-    let reference =
-        Renderer::new(64 << 20).render(&look.graph, &look.root, &defaults, &input, &Ctx::full(&input)).map_err(|e| format!("{e:?}"))?;
+    // Lengths follow the picture, as in the plug-in (effect size 100%).
+    let ctx = Ctx { scale: look.scale(1.0, [f64::from(w), f64::from(h)]) as f32, ..Ctx::full(&input) };
+    let reference = Renderer::new(64 << 20).fused(look.fuse).render(&look.graph, &look.root, &defaults, &input, &ctx).map_err(|e| format!("{e:?}"))?;
     let got = out.read_region(canvas);
     let level = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as i32;
     let (mut max, mut sum) = (0, 0i64);

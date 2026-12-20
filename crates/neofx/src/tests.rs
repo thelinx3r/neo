@@ -165,3 +165,40 @@ fn macros_reach_into_the_look() {
         }
     }
 }
+
+#[test]
+fn colour_only_operations_ignore_position() {
+    // A pixel's result depends on its colour alone, whatever else is in the picture or where.
+    let img = test_image();
+    let shifted = Image::from_pixels(img.width, img.height, img.data.iter().rev().copied().collect());
+    for op in crate::ops::POINTWISE {
+        let spec = catalog().get(op).unwrap_or_else(|| panic!("{op} is not in the catalog"));
+        let p = Params::defaults(&spec.params);
+        let k = kernel(op).expect("kernel");
+        let a = k(&img, &p, &Ctx::full(&img));
+        let b = k(&shifted, &p, &Ctx { origin: [37, 11], ..Ctx::full(&shifted) });
+        assert!(a.data.iter().rev().zip(&b.data).all(|(x, y)| x == y), "{op} depends on more than the pixel's colour");
+    }
+}
+
+#[test]
+fn a_fused_colour_run_matches_the_exact_render() {
+    let mut g = neodag::Graph::new();
+    let mut n = neodag::Node::composite("t.grade", "Grade", neodag::Mode::Chain);
+    if let Some(i) = n.inputs_mut() {
+        i.push(neodag::Edge::to("g.exposure").set("ev", 0.2));
+        i.push(neodag::Edge::to("g.contrast").set("amount", 0.5));
+        i.push(neodag::Edge::to("g.saturation").set("amount", 0.15));
+        i.push(neodag::Edge::to("g.blur").set("radius", 2.0));
+        i.push(neodag::Edge::to("g.fade").set("lift", 0.2));
+        i.push(neodag::Edge::to("g.white_balance").set("temperature", 0.3));
+    }
+    g.insert(n).expect("insert");
+    let img = Arc::new(sample::scene(160, 100));
+    let ctx = Ctx::full(&img);
+    let exact = Renderer::new(0).render(&g, "t.grade", &Params::default(), &img, &ctx).expect("render");
+    let fused = Renderer::new(0).fused(true).render(&g, "t.grade", &Params::default(), &img, &ctx).expect("render");
+    let worst = exact.to_rgba8().iter().zip(fused.to_rgba8()).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0);
+    assert!(worst <= 1, "the fused grade differs by {worst} levels");
+    assert!(exact.data != img.data, "the grade changes the picture");
+}
