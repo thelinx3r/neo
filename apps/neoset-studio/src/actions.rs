@@ -18,6 +18,7 @@ pub enum Action {
     ExportPng,
     ExportBundle,
     ExportPlugin,
+    ExportPluginPack,
     Undo,
     Redo,
     NewNode,
@@ -57,7 +58,7 @@ const fn key(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
 }
 
 impl Action {
-    pub const ALL: [Action; 27] = [
+    pub const ALL: [Action; 28] = [
         Action::NewDocument,
         Action::Open,
         Action::Save,
@@ -68,6 +69,7 @@ impl Action {
         Action::ExportPng,
         Action::ExportBundle,
         Action::ExportPlugin,
+        Action::ExportPluginPack,
         Action::Undo,
         Action::Redo,
         Action::NewNode,
@@ -107,6 +109,12 @@ impl Action {
                 "Export PhotoCraft Plug-in…",
                 "Make a PhotoCraft filter plug-in (.wasm) of the selected node",
                 key(CMD_SHIFT, Key::E),
+            ),
+            Action::ExportPluginPack => (
+                "neoset.studio.export_plugin_pack",
+                "Export PhotoCraft Plug-in Pack…",
+                "Make a PhotoCraft filter of every look and signature, in one folder PhotoCraft loads all at once",
+                None,
             ),
             Action::Undo => ("neoset.studio.undo", "Undo", "Undo the last change", key(CMD, Key::Z)),
             Action::Redo => ("neoset.studio.redo", "Redo", "Redo the change you undid", key(CMD_SHIFT, Key::Z)),

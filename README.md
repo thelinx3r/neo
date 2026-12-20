@@ -20,7 +20,8 @@ no cloud.
 
 Every node, including the ones you make, can be exported as a **PhotoCraft filter plug-in** (one `.wasm`
 file for macOS, Windows, Linux and the web build) that is tested in PhotoCraft's own plug-in host before
-it is written.
+it is written. Its PhotoCraft dialog holds the look's own settings and the dials of every building
+block inside it, three levels deep; a whole **plug-in pack** installs in one step.
 
 ## What is in the box
 
@@ -30,7 +31,7 @@ it is written.
 | **Effects engine** (`crates/neofx`) | 103 genesis operations in 9 families (light, colour, stylize, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
 | **Stock NeoDAG** (`crates/neodag/stock`) | 418 nodes on five levels: 223 micro settings, 103 components, 72 looks, 18 signatures, and LINXEN Odyssey and LINXEN Atlas on top. [Full list](docs/stock.md). |
 | **NeoAgent** (`crates/neoagent`) | Prompt or reference picture → proposals (balanced, fine-grained, alternative; matched, closest look, from your library), each explained block by block. [Design and research](docs/neoagent.md). |
-| **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1), with its macros as the filter's dialog and an *Effect size* control. [Integration](docs/photocraft.md). |
+| **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1): its macros, an *Effect Size* control and the dials of its building blocks in the filter's dialog; packs of every look for one-step install. [Integration](docs/photocraft.md). |
 | **NeoSet Studio** (`apps/neoset-studio`) | The editor: library with live thumbnails, inspector, graph view, block stack view, live before/after preview, NeoAgent panel, undo, command palette. |
 | **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, ask NeoAgent, run command scripts, export plug-ins, generate the reference docs. |
 
@@ -57,13 +58,15 @@ cargo run --release -p neoset-cli -- render l.cyber_neon --in photo.jpg -o photo
 cargo run --release -p neoset-cli -- agent moody teal and orange cinema
 cargo run --release -p neoset-cli -- agent moody teal and orange cinema --add 1 --out my.neodag.json
 
-# A PhotoCraft plug-in of any node
+# A PhotoCraft plug-in of any node, or a pack of every look
 cargo run --release -p neoset-cli -- plugin s.linxen_signature -o linxen-signature.wasm
+cargo run --release -p neoset-cli -- pack ~/NeoSet-Pack
 ```
 
 In PhotoCraft, choose **Filter › Plug-ins › Install Plug-in…** and pick the `.wasm` file; the look then
 appears under **Filter › Plug-ins** with its own dialog and live preview, and works as a smart filter.
-`plugins/photocraft-neoset/dist/neoset.wasm` is a ready-made one (the LINXEN Signature look).
+`plugins/photocraft-neoset/dist/neoset.wasm` is a ready-made one (the LINXEN Signature look). For a
+pack, point **Edit › Preferences › Plug-ins › Use Additional Plug-ins Folder** at its folder.
 
 On Linux the studio needs the usual desktop libraries (X11 or Wayland, `libxkbcommon`, OpenGL).
 

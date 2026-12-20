@@ -320,9 +320,10 @@ pub fn flow(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         .collect();
     let steps = ((length / 1.0).ceil() as usize).clamp(2, 40);
     let step = length / steps as f32;
-    let c2 = *ctx;
     let (ox, oy) = (ctx.origin[0] as f32, ctx.origin[1] as f32);
-    let texture = move |ax: f32, ay: f32| noise::value2(f64::from(ax / spacing), f64::from(ay / spacing), seed);
+    let texture_noise = noise::ValueNoise::new(seed);
+    let texture = move |ax: f32, ay: f32| texture_noise.value2(f64::from(ax / spacing), f64::from(ay / spacing));
+    let weights: Vec<f32> = (0..steps).map(|i| 0.5 + 0.5 * fast::cos_turns(0.5 * i as f32 / steps as f32)).collect();
     // Woodcut tones fall into a few cut levels; engraving keeps them continuous.
     let gain = 1.4 + 0.35 * (length / spacing).sqrt();
     map_xy(img, move |x, y, c| {
@@ -336,8 +337,7 @@ pub fn flow(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             let (mut px, mut py) = (x as f32, y as f32);
             let mut prev = dir_at(px, py);
             prev = [prev[0] * sign, prev[1] * sign];
-            for i in 0..steps {
-                let wgt = 0.5 + 0.5 * fast::cos_turns(0.5 * i as f32 / steps as f32);
+            for (i, &wgt) in weights.iter().enumerate() {
                 if !(sign < 0.0 && i == 0) {
                     let (ax, ay) = (px + ox + 0.5, py + oy + 0.5);
                     acc += texture(ax, ay) * wgt;
@@ -360,7 +360,6 @@ pub fn flow(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         }
         let n = (0.5 + 0.5 * gain * acc / wsum.max(1e-6)).clamp(0.0, 1.0);
         let t = l[y * w + x];
-        let _ = c2;
         match style {
             2 => {
                 let k = 1.0 / wsum.max(1e-6);
@@ -683,9 +682,14 @@ pub fn bleed(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let (ox, oy) = (ctx.origin[0] as f32, ctx.origin[1] as f32);
     let steps = ((length / 1.5).ceil() as usize).clamp(2, 32);
     let step = length / steps as f32;
+    let tinted = colour_mode == "picture";
+    // Each step's fall-off, worked out once.
+    let falls: Vec<f32> = (1..=steps).map(|i| (1.0 - i as f32 / (steps + 1) as f32).powf(1.2)).collect();
+    let flow_noise = noise::FbmNoise::new(2, seed ^ 0xf1b);
+    let strands_noise = noise::ValueNoise::new(seed);
     map_xy(img, move |x, y, c| {
         let field = |ax: f32, ay: f32| {
-            let a = noise::fbm(f64::from(ax / curl), f64::from(ay / curl), 2, seed ^ 0xf1b) * 2.2;
+            let a = flow_noise.at(f64::from(ax / curl), f64::from(ay / curl)) * 2.2;
             (fast::cos_turns(a), fast::sin_turns(a))
         };
         let source = |px: f32, py: f32| {
@@ -697,20 +701,19 @@ pub fn bleed(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         let mut best = grow;
         for sign in [1.0f32, -1.0] {
             let (mut px, mut py) = (x as f32, y as f32);
-            for i in 1..=steps {
+            for &fall in &falls {
                 let (dx, dy) = field(px + ox, py + oy);
                 px += dx * step * sign;
                 py += dy * step * sign;
-                let fall = 1.0 - i as f32 / (steps + 1) as f32;
-                let s = source(px, py) * fall.powf(1.2);
+                let s = source(px, py) * fall;
                 if s > grow {
                     grow = s;
                 }
-                if s > best && colour_mode == "picture" {
+                if s > best && tinted {
                     best = s;
                     tint = rgb(img.sample(px, py));
                 }
-                let n = noise::value2(f64::from((px + ox) / fibre), f64::from((py + oy) / fibre), seed);
+                let n = strands_noise.value2(f64::from((px + ox) / fibre), f64::from((py + oy) / fibre));
                 strand += n;
                 wsum += 1.0;
             }

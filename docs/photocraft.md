@@ -14,10 +14,17 @@ NeoSet look can be used in PhotoCraft **today, without any change to PhotoCraft*
 
 ```sh
 neoset plugin l.cyber_neon -o cyber-neon.wasm      # or File › Export PhotoCraft Plug-in… in the studio
+neoset pack ~/NeoSet-Pack                          # or File › Export PhotoCraft Plug-in Pack…
 ```
 
 In PhotoCraft: **Filter › Plug-ins › Install Plug-in…**, then the look is under **Filter › Plug-ins**,
 with a generated dialog and live preview, and it can be recorded as a smart filter.
+
+A **plug-in pack** is every finished look and signature of a NeoDAG as its own plug-in, in one
+folder, with a `READ ME.txt`. Pointing PhotoCraft's **Edit › Preferences › Plug-ins › Use
+Additional Plug-ins Folder** at that folder installs the whole set at once, and making the pack
+again in the same folder updates it. From the stock library, 43 of the 105 looks, signatures and
+opus pieces become plug-ins; the READ ME lists the others with the reason (below).
 
 ### How the plug-in is built
 
@@ -32,16 +39,40 @@ without a compiler.
 | `pc_abi_version() → 1` | 1 |
 | `pc_manifest()` | the manifest stored in the payload (computing it inside the sandbox would cost more than the 50 million instructions PhotoCraft allows for it, for the largest looks) |
 | `pc_alloc`, `pc_filter` | a band renderer: the bundled NeoDAG is read, the node rendered on the band with the exact kernels NeoSet uses, and the result written back |
-| `params` | the node's macros, in order: numbers, whole numbers, switches and choices (colour macros keep their default, as the ABI has no colour parameter), then **Effect size**, which scales every length in the look |
+| `params` | the node's macros, in order: numbers, whole numbers, switches and choices (colour macros keep their default, as the ABI has no colour parameter); then **Effect Size**, which scales every length in the look; then the **dials of its building blocks** (below) |
 | `overlap` | the node's reach (how far its blurs, glows and displacements look), up to the ABI's 256 px |
 | colour modes | RGB, indexed, grayscale and duotone; alpha is kept |
 
 Because every NeoSet kernel is band-safe, deterministic and scale-true, a plug-in renders a band exactly
-as that part of the whole picture would, and PhotoCraft's reduced live preview shows the same lengths as
-the final result (lengths are marked `"unit": "px"`, so the host scales them for reduced previews).
-Sixteen stock nodes contain operations that need the whole frame (mirror, kaleidoscope, vortex, pinch
-and bulge, polar wrap for tiny planets and tunnels, lens distortion, radial blur); they are refused at
-export with that reason.
+as that part of the whole picture would. Lengths in NeoSet are measured on the picture (a thousandth
+of its shorter side per unit), so a look reads the same on a 600-pixel preview and a 6000-pixel print,
+and PhotoCraft's reduced live preview, whose canvas is reduced too, shows the same proportions as the
+final render without any host-side length scaling. 23 stock nodes contain operations that need the
+whole frame (mirror, kaleidoscope, vortex, pinch & swell, polar wrap for tiny planets and tunnels, lens
+distortion, radial blur, the tracking overlay); they are refused at export with that reason.
+
+The setting names PhotoCraft shows are the settings' own labels: PhotoCraft's dialog reads a
+camelCase parameter name as words, so each is named after its English label (`filmGrainSize` shows as
+“Film Grain Size”), kept unique and clear of the four names the host reserves.
+
+### Every dial of every block
+
+A look's own macros are the few big dials its author chose. In NeoSet Studio a designer can open any
+building block and tune it; in PhotoCraft the plug-in dialog is the only place for that, so an exported
+look also carries, after Effect Size, each building block's **Opacity** and every number the look
+leaves fixed on that block, three levels deep (“Neon Tubes Bloom Radius”), as many as PhotoCraft's
+64-setting dialog holds. In the stock pack a look offers a median of 27 such dials (up to 55).
+
+- They are ordinary NeoDAG macros, linked one-to-one to the values the paths carried, so at their
+  defaults the plug-in renders exactly the look as designed, and every check an export runs (reach,
+  instruction budget at the lowest and highest settings, colour-run fusion) sees them like any other
+  setting.
+- A setting the look already drives from one of its own macros stays with that macro; switches,
+  choices and colours stay as designed (a link carries numbers, and the ABI has no colour field).
+- A dial whose blur or shift could reach further than half again the look's own reach (the band
+  overlap every render pays for) is narrowed to a round number that keeps within it.
+- If, with every dial at its extreme, a look would exceed the instruction allowance, the export keeps
+  only its own blocks' dials, then only its own settings, and says so.
 
 ### Checked in PhotoCraft's own host
 
@@ -66,14 +97,24 @@ can be exported. What was measured with the host's interpreter (`wasmi`, the sam
 settings):
 
 - Generic library maths is expensive in an interpreter (a `powf` costs about 700 instructions). NeoSet's
-  hot paths now use sRGB lookup tables and fast `pow`/`exp2`/`log2`/`cbrt` accurate to about 1e-6,
-  which made looks 2–4× cheaper without changing any picture by more than 1/255.
-- **217 of the 272 band-safe stock composites** run within 90% of the allowance, including 197 of the
-  207 micro settings and components; LINXEN Signature, the ready-made plug-in, uses 82%.
-- The heaviest looks and most signatures do not fit. `export_checked` runs every new plug-in in the same
-  interpreter at its default, lowest and highest settings before writing it, and refuses one that would
-  run out, with a sentence that says so (“Neon Noir needs about 26 845 instructions per pixel, 168% of
-  what PhotoCraft allows a plug-in…”). Nobody installs a filter that fails halfway through a picture.
+  hot paths use sRGB lookup tables, fast `pow`/`exp2`/`log2`/`cbrt` accurate to about 1e-6, per-kernel
+  tables of anything that does not change per pixel, and noise with the seed's share of its hash
+  worked out once; together that made looks 2–4× cheaper without changing any picture by more than
+  1/255 (the noise and the tables are bit for bit the same).
+- **Fused colour runs.** When a look is over the allowance, a run of two or more colour-only steps in
+  its chain can be baked into one 33-point lookup table per run. This is used only when the result
+  matches the exact render within one 8-bit level on every pixel of two test pictures (a sunlit scene
+  and a sweep of every hue, shade and saturation), at the look's default, lowest and highest settings;
+  hue-selective steps are never fused, since a table cannot hold their sharp turn near grey.
+- **320 of the 395 band-safe stock composites** run within 90% of the allowance, including 275 of the
+  298 micro settings and components; LINXEN Signature uses 75%.
+- The richest looks, most signatures, and four operations (fibre bleed, flow strokes, cracks and star
+  glints, which follow each pixel along long paths) do not fit. `export_checked` runs every new plug-in
+  in the same interpreter at its default, lowest and highest settings before writing it, and refuses
+  one that would run out, with a sentence that says so (“Neon Noir needs about 26 292 instructions per
+  pixel, 164% of what PhotoCraft allows a plug-in…”). Nobody installs a filter that fails halfway
+  through a picture, and no look is thinned out to fit: those looks run at full quality in NeoSet
+  Studio, and the contribution plan below is how they reach PhotoCraft.
 
 ## Contribution plan
 
@@ -90,9 +131,12 @@ NeoSet in PhotoCraft the day it is announced, and the plug-in system gets a subs
 Measured needs that would help every plug-in author, each proposed separately as an RFC:
 
 - **A cost hint in the manifest** (for example `"cost": 2.0`, within a host-set ceiling), or a
-  per-plug-in fuel preference, so richer filters can run on large documents. Today 55 stock nodes, mostly
-  the richest looks and signatures, are over budget only because they chain many operations.
+  per-plug-in fuel preference, so richer filters can run on large documents. Today 75 band-safe stock
+  nodes, mostly the richest looks and signatures, are over budget only because they chain many
+  operations.
 - **Colour parameters** (`"type": "color"`), which NeoSet macros and many other filters need.
+- **Parameter groups and labels** (a `"group"` and a `"label"` per parameter), so a dialog with many
+  settings can fold each building block's dials under its name.
 
 ### 3. NeoSet inside PhotoCraft
 

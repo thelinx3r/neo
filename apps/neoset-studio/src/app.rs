@@ -417,6 +417,7 @@ impl Studio {
             Action::ExportPng => self.export_picture(ctx),
             Action::ExportBundle => self.export_bundle(),
             Action::ExportPlugin => self.export_plugin(ctx),
+            Action::ExportPluginPack => self.export_plugin_pack(ctx),
             Action::Undo => match self.doc.undo() {
                 Some(l) => {
                     self.after_change();
@@ -607,6 +608,46 @@ impl Studio {
             for w in out.warnings {
                 text += "\n• ";
                 text += &w;
+            }
+            Ok(text)
+        }));
+    }
+
+    /// Every finished look and signature of the NeoDAG as PhotoCraft filters, in a folder that
+    /// PhotoCraft's Additional Plug-ins Folder preference installs in one go.
+    fn export_plugin_pack(&mut self, ctx: &egui::Context) {
+        let graph = self.doc.shared();
+        let nodes = photocraft_neoset::pack::ready_made(&graph);
+        if nodes.is_empty() {
+            self.notify(Kind::Info, tr("There are no looks or signatures to make plug-ins of"));
+            return;
+        }
+        let Some(dir) = rfd::FileDialog::new().set_title(tr("Choose a folder for the plug-in pack")).pick_folder() else { return };
+        let label = trf("Making {count} PhotoCraft plug-ins and testing each", &[("count", &nodes.len().to_string())]);
+        self.tasks.push(Task::spawn(ctx, label, move || {
+            let items = photocraft_neoset::pack::pack(PLUGIN_TEMPLATE, &graph, &nodes);
+            let mut made = 0usize;
+            for item in &items {
+                if let Ok(e) = &item.result {
+                    let path = dir.join(&item.file);
+                    std::fs::write(&path, &e.module).map_err(|err| format!("{}: {err}", path.display()))?;
+                    made += 1;
+                }
+            }
+            let readme = dir.join("READ ME.txt");
+            std::fs::write(&readme, photocraft_neoset::pack::read_me(&items)).map_err(|err| format!("{}: {err}", readme.display()))?;
+            let mut text = trf(
+                "Saved {count} PhotoCraft plug-ins in {folder}. To install them all, choose this folder in PhotoCraft under Edit › \
+                 Preferences › Plug-ins › Use Additional Plug-ins Folder.",
+                &[("count", &made.to_string()), ("folder", &file_name(&dir))],
+            );
+            if made < items.len() {
+                text += " ";
+                text += &trf(
+                    "{count} looks stay in NeoSet: they need the whole frame at once or more than PhotoCraft allows a plug-in (the \
+                     folder's READ ME says which and why).",
+                    &[("count", &(items.len() - made).to_string())],
+                );
             }
             Ok(text)
         }));
@@ -863,6 +904,7 @@ impl Studio {
                 for a in [Action::ExportPng, Action::ExportBundle, Action::ExportPlugin] {
                     menu_item(ui, a, some, out);
                 }
+                menu_item(ui, Action::ExportPluginPack, true, out);
             });
             ui.menu_button(tr("Edit"), |ui| {
                 let undo = self.doc.undo_label().map_or_else(|| tr("Undo").to_owned(), |l| trf("Undo {what}", &[("what", l)]));

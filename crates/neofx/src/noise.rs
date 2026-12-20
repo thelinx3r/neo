@@ -76,3 +76,67 @@ pub fn fbm(x: f64, y: f64, octaves: u32, seed: u64) -> f32 {
     }
     if norm > 0.0 { sum / norm } else { 0.0 }
 }
+
+/// [`value2`] for one seed, with the seed's share of the hash worked out once and each lattice
+/// row's share once per sample: half the hashing of [`value2`], bit for bit the same values (for
+/// kernels that sample noise many times per pixel, along streamlines say).
+#[derive(Clone, Copy, Debug)]
+pub struct ValueNoise {
+    seed: u64,
+}
+
+impl ValueNoise {
+    pub fn new(seed: u64) -> Self {
+        Self { seed: mix64(seed ^ 7u64.wrapping_mul(0xd6e8_feb8_6659_fd93)) }
+    }
+
+    /// [`value2`] at `(x, y)`.
+    #[inline]
+    pub fn value2(self, x: f64, y: f64) -> f32 {
+        let x0 = x.floor();
+        let y0 = y.floor();
+        let tx = (x - x0) as f32;
+        let ty = (y - y0) as f32;
+        let (xi, yi) = (x0 as i64, y0 as i64);
+        let s = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+        let (sx, sy) = (s(tx), s(ty));
+        let row = |y: i64| mix64((y as u64).wrapping_mul(0x9e6c_63d0_676a_9a99) ^ self.seed);
+        let (r0, r1) = (row(yi), row(yi + 1));
+        let (c0, c1) = ((xi as u64).wrapping_mul(0x8cb9_2ba7_2f3d_8dd7), ((xi + 1) as u64).wrapping_mul(0x8cb9_2ba7_2f3d_8dd7));
+        let v = |c: u64, r: u64| unit(mix64(c ^ r)) * 2.0 - 1.0;
+        let (v00, v10, v01, v11) = (v(c0, r0), v(c1, r0), v(c0, r1), v(c1, r1));
+        let a = v00 + (v10 - v00) * sx;
+        let b = v01 + (v11 - v01) * sx;
+        a + (b - a) * sy
+    }
+}
+
+/// [`fbm`] for one seed and number of octaves, built on [`ValueNoise`]: bit for bit the same.
+#[derive(Clone, Debug)]
+pub struct FbmNoise {
+    octaves: Vec<ValueNoise>,
+}
+
+impl FbmNoise {
+    pub fn new(octaves: u32, seed: u64) -> Self {
+        Self { octaves: (0..octaves.max(1)).map(|o| ValueNoise::new(seed.wrapping_add(u64::from(o) * 1013))).collect() }
+    }
+
+    /// [`fbm`] at `(x, y)`.
+    #[inline]
+    pub fn at(&self, x: f64, y: f64) -> f32 {
+        let mut sum = 0.0;
+        let mut amp = 0.5;
+        let mut norm = 0.0;
+        let (mut fx, mut fy) = (x, y);
+        for n in &self.octaves {
+            sum += amp * n.value2(fx, fy);
+            norm += amp;
+            amp *= 0.5;
+            let (rx, ry) = (fx * 1.6 + fy * 1.2, -fx * 1.2 + fy * 1.6);
+            fx = rx + 17.3;
+            fy = ry - 9.1;
+        }
+        if norm > 0.0 { sum / norm } else { 0.0 }
+    }
+}
