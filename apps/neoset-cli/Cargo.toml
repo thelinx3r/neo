@@ -1,0 +1,23 @@
+[package]
+name = "neoset-cli"
+description = "Headless NeoSet: render looks, run NeoAgent, script the NeoDAG with commands, export PhotoCraft plug-ins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "neoset"
+path = "src/main.rs"
+
+[dependencies]
+neodag = { workspace = true }
+neofx = { workspace = true, features = ["parallel", "files"] }
+neoagent = { workspace = true, features = ["parallel"] }
+photocraft-neoset = { path = "../../plugins/photocraft-neoset" }
+serde_json = { workspace = true }

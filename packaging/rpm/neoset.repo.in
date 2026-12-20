@@ -1,0 +1,12 @@
+# NeoSet packages by LINXEN, for dnf (Fedora, RHEL, AlmaLinux, Rocky Linux) and zypper (openSUSE).
+# @URL@/rpm/
+[neoset]
+name=NeoSet
+type=rpm-md
+baseurl=@URL@/rpm/
+enabled=1
+autorefresh=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=@URL@/rpm/RPM-GPG-KEY-neoset
+metadata_expire=6h
