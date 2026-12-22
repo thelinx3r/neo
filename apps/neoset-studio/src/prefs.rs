@@ -137,6 +137,11 @@ impl Home {
         self.file("XDG_CONFIG_HOME", ".config", "studio.json")
     }
 
+    /// What NeoAgent remembers (never a key).
+    pub fn agent(&self) -> Option<PathBuf> {
+        self.file("XDG_CONFIG_HOME", ".config", "neoagent.json")
+    }
+
     /// The person's own presets, and stock nodes they changed.
     pub fn library(&self) -> Option<PathBuf> {
         self.file("XDG_DATA_HOME", ".local/share", "library.neodag.json")

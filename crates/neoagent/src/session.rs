@@ -332,14 +332,16 @@ impl Session {
             panel: d.panel.clone(),
             reasons: d.reasons.clone(),
         };
+        let was = self.render(&r.graph).unwrap_or_else(|_| Arc::clone(&self.small));
         let card = match (good.as_slice(), &r.wish) {
             ([], _) => return None,
-            ([.., one], Wish::Change { .. }) => Card::Change(Box::new(Change::choosing(&choice(one), base.clone(), Vec::new()))),
+            ([.., one], Wish::Change { .. }) => Card::Change(Box::new(Change::choosing(&choice(one), base.clone(), was, Vec::new()))),
             ([_], _) => return None,
             (all, _) => Card::Options(Options {
                 kind: if matches!(r.wish, Wish::Directions(_)) { Kind::Directions } else { Kind::Alternatives },
                 title: String::new(),
                 base: base.clone(),
+                was,
                 choices: all[all.len().saturating_sub(3)..].iter().map(choice).collect(),
                 next: Vec::new(),
             }),
@@ -697,7 +699,8 @@ impl Session {
         if choices.len() < 2 {
             return Err("there must be 2 or 3 options".into());
         }
-        Ok(Card::Options(Options { kind, title: words(v, "title", 80), base: base.clone(), choices, next: next(v) }))
+        let was = self.render(&r.graph)?;
+        Ok(Card::Options(Options { kind, title: words(v, "title", 80), base: base.clone(), was, choices, next: next(v) }))
     }
 
     fn apply(&mut self, v: &Json, r: &Request, base: &Version) -> Result<Card, String> {
@@ -728,6 +731,7 @@ impl Session {
             before: base.clone(),
             moved: diff::differences(&base.0, &after.0),
             after,
+            was,
             image: d.image,
             fresh: d.fresh,
             reasons: d.reasons,

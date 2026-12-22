@@ -40,6 +40,8 @@ pub struct Options {
     pub title: String,
     /// The look they were made from.
     pub base: Version,
+    /// The photo in that look.
+    pub was: Arc<Image>,
     pub choices: Vec<Choice>,
     pub next: Vec<String>,
 }
@@ -68,6 +70,8 @@ pub struct Change {
     pub why: String,
     pub before: Version,
     pub after: Version,
+    /// The photo before the change.
+    pub was: Arc<Image>,
     /// The photo after the change.
     pub image: Arc<Image>,
     pub fresh: bool,
@@ -109,14 +113,15 @@ impl Version {
 }
 
 impl Change {
-    /// The change that turns `before` into this choice.
-    pub fn choosing(choice: &Choice, before: Version, next: Vec<String>) -> Self {
+    /// The change that turns `before`, which looks like `was`, into this choice.
+    pub fn choosing(choice: &Choice, before: Version, was: Arc<Image>, next: Vec<String>) -> Self {
         Self {
             title: choice.title.clone(),
             why: choice.why.clone(),
             moved: diff::differences(&before.0, &choice.look.0),
             before,
             after: choice.look.clone(),
+            was,
             image: Arc::clone(&choice.image),
             fresh: choice.fresh,
             reasons: choice.reasons.clone(),
