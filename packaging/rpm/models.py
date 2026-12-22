@@ -2,7 +2,7 @@
 """The AI model packages of NeoSet, from packaging/models/models.json.
 
     models.py check          fail unless models.json, crates/neosubject/src/model.rs,
-                             packaging/rpm/neoset-models.spec and the Requires of neoset-studio-ai
+                             packaging/rpm/neoset-models.spec and the Requires of the neoset package
                              in packaging/rpm/neoset.spec agree
     models.py spec           print packaging/rpm/neoset-models.spec
     models.py fetch DIR      put every model and licence file in DIR (rpmbuild's SOURCES), checking
@@ -98,8 +98,8 @@ def spec():
         "#",
         "# The AI models of NeoSet's subject finders, one noarch package each, installed where the app",
         "# finds them (/usr/share/neoset/models). A model package keeps its own version, raised only when",
-        "# the model changes, so updating NeoSet never downloads a model again. neoset-studio-ai (in",
-        "# neoset.spec) pulls them all in. `models.py fetch` puts the sources in place.",
+        "# the model changes, so updating NeoSet never downloads a model again. The neoset package (in",
+        "# neoset.spec) requires them all. `models.py fetch` puts the sources in place.",
         "",
         "# Model weights hardly compress: fast, multi-threaded zstd keeps the build quick.",
         "%global _binary_payload w3T0.zstdio",
@@ -201,11 +201,13 @@ def check():
     if SPEC.read_text() != spec():
         problems.append(f"{SPEC.relative_to(ROOT)} is out of date: python3 packaging/rpm/models.py spec > {SPEC.relative_to(ROOT)}")
     main = MAIN_SPEC.read_text()
-    part = re.search(r"^%package studio-ai\n(.*?)^%description studio-ai", main, re.M | re.S)
-    have = re.findall(r"^Requires:\s+neoset-model-.*$", part.group(1), re.M) if part else []
+    # The neoset package's own tags come before its %description; every NeoSet needs the models.
+    preamble = main.split("\n%description", 1)[0]
+    have = re.findall(r"^Requires:\s+neoset-model-.*$", preamble, re.M)
+    elsewhere = re.findall(r"^Requires:\s+neoset-model-.*$", main, re.M)
     want = requires_block()
-    if [re.sub(r"\s+", " ", h) for h in have] != [re.sub(r"\s+", " ", w) for w in want]:
-        problems.append("neoset-studio-ai in packaging/rpm/neoset.spec should require exactly:\n  " + "\n  ".join(want))
+    if [re.sub(r"\s+", " ", h) for h in have] != [re.sub(r"\s+", " ", w) for w in want] or len(elsewhere) != len(have):
+        problems.append("the neoset package in packaging/rpm/neoset.spec (and no other) should require exactly:\n  " + "\n  ".join(want))
     for p in problems:
         print(p, file=sys.stderr)
     if problems:

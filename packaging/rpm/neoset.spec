@@ -4,8 +4,9 @@
 #   neoset-VERSION.tar.xz          the repository at the release tag
 #   neoset-VERSION-vendor.tar.xz   every crate it builds from (Linux targets only), for an offline build
 #
-# Two versions of the studio: neoset-studio downloads an AI model from inside the app only when
-# asked; neoset-studio-ai also installs every model, from their own packages (neoset-models.spec).
+# NeoSet comes with its AI model: the model has a package and a version of its own
+# (neoset-models.spec), so updating NeoSet does not download it again unless the model changed.
+# NeoSet 0.2.0 came in two versions; neoset-studio-ai, the one with the model, is now neoset-studio.
 #
 # By default the distribution's Rust builds it. The release workflow (.github/workflows/rpm.yml)
 # builds on AlmaLinux 9 with a rustup toolchain instead (`rpmbuild --without system_rust`), so that
@@ -39,6 +40,11 @@ BuildRequires:  gcc
 BuildRequires:  python3
 BuildRequires:  desktop-file-utils
 
+# The AI model of the precise subject finder. It has a package and a version of its own
+# (packaging/models/models.json; built from neoset-models.spec), so updating NeoSet does not
+# download it again unless it changed. CI checks that this matches the model this NeoSet uses.
+Requires:       neoset-model-precise = 2-1
+
 %description
 NeoSet builds photo looks the way a graphic artist thinks about them: small,
 precise adjustments combined into components, components into looks, looks
@@ -48,7 +54,8 @@ from neon and painting to print, film, collage and night skies.
 
 This package is the neoset command: render any look onto a picture, see how a
 look is built, script the NeoDAG, and export any look as a PhotoCraft filter
-plug-in.
+plug-in. The AI model that finds the subject of a picture comes with it, and
+works on this computer without downloading anything.
 
 %package studio
 Summary:        NeoSet Studio: pick, take apart and build photo looks with live preview
@@ -72,6 +79,10 @@ Requires:       libwayland-cursor.so.0()(64bit)
 Requires:       libwayland-egl.so.1()(64bit)
 # Open and save dialogs go through the desktop portal.
 Recommends:     xdg-desktop-portal
+# NeoSet 0.2.0 also came as neoset-studio-ai, the studio with the AI model. Every NeoSet has the
+# model now, so updating replaces that package with this one.
+Provides:       %{name}-studio-ai = %{version}-%{release}
+Obsoletes:      %{name}-studio-ai < 0.2.1
 
 %description studio
 NeoSet Studio puts a library of bold looks on your own picture. Pick a preset
@@ -81,24 +92,6 @@ you open is your own copy, a timeline keeps every version of it, and you can
 save it as a new preset. Explore a look by picture, blend two of them, put
 effects on the subject or only behind it, or say what you want in words with
 your own key for an AI service.
-
-%package studio-ai
-Summary:        NeoSet Studio with the AI models of its subject finders built in
-# Holds no files of its own: it brings in the studio and the model packages.
-License:        MIT OR Apache-2.0
-BuildArch:      noarch
-Requires:       %{name}-studio = %{version}-%{release}
-# Each model has a package and a version of its own (packaging/models/models.json; built from
-# neoset-models.spec), so updating NeoSet does not download a model again unless it changed.
-# CI checks that these match the models this version of NeoSet uses.
-Requires:       neoset-model-precise = 2-1
-
-%description studio-ai
-NeoSet Studio together with every AI model its subject finders use, so that
-finding the subject precisely needs no download from inside the app. The
-models come in packages of their own, with versions of their own: updating
-NeoSet does not download them again unless they change. Install neoset-studio
-alone for the smaller version, which downloads a model only if you ask for it.
 
 %prep
 %autosetup -n %{name}-%{version} -a 1
@@ -154,8 +147,6 @@ test -s smoke-test.png
 %{_datadir}/applications/%{appid}.desktop
 %{_datadir}/metainfo/%{appid}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
-
-%files studio-ai
 
 # make-sources.sh replaces this changelog with an entry for the version it builds.
 %changelog

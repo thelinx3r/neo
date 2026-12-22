@@ -41,24 +41,20 @@
   <p class="lead">NeoSet Studio and the <code>neoset</code> command for Fedora, RHEL, AlmaLinux, Rocky Linux
     and openSUSE, on x86_64 and ARM (aarch64).</p>
 
-  <h2>Two versions</h2>
-  <ul>
-    <li><code>neoset-studio</code> is the desktop editor, and brings the <code>neoset</code> command with
-      it. It downloads an AI model for finding the subject of a picture only if you ask for one in the app.</li>
-    <li><code>neoset-studio-ai</code> is the same editor with every AI model built in (@MODELSIZE@ more to
-      download), so nothing is downloaded from inside the app. The models come in packages of their own,
-      with versions of their own: updating NeoSet does not download them again unless they change.</li>
-  </ul>
+  <p><code>neoset-studio</code> is the desktop editor, and brings the <code>neoset</code> command with it.
+    The AI model that finds the subject of a picture comes with them (@MODELSIZE@), and works on your
+    computer without downloading anything else. It has a package of its own, so updating NeoSet does not
+    download it again unless the model changes.</p>
   <p class="note">For the command line only, install <code>neoset</code>.</p>
 
   <h2>Fedora, RHEL, AlmaLinux, Rocky Linux</h2>
   <pre><code>sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo @URL@/neoset.repo
-sudo dnf install neoset-studio      # or neoset-studio-ai</code></pre>
+sudo dnf install neoset-studio</code></pre>
 
   <h2>openSUSE Tumbleweed and Leap</h2>
   <pre><code>sudo rpm --import @URL@/RPM-GPG-KEY-neoset
 sudo zypper addrepo --refresh @URL@/neoset.repo
-sudo zypper install neoset-studio   # or neoset-studio-ai</code></pre>
+sudo zypper install neoset-studio</code></pre>
 
   <p>Updates arrive with your system updates (<code>sudo dnf upgrade</code> or
     <code>sudo zypper update</code>).</p>

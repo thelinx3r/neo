@@ -409,9 +409,14 @@ fn finders(args: &Args) -> Result<(), String> {
         }
         Some("remove") => {
             let model = model()?;
+            let downloaded = model.path().is_some_and(|p| p.is_file());
             model.remove().map_err(|e| e.to_string())?;
             if model.built_in() {
-                return Err(format!("{} came with NeoSet and stays: it goes with the package that brought it", args.words[1]));
+                if downloaded {
+                    say!("removed the copy you downloaded; the one that came with NeoSet stays");
+                } else {
+                    return Err(format!("{} came with NeoSet and stays: it goes with the package that brought it", args.words[1]));
+                }
             }
             Ok(())
         }

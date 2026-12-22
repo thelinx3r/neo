@@ -5,8 +5,7 @@
 # https://github.com/OWNER/REPO/releases/download/ as the repository, where repodata/ is the release
 # with the tag "repodata" (the metadata and the model packages) and vX.Y.Z/FILE is a package of
 # release vX.Y.Z. GitHub Pages carries the landing page, neoset.repo and the key, and keeps the
-# first repository (Pages /rpm/, packages on Pages) going for the plain packages, so installs made
-# from it keep updating.
+# first repository (Pages /rpm/, packages on Pages) going, so installs made from it keep updating.
 #
 # Rebuilt after every release made by the "RPM packages" workflow, or by hand (Actions > RPM
 # repository > Run workflow). Needs GitHub Pages set to "GitHub Actions", the RPM_SIGNING_KEY secret
@@ -106,15 +105,11 @@ jobs:
           echo "== the repository (on the releases)"
           packaging/rpm/build-repo.sh packages repo
           sign repo
-          echo "== the first repository (on Pages, plain packages only)"
+          echo "== the first repository (on Pages, with the packages themselves)"
           mkdir -p site/rpm
-          packaging/rpm/build-repo.sh packages site/rpm --plain
+          packaging/rpm/build-repo.sh packages site/rpm --first
           sign site/rpm
-          for dir in packages/v*/; do
-            tag=$(basename "$dir")
-            mkdir -p "site/rpm/$tag"
-            find "$dir" -name '*.rpm' ! -name 'neoset-studio-ai-*' ! -name '*.src.rpm' -exec cp {} "site/rpm/$tag/" \;
-          done
+          du -sh site/rpm
 
       - name: Publish the metadata on the repodata release
         env:
@@ -122,7 +117,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release edit repodata --prerelease --title "Package repository (not a NeoSet version)" --notes "$(cat << EOF
-          The files of NeoSet's dnf/zypper repository: its metadata, and the AI model packages of neoset-studio-ai, one per model version (a model package that is already installed is never downloaded again). The packages of NeoSet itself are on each NeoSet release.
+          The files of NeoSet's dnf/zypper repository: its metadata, and NeoSet's AI model, as a package and as the file that NeoSet downloads when it was installed without it, one per model version (a model that is already installed is never downloaded again). The packages of NeoSet itself are on each NeoSet release.
 
           To use the repository, follow https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/. The workflow .github/workflows/rpm-repo.yml keeps this release up to date; please do not edit or delete it.
           EOF
@@ -204,43 +199,45 @@ jobs:
     runs-on: ubuntu-24.04
     container: ${{ matrix.image }}
     steps:
-      - name: Add the repository and install both versions, as the landing page says
+      - name: Add the repository and install NeoSet, as the landing page says
         env:
           URL: ${{ needs.site.outputs.url }}
         run: |
           if command -v zypper > /dev/null; then zypper --non-interactive install --no-recommends curl; fi
           # Pages can take a minute to serve a new deployment everywhere.
           for _ in 1 2 3 4 5 6; do curl -fsS "$URL/neoset.repo" | grep -q releases/download && break; sleep 20; done
-          # The plain version offers the model, and downloads it from the repodata release when
-          # asked (the app checks its size and SHA-256); then it deletes it again.
-          raw() {
-            neoset finders | grep '^precise .*free download'
-            neoset finders get precise
-            neoset finders | grep '^precise .*on this computer'
-            neoset finders remove precise
-            neoset finders | grep '^precise .*free download'
-          }
           if command -v zypper > /dev/null; then
             rpm --import "$URL/RPM-GPG-KEY-neoset"
             zypper --non-interactive addrepo --refresh "$URL/neoset.repo"
             zypper --non-interactive refresh
             zypper --non-interactive install --no-recommends neoset-studio
-            raw
-            zypper --non-interactive install --no-recommends neoset-studio-ai
           else
             curl -fsSL -o /etc/yum.repos.d/neoset.repo "$URL/neoset.repo"
             dnf -y install --setopt=install_weak_deps=False neoset-studio
-            raw
-            dnf -y install --setopt=install_weak_deps=False neoset-studio-ai
           fi
-          rpm -q neoset neoset-studio neoset-studio-ai
+          rpm -q neoset neoset-studio
           rpm -qa 'neoset-model-*'
+          # The AI model came with it: nothing is left to download.
           neoset finders | tee finders.txt
           grep -q '^precise .*built in' finders.txt
+          if grep 'free download' finders.txt; then exit 1; fi
           neoset list --level 5
           neoset-studio --help | head -n 1
 
-      - name: The first repository on Pages still serves the plain packages
+      - name: The app can still download its model, as a copy installed without it does
+        run: |
+          # A NeoSet built from source has no model package: it downloads the model from the
+          # repodata release when asked, and checks its size and SHA-256.
+          export NEOSET_MODELS="$PWD/models"
+          neoset finders get precise
+          neoset finders | grep '^precise ' | tee precise.txt
+          if grep 'built in' precise.txt; then exit 1; fi
+          # The same bytes as the model package's.
+          cmp "$NEOSET_MODELS"/subject-precise-* /usr/share/neoset/models/subject-precise-*
+          neoset finders remove precise
+          neoset finders | grep '^precise .*built in'
+
+      - name: The first repository on Pages still serves the packages
         if: matrix.name == 'Fedora'
         env:
           URL: ${{ needs.site.outputs.url }}
@@ -252,3 +249,70 @@ jobs:
           dnf -y "${first[@]}" repoquery --location neoset-studio | tee locations.txt
           grep -q . locations.txt
           while read -r location; do curl -fsSI -o /dev/null "$location"; done < locations.txt
+
+  update:
+    name: Update NeoSet 0.2.0 from the live repository on ${{ matrix.name }}
+    needs: [site, deploy]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Fedora, image: "fedora:latest" }
+          - { name: openSUSE Tumbleweed, image: "opensuse/tumbleweed" }
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # NeoSet 0.2.0 came in two versions: neoset-studio, which downloads its AI model from inside
+      # the app, and neoset-studio-ai, with the model in a package. Both update to the one NeoSet
+      # with the model in a package, and nothing is downloaded twice.
+      - name: Install each 0.2.0 version, then update as a user would
+        env:
+          URL: ${{ needs.site.outputs.url }}
+        run: |
+          if command -v zypper > /dev/null; then
+            zypper --non-interactive install --no-recommends curl
+            for _ in 1 2 3 4 5 6; do curl -fsS "$URL/neoset.repo" | grep -q releases/download && break; sleep 20; done
+            rpm --import "$URL/RPM-GPG-KEY-neoset"
+            zypper --non-interactive addrepo --refresh "$URL/neoset.repo"
+            zypper --non-interactive refresh
+            # add VERSION NAME...: install those packages at that version.
+            add() { v=$1; shift; zypper --non-interactive install --no-recommends --oldpackage "${@/%/=$v}"; }
+            update() { zypper --non-interactive update; }
+            drop() { zypper --non-interactive remove --clean-deps 'neoset*'; }
+            has() { zypper --non-interactive search --match-exact -s "$1" | grep -q " $2 "; }
+          else
+            for _ in 1 2 3 4 5 6; do curl -fsS "$URL/neoset.repo" | grep -q releases/download && break; sleep 20; done
+            curl -fsSL -o /etc/yum.repos.d/neoset.repo "$URL/neoset.repo"
+            add() { v=$1; shift; dnf -y install --setopt=install_weak_deps=False "${@/%/-$v}"; }
+            update() { dnf -y upgrade; }
+            drop() { dnf -y remove 'neoset*'; }
+            has() { dnf -q repoquery "$1-$2" | grep -q .; }
+          fi
+          if ! has neoset-studio-ai 0.2.0-1; then
+            echo "NeoSet 0.2.0 is no longer in the repository: nothing to update from"
+            exit 0
+          fi
+
+          echo "== 0.2.0 with the model built in"
+          add 0.2.0-1 neoset-studio-ai neoset-studio neoset
+          update
+          if rpm -q neoset-studio-ai; then echo "neoset-studio-ai stayed after the update" >&2; exit 1; fi
+          rpm -q neoset neoset-studio
+          rpm -qa 'neoset-model-*'
+          neoset finders | grep '^precise .*built in'
+          drop
+
+          echo "== 0.2.0 with the model downloaded from inside the app"
+          add 0.2.0-1 neoset-studio neoset
+          neoset finders get precise
+          update
+          rpm -q neoset neoset-studio
+          rpm -qa 'neoset-model-*'
+          # The copy the person downloaded stays theirs, and is still the one in use.
+          neoset finders | grep '^precise ' | tee precise.txt
+          if grep 'built in' precise.txt; then exit 1; fi
+          neoset finders remove precise
+          neoset finders | grep '^precise .*built in'

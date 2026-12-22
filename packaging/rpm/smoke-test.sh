@@ -1,12 +1,9 @@
 #!/bin/sh
 # Installs the NeoSet RPMs on the distribution this runs on, the way a user would (the package
-# manager pulls the dependencies from the distribution's own repositories), then checks both
-# versions of NeoSet:
-#
-# - the plain one (neoset, neoset-studio): the neoset command renders a look, NeoSet Studio opens a
-#   window and renders itself on a virtual X display, and the AI models are a download it offers;
-# - then the AI-bundled one (neoset-studio-ai and the model packages): the models are found where
-#   the packages put them, the precise finder runs, and they cannot be deleted from the app.
+# manager pulls the dependencies from the distribution's own repositories), then checks that the
+# neoset command renders a look, that NeoSet Studio opens a window and renders itself on a virtual X
+# display, and that the AI model came with them: the app finds it where its package put it, the
+# precise finder runs with it, and it cannot be deleted from the app.
 #
 # Used by .github/workflows/rpm.yml in Fedora, AlmaLinux and openSUSE containers, as root.
 #
@@ -40,11 +37,11 @@ add() {
     fi
 }
 
-# The plain version first (not the source package, not the AI-bundled one), and what the test needs
-# besides it: a virtual X server and Mesa's software OpenGL.
+# NeoSet and its model package (not the source package), and what the test needs besides them: a
+# virtual X server and Mesa's software OpenGL.
 set --
-for p in "$rpms"/*.rpm; do
-    case "$p" in *.src.rpm | */neoset-studio-ai-*) ;; *) set -- "$@" "$p" ;; esac
+for p in "$rpms"/*.rpm "$models"/neoset-model-*.noarch.rpm; do
+    case "$p" in *.src.rpm) ;; *) set -- "$@" "$p" ;; esac
 done
 if [ -n "$suse" ]; then
     # openSUSE's mirrors are sometimes caught halfway through publishing new metadata: try again.
@@ -71,10 +68,7 @@ esac
 
 echo "== installed"
 rpm -q neoset neoset-studio
-if rpm -q neoset-studio-ai > /dev/null 2>&1; then
-    echo "the AI-bundled version should not be installed yet" >&2
-    exit 1
-fi
+rpm -qa 'neoset-model-*' | sort
 test -x /usr/bin/neoset
 test -x /usr/bin/neoset-studio
 test -f /usr/share/applications/com.linxen.neoset.desktop
@@ -91,10 +85,25 @@ neoset render l.cyber_neon -o "$out/render.png" --size 480x320
 test -s "$out/render.png"
 neoset plugin l.cyber_neon -o "$out/cyber-neon.wasm"
 test -s "$out/cyber-neon.wasm"
-# The plain version has no model: it offers the download.
-neoset finders | tee "$out/finders-plain.txt"
-grep -q '^precise .*free download' "$out/finders-plain.txt"
-test ! -e /usr/share/neoset/models
+# The AI model came with NeoSet: nothing is left to download.
+neoset finders | tee "$out/finders.txt"
+grep -q '^precise .*built in' "$out/finders.txt"
+if grep 'free download' "$out/finders.txt"; then
+    echo "NeoSet left a model to download" >&2
+    exit 1
+fi
+test -s /usr/share/licenses/neoset-model-precise/LICENSE
+timeout 600 neoset render l.sticker_pop -o "$out/cutout.png" --size 640x400 --subject precise 2> "$out/precise.txt"
+cat "$out/precise.txt"
+grep -q 'subject found (precise)' "$out/precise.txt"
+test -s "$out/cutout.png"
+# A model that came with a package stays when the app is asked to delete it.
+before=$(rpm -ql neoset-model-precise | grep '^/usr/share/neoset/models/')
+if neoset finders remove precise; then
+    echo "neoset finders remove deleted a model that a package installed" >&2
+    exit 1
+fi
+test -f "$before"
 
 echo "== neoset-studio"
 neoset-studio --help | head -n 1
@@ -111,30 +120,6 @@ else
     # Reported, not hidden: the window test then runs on the other distributions only.
     echo "::warning::$PRETTY_NAME offers no virtual X server (Xvfb), so NeoSet Studio's window was not opened here"
 fi
-
-echo "== neoset-studio-ai"
-add "$rpms"/neoset-studio-ai-*.noarch.rpm "$models"/neoset-model-*.noarch.rpm
-rpm -q neoset-studio-ai
-rpm -qa 'neoset-model-*' | sort
-neoset finders | tee "$out/finders-ai.txt"
-# Every AI model is built in now: none is left to download.
-grep -q '^precise .*built in' "$out/finders-ai.txt"
-if grep 'free download' "$out/finders-ai.txt"; then
-    echo "neoset-studio-ai left a model to download" >&2
-    exit 1
-fi
-test -s /usr/share/licenses/neoset-model-precise/LICENSE
-timeout 600 neoset render l.sticker_pop -o "$out/cutout.png" --size 640x400 --subject precise 2> "$out/precise.txt"
-cat "$out/precise.txt"
-grep -q 'subject found (precise)' "$out/precise.txt"
-test -s "$out/cutout.png"
-# A model that came with a package stays when the app is asked to delete it.
-before=$(rpm -ql neoset-model-precise | grep '^/usr/share/neoset/models/')
-if neoset finders remove precise; then
-    echo "neoset finders remove deleted a model that a package installed" >&2
-    exit 1
-fi
-test -f "$before"
 
 if [ -n "$window" ]; then
     echo "== all good on $PRETTY_NAME"

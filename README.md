@@ -52,7 +52,7 @@ Fedora, RHEL, AlmaLinux and Rocky Linux, on x86_64 or ARM:
 
 ```sh
 sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo https://thelinx3r.github.io/neo/neoset.repo
-sudo dnf install neoset-studio      # or neoset-studio-ai
+sudo dnf install neoset-studio
 ```
 
 openSUSE Tumbleweed and Leap:
@@ -60,14 +60,14 @@ openSUSE Tumbleweed and Leap:
 ```sh
 sudo rpm --import https://thelinx3r.github.io/neo/RPM-GPG-KEY-neoset
 sudo zypper addrepo --refresh https://thelinx3r.github.io/neo/neoset.repo
-sudo zypper install neoset-studio   # or neoset-studio-ai
+sudo zypper install neoset-studio
 ```
 
-There are two versions. `neoset-studio` downloads an AI model for finding the subject only if you ask
-for one in the app. `neoset-studio-ai` has every AI model built in (about 42 MB more), so nothing is
-downloaded from inside the app; its models come in packages of their own, so updating NeoSet does not
-download them again unless they change. NeoSet Studio then appears with your other applications, and
-the `neoset` command comes with it (install `neoset` alone for the command line only). Updates arrive
+NeoSet Studio then appears with your other applications, and the `neoset` command comes with it
+(install `neoset` alone for the command line only). The AI model that finds the subject of a picture
+comes with both (42 MB), so nothing is downloaded from inside the app; it has a package of its own, so
+updating NeoSet does not download it again unless the model changes. If you installed NeoSet 0.2.0 as
+`neoset-studio-ai`, the next update turns it into `neoset-studio` by itself. Updates arrive
 with your system updates. Every package is signed; the key's fingerprint is
 `57FC FA8A 4A1A E568 8FF2 3587 AD49 2904 1FF6 9592`. The packages and source packages are also on each
 [release](https://github.com/thelinx3r/neo/releases), and [packaging/rpm](packaging/rpm/README.md)
