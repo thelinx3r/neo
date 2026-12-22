@@ -25,6 +25,7 @@ pub mod sample;
 
 pub use image::{Ctx, Image, LOOK_SIDE, look_scale};
 pub use matte::Matte;
+pub use ops::tone::palette as palette_colors;
 pub use render::{RenderError, Renderer, max_reach, reach};
 
 #[cfg(test)]

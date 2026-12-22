@@ -37,7 +37,7 @@ block inside it, three levels deep; a whole **plug-in pack** installs in one ste
 | **Stock NeoDAG** (`crates/neodag/stock`) | The presets, in genres, and the blocks and effects they are built from, all of them open to change. [Full list](docs/stock.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1): its macros, an *Effect Size* control and the dials of its building blocks in the filter's dialog; packs of every look for one-step install. [Integration](docs/photocraft.md). |
 | **NeoAgent** (`crates/neoagent`) | The assistant: wishes in, looks, controls and changes out, with Claude, Gemini or another service through your own key. [How it works](docs/neoagent.md). |
-| **NeoSet Studio** (`apps/neoset-studio`) | The editor: presets shown on your own picture, ready-made controls, steps, blocks and nodes side by side, a map of the whole NeoDAG, a timeline of every version, in a window you arrange yourself. |
+| **NeoSet Studio** (`apps/neoset-studio`) | The editor: presets shown on your own picture, ready-made controls, steps, blocks and nodes side by side, a map of the whole library, a timeline of every version, in a window you arrange yourself. |
 | **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, run command scripts, export plug-ins, generate the reference docs. |
 
 ![Sixteen pictures: a photo of a hornbill, and the same photo through fifteen presets: Neon Noir, Watercolor Journal, Gallery Screen Print, Golden Seams, Silk Embroidery in its hoop, Swirling Night, Window Light, Torn Collage, Phoenix, Cosmic Veil, Halftone Pop, By Firelight, Darkroom Print, Pixel Quest and Liquid Metal](docs/images/looks.jpg)
@@ -118,7 +118,7 @@ Workspace* when you want the original order back. Six workspaces come ready:
 | **Blend** | mixing two looks | Library, Picture, Blend, Controls, Inspector, Timeline |
 | **Build** | taking a look apart, or making one | the same as Simple with Nodes and Blocks |
 | **Watch** | seeing how a look comes together | Watch, Picture, Inspector, Controls, Steps, Timeline |
-| **Overview** | the whole NeoDAG | Map, Picture, Inspector, Controls |
+| **Overview** | seeing everything there is, and what it is made of | Map, Picture, Inspector, Controls |
 
 Three of them need no knowledge of effects at all:
 
@@ -150,9 +150,8 @@ computer. Finding the subject by itself can be turned off.
 
 The other views:
 
-- **Library**: presets, blocks, effects and basics, each shown on your own picture. Point at one to try it,
-  click a preset to open it, click anything else to add it to your look, or drag it exactly where you
-  want it.
+- **Library**: presets, blocks, effects and basics. Point at one to try it on your picture, click a preset
+  to open it, click anything else to add it to your look, or drag it exactly where you want it.
 - **Controls**: the sliders that matter most for the look, by name. Every preset comes with a set. Any
   setting of any block becomes a control with a click on its diamond ◇, and a control can move several
   settings, each as far as you like.
@@ -160,13 +159,19 @@ The other views:
   wires. Drag to change the order, to group and to connect. What you select in one is selected in all.
 - **Inspector**: the one block you selected and nothing else: how strong it is, how it blends, where it
   applies, and every setting it has.
-- **Map**: everything there is, from single operations to finished presets, as pictures joined by what is
-  made of what. Search it, filter it by kind, family or use, and sort it.
+- **Map**: everything there is, in about forty named groups: presets, the blocks they are made of, the effects
+  in those, and the basics behind it all. Click a group to open it. Point at a preset to see which groups its
+  parts come from, and click it to see all of them in order, down to the basics, and where it is used itself.
+  Search it, filter it by kind, family or use, and sort it; or see all of it at once, as tiles you can arrange
+  yourself or as a wall of pictures.
 - **Timeline**: every version of your look, with its picture. Click one to go back to it; going another
   way from there keeps the way you left. Name or star the ones you like.
 
 Blocks explain themselves:
 
+- a preset, and a block made of several effects, is a **small preview** of your own picture; a single effect is
+  a **colored tile with its own icon**, one color for each kind: gold for light, pink for color, violet for
+  stylize. It is the same everywhere, so you know a block again wherever you meet it;
 - the **eye** shows the picture without the block for as long as you point at it; click it to switch the block off or on;
 - the **light** shows which parts of the picture the block changes;
 - the **bar** says how much the look depends on it.
@@ -179,9 +184,11 @@ Double-click a slider to put it back, or click the dot beside a changed value. *
 preset by name, **Ctrl+Z** takes back anything, and *Save Project* keeps the picture's look with its whole
 timeline.
 
-![The Build workspace: the look as a diagram of picture tiles joined by wires, with the selected block's settings beside it](docs/images/studio-build.jpg)
+![The Build workspace: the look as a diagram joined by wires, small previews for its blocks and colored tiles with icons for single effects, with the selected block's settings beside it](docs/images/studio-build.jpg)
 
-![The Overview workspace: the whole library as a map of small pictures, with one preset selected and everything it is made of lit up](docs/images/studio-map.jpg)
+![The Overview workspace: the whole library as four columns of colored, named groups; one is open, the pointer is on a preset in it, and wires lead to the groups its parts come from](docs/images/studio-map.jpg)
+
+![The Map after a click on a preset: its picture, its parts in order, each with what it is made of, down to the basics](docs/images/studio-parts.jpg)
 
 <sub>Photo in the studio's pictures: “Von der Decken's Hornbill”, Smithsonian's National Zoo and Conservation Biology Institute, released under CC0.</sub>
 

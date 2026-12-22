@@ -6,6 +6,7 @@ pub mod blend;
 pub mod blocks;
 pub mod controls;
 pub mod explore;
+pub mod face;
 pub mod inspector;
 pub mod library;
 pub mod map;
@@ -239,6 +240,15 @@ pub struct BlockEdit {
     pub mode: Option<Mode>,
 }
 
+/// The family of effect a block says it belongs to: what it is for, not what it has most of.
+fn family(n: &Node) -> Option<Category> {
+    match n.family.as_str() {
+        "Grade" => Some(Category::Color),
+        "Signal" => Some(Category::Glitch),
+        f => Category::ALL.into_iter().find(|c| !n.is_genesis() && c.label() == f),
+    }
+}
+
 /// Facts about a graph that several views need, recomputed when it changes.
 #[derive(Debug, Default)]
 pub struct Facts {
@@ -257,7 +267,7 @@ impl Facts {
         let mut category = BTreeMap::new();
         let mut users: BTreeMap<NodeId, Vec<(NodeId, EdgeId)>> = BTreeMap::new();
         for n in g.nodes() {
-            category.insert(n.id.clone(), g.category_of(&n.id));
+            category.insert(n.id.clone(), family(n).or_else(|| g.category_of(&n.id)));
             for e in n.inputs() {
                 users.entry(e.source.clone()).or_default().push((n.id.clone(), e.id));
             }

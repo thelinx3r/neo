@@ -7,7 +7,8 @@ use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeK
 use neodag::project::{LOOK, LOOSE};
 use neodag::{EdgeId, Mode, NodeId};
 
-use super::{Ask, Dragged, Intent, Path, ThumbKey, View, block_menu, block_tools, click_block, drop_into, want_thumb};
+use super::face::{self, Face};
+use super::{Ask, Dragged, Intent, Path, View, block_menu, block_tools, click_block, drop_into};
 use crate::actions::Action;
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
@@ -173,8 +174,8 @@ fn step(
         painter.circle_filled(c, 2.5, t.text_faint);
     }
     let pic = Rect::from_min_size(pos2(rect.left() + 24.0, rect.top() + 4.0), vec2(46.0, ROW - 8.0));
-    widgets::thumb(ui, want_thumb(view, ThumbKey::Block(path.clone()), out), pic, 4, !on);
-    ui.painter().circle_filled(pic.left_bottom() + vec2(5.0, -5.0), 3.0, view.color(&p.node.id));
+    let face = Face::block(view, path);
+    face.paint(ui, view, pic, 5, face::faint(on), out);
     let mut x = pic.right() + 7.0;
     if group {
         let r = Rect::from_center_size(pos2(x + 6.0, rect.center().y), Vec2::splat(18.0));
@@ -234,7 +235,7 @@ fn step(
     resp.context_menu(|ui| block_menu(ui, view, path, out));
     resp.dnd_set_drag_payload(Dragged::Block(path.clone()));
     if resp.dragged() {
-        super::library::ghost(ui, view, &ThumbKey::Block(path.clone()), name);
+        super::library::ghost(ui, view, &face, name);
         ui.painter().rect_filled(rect, t.radius, theme::fade(Color32::BLACK, 0.45));
     }
     if super::is_dragging(ui)

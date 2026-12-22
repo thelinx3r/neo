@@ -3,6 +3,7 @@
 
 #![expect(clippy::expect_used, reason = "a test that cannot go on should say why; clippy only knows this inside #[test] functions")]
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -560,14 +561,92 @@ fn everything_is_found_by_typing() {
     assert_eq!(h.state().document().look_name(), "Detective Noir");
 }
 
+/// The button of a group on the map.
+fn group(h: &Window, start: &str) -> egui::Rect {
+    h.get_by(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with(start))).rect()
+}
+
 #[test]
-fn an_item_picked_on_the_map_shows_in_the_inspector() {
+fn the_map_starts_with_named_groups_that_open() {
     let mut h = with("l.cyber_neon", Workspace::Overview);
+    let map = h.state().map();
+    assert_eq!(map.count(), h.state().document().library().nodes().count(), "everything is in some group");
+    assert!(map.groups().count() < 45, "few enough to take in at once");
+    assert!(h.query_by_label_contains("On the map:").is_none(), "nothing but groups at first");
     let look = h.state().document().look_rev();
-    let at = on_canvas(&h, rect(&h, Role::Button, "On the map: Detective Noir")).center();
+    let at = group(&h, "Presets: Cinematic").center();
+    click_at(&mut h, at);
+    h.run_steps(3);
+    // A click on an item looks into it, and leaves the look alone.
+    let at = rect(&h, Role::Button, "On the map: Detective Noir").center();
     click_at(&mut h, at);
     assert_eq!(h.state().selection().item.as_deref(), Some("l.detective_noir"));
-    assert_eq!(h.state().document().look_rev(), look, "looking at the library does not touch the look");
+    assert_eq!(h.state().map().focus(), Some("l.detective_noir"));
+    assert_eq!(h.state().document().look_rev(), look);
+}
+
+#[test]
+fn the_map_shows_what_a_preset_is_made_of_and_the_way_back() {
+    let mut h = with("l.cyber_neon", Workspace::Overview);
+    h.state_mut().show_on_map("l.cyber_neon");
+    h.run_steps(4);
+    // All of it, down to the basics, and nothing else.
+    let library = h.state().document().library();
+    let made_of: BTreeSet<String> =
+        library.descendants("l.cyber_neon").iter().filter_map(|id| library.node(id)).map(|n| n.name.clone()).collect();
+    let users: BTreeSet<String> =
+        library.ancestors("l.cyber_neon").iter().filter_map(|id| library.node(id)).map(|n| n.name.clone()).collect();
+    let shown: BTreeSet<String> = h
+        .query_all_by_label_contains("On the map: ")
+        .filter_map(|n| n.accesskit_node().label())
+        .map(|l| l.trim_start_matches("On the map: ").to_owned())
+        .collect();
+    assert_eq!(shown, made_of.union(&users).cloned().collect());
+    // Into a part, one step back, and back to everything.
+    let at = h.query_all_by_label("On the map: Scanlines").next().expect("a part").rect().center();
+    click_at(&mut h, at);
+    assert_eq!(h.state().map().focus(), Some("g.scanlines"));
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+    assert_eq!(h.state().map().focus(), Some("l.cyber_neon"));
+    assert_eq!(h.state().selection().item.as_deref(), Some("l.cyber_neon"));
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+    assert_eq!(h.state().map().focus(), None);
+    assert_eq!(h.state().selection().item, None);
+}
+
+#[test]
+fn the_parts_of_a_preset_fit_a_small_window_too() {
+    let mut h = with("l.cyber_neon", Workspace::Overview);
+    h.state_mut().show_on_map("l.cyber_neon");
+    h.set_size(vec2(760.0, 700.0));
+    h.run_steps(6);
+    let edge = rect(&h, Role::Image, "Your picture").left();
+    let parts: Vec<egui::Rect> = h.query_all_by_label_contains("On the map: ").map(|n| n.rect()).collect();
+    assert!(parts.len() > 5);
+    assert!(parts.iter().all(|r| r.right() <= edge && r.width() > 100.0), "none is cut off at {edge}: {parts:?}");
+}
+
+#[test]
+fn a_search_on_the_map_opens_what_it_finds() {
+    let mut h = with("l.cyber_neon", Workspace::Overview);
+    let at = h.get_by(|n| n.role() == Role::TextInput && n.placeholder().is_some_and(|p| p.contains("Search everything"))).rect().center();
+    click_at(&mut h, at);
+    write(&mut h, "halftone");
+    h.run_steps(3);
+    let n = h.state().map().count();
+    assert!((2..80).contains(&n), "{n}");
+    assert!(h.query_all_by_label_contains("On the map: ").count() == n, "all that was found is in sight");
+}
+
+#[test]
+fn every_way_to_see_the_map_shows_the_same_things() {
+    let mut h = with("l.cyber_neon", Workspace::Overview);
+    let n = h.state().map().count();
+    for shape in ["All at once", "Pictures"] {
+        let at = rect(&h, Role::RadioButton, shape).center();
+        click_at(&mut h, at);
+        assert_eq!(h.query_all_by_label_contains("On the map: ").count(), n, "{shape}");
+    }
 }
 
 // ------------------------------------------------------------------------------------------------

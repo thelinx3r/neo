@@ -13,9 +13,11 @@ use neodag::{Command, EdgeId, Value};
 
 use super::{Act, AgentState, Body, Choosing, Entry, Made, Pic, Want, art};
 use crate::doc::mode_label;
+use crate::glyphs;
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
 use crate::masks;
+use crate::panels::face::{self, Face};
 use crate::panels::{Intent, Peek, View, set_value};
 use crate::theme::{self, tokens};
 use crate::widgets;
@@ -392,9 +394,14 @@ fn row(ui: &mut Ui, m: &Moved, why: &str, view: &View<'_>, out: &mut Vec<Intent>
         ui.painter().rect_filled(r.expand2(vec2(4.0, 0.0)), 4.0, t.hover);
         out.push(Intent::Peek(Peek::Lit(m.path.clone())));
     }
-    let color = there.map_or(t.text_faint, |p| view.color(&p.node.id));
     let y = r.top() + 10.0;
-    ui.painter().circle_filled(pos2(r.left() + 6.0, y), 3.5, color);
+    let tile = Rect::from_center_size(pos2(r.left() + 7.0, y), Vec2::splat(15.0));
+    match there {
+        Some(p) => glyphs::tile(ui.painter(), &Face::block(view, &m.path).sign, tile, 4.0.into(), t.chrome, face::faint(p.edge.enabled)),
+        None => {
+            ui.painter().circle_filled(tile.center(), 3.5, t.text_faint);
+        }
+    }
     let value = match (m.from.as_str(), m.to.as_str()) {
         ("", to) => to.to_owned(),
         (from, to) => format!("{from} → {to}"),
@@ -403,7 +410,7 @@ fn row(ui: &mut Ui, m: &Moved, why: &str, view: &View<'_>, out: &mut Vec<Intent>
     let g = widgets::fit_text(ui, &value, font, t.text_dim, width * 0.45);
     let left = r.right() - g.size().x;
     ui.painter().galley(pos2(left, y - g.size().y / 2.0), g, t.text_dim);
-    let name = widgets::text_at(ui, pos2(r.left() + 18.0, y), &m.block, theme::semibold(11.5), t.text, (left - r.left() - 24.0) * 0.62);
+    let name = widgets::text_at(ui, pos2(r.left() + 20.0, y), &m.block, theme::semibold(11.5), t.text, (left - r.left() - 24.0) * 0.62);
     widgets::text_at(ui, pos2(name.right() + 7.0, y), &m.what, FontId::proportional(11.0), t.text_faint, left - name.right() - 12.0);
     let mut y = r.top() + 20.0;
     if let Some((a, b)) = m.range {

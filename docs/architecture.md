@@ -124,6 +124,11 @@ setting: its link is given a new range, and nothing else moves.
   per workspace; a layout that cannot be read is replaced by the original one.
 - `panels/`: one file per view. Each draws from a `View` and returns `Intent`s; none of them owns the graph.
   `block_tools` draws the eye, the light and the strength bar wherever a block appears.
+  `face.rs` decides how a thing is shown everywhere: things made of several effects by their picture, single
+  effects and basics by their sign, and pictures too small to tell apart by their sign too. `map/` holds the
+  Map's ways of showing the library: groups, the parts of one thing, all at once, and pictures.
+- `glyphs/`: the signs, drawn by our own code from lines and shapes (`cargo run -p neoset-studio --example signs`
+  makes a sheet of them). Every basic has its own; its colors are the effect's own colors.
 - `shelves.rs`: the library's four kinds (presets, blocks, effects, basics: levels 3 and up, 2, 1 and 0),
   their shelves, and the presets of the start screen.
 - `jobs.rs`, `app/render.rs`: the workers and what they are asked for. The interface never waits; a worker

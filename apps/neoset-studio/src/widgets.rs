@@ -31,12 +31,12 @@ pub fn pill_primary(ui: &mut Ui, text: impl Into<String>) -> Response {
 }
 
 fn pill_of(ui: &mut Ui, text: RichText, fill: Color32, line: Stroke) -> Response {
-    ui.scope(|ui| {
-        // A menu bar has tighter buttons; a pill needs room for its round ends.
-        ui.spacing_mut().button_padding = Vec2::new(12.0, 3.0);
-        ui.add(egui::Button::new(text).fill(fill).stroke(line).corner_radius(CornerRadius::same(255)).min_size(Vec2::new(0.0, 24.0)))
-    })
-    .inner
+    // A menu bar has tighter buttons; a pill needs room for its round ends.
+    let usual = std::mem::replace(&mut ui.spacing_mut().button_padding, Vec2::new(12.0, 3.0));
+    let button = egui::Button::new(text).fill(fill).stroke(line).corner_radius(CornerRadius::same(255)).min_size(Vec2::new(0.0, 24.0));
+    let r = ui.add(button.wrap_mode(egui::TextWrapMode::Extend));
+    ui.spacing_mut().button_padding = usual;
+    r
 }
 
 /// `text` cut with an ellipsis to fit `width`.
@@ -448,6 +448,11 @@ pub fn search(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> Respons
 
 /// Draws a picture to cover `rect`, cropped rather than stretched, with rounded corners.
 pub fn cover(p: &egui::Painter, tex: &TextureHandle, rect: Rect, radius: u8, tint: Color32) {
+    cover_in(p, tex, rect, CornerRadius::same(radius), tint);
+}
+
+/// The same with corners of their own.
+pub fn cover_in(p: &egui::Painter, tex: &TextureHandle, rect: Rect, radius: CornerRadius, tint: Color32) {
     let s = tex.size_vec2();
     if s.x < 1.0 || s.y < 1.0 || rect.width() < 1.0 || rect.height() < 1.0 {
         return;
@@ -455,7 +460,7 @@ pub fn cover(p: &egui::Painter, tex: &TextureHandle, rect: Rect, radius: u8, tin
     let k = (rect.width() / s.x).max(rect.height() / s.y);
     let part = vec2(rect.width() / (s.x * k), rect.height() / (s.y * k));
     let uv = Rect::from_center_size(pos2(0.5, 0.5), part);
-    p.add(egui::epaint::RectShape::filled(rect, CornerRadius::same(radius), tint).with_texture(tex.id(), uv));
+    p.add(egui::epaint::RectShape::filled(rect, radius, tint).with_texture(tex.id(), uv));
 }
 
 /// A picture of something, or a quiet placeholder until it is there.
