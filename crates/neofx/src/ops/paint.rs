@@ -338,6 +338,8 @@ pub fn brushwork(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let variation = p.f("variation").clamp(0.0, 1.0);
     let relief = p.f("relief").clamp(0.0, 1.0);
     let bare = p.f("bare").clamp(0.0, 1.0);
+    // How hard dry media are pressed into the paper's tooth, around the usual hand.
+    let push = 1.0 + 1.4 * (p.f("pressure").clamp(0.0, 1.0) - 0.5);
     let ground = p.color("ground");
     let follow = ctx.px(p.num("follow")).max(0.8);
     let seed = p.int("seed") as u64 ^ ctx.seed;
@@ -361,7 +363,7 @@ pub fn brushwork(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             break;
         }
         let strokes = lay_strokes(img, &l, &forms, ctx, &StrokePlan { medium, width, layer, length, detail, variation, bare, seed, calm });
-        paint_strokes(&mut canvas, w, h, &strokes, medium, ctx, seed);
+        paint_strokes(&mut canvas, w, h, &strokes, Touch { medium, push }, ctx, seed);
     }
 
     // Light rakes across the paint from the top left.
@@ -395,6 +397,13 @@ pub fn brushwork(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         }
         out(o, c[3])
     })
+}
+
+/// What marks the sheet, and how hard it is pressed.
+#[derive(Clone, Copy)]
+struct Touch {
+    medium: Medium,
+    push: f32,
 }
 
 struct StrokePlan {
@@ -579,7 +588,7 @@ fn trace(
 }
 
 /// Lays strokes over the canvas (colour and paint height), in order, a few rows at a time.
-fn paint_strokes(canvas: &mut [[f32; 4]], w: usize, h: usize, strokes: &[Stroke], medium: Medium, ctx: &Ctx, seed: u64) {
+fn paint_strokes(canvas: &mut [[f32; 4]], w: usize, h: usize, strokes: &[Stroke], touch: Touch, ctx: &Ctx, seed: u64) {
     const ROWS: usize = 48;
     let bands = h.div_ceil(ROWS);
     let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); bands];
@@ -598,7 +607,7 @@ fn paint_strokes(canvas: &mut [[f32; 4]], w: usize, h: usize, strokes: &[Stroke]
         let count = rows.len() / w;
         let mut near: Vec<[f32; 3]> = Vec::new();
         for &i in &buckets[band] {
-            stroke_rows(rows, w, top, count, &strokes[i as usize], medium, ctx, seed, &mut near);
+            stroke_rows(rows, w, top, count, &strokes[i as usize], touch, ctx, seed, &mut near);
         }
     });
 }
@@ -611,7 +620,7 @@ fn stroke_rows(
     top: usize,
     count: usize,
     s: &Stroke,
-    medium: Medium,
+    Touch { medium, push }: Touch,
     ctx: &Ctx,
     seed: u64,
     near: &mut Vec<[f32; 3]>,
@@ -734,7 +743,7 @@ fn stroke_rows(
                         let streak = 0.5 + 0.5 * hair.value2(f64::from(across) / (grain * 0.75) + lane, f64::from(along) / (grain * 9.0));
                         (0.30 * paper + 0.70 * streak, 0.26, 0.78)
                     };
-                    let cover = smoothstep(rough - give, rough + give, press * 0.86);
+                    let cover = smoothstep(rough - give, rough + give, press * push * 0.86);
                     for k in 0..3 {
                         let laid = if medium == Medium::Pencil {
                             // Pencil glazes: it darkens what is under it.
@@ -816,6 +825,7 @@ pub fn watercolour(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let light = p.f("light").clamp(0.0, 1.0);
     let margin = p.f("margin").clamp(0.0, 0.3);
     let splatter = p.f("splatter").clamp(0.0, 1.0);
+    let splash = p.f("splatter_size").clamp(0.3, 4.0);
     let paper = p.color("paper");
     let seed = p.int("seed") as u64 ^ ctx.seed;
     let (cw, ch) = (ctx.canvas[0] as f32, ctx.canvas[1] as f32);
@@ -863,7 +873,7 @@ pub fn watercolour(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let grain = f64::from(ctx.px(3.2).max(1.0));
     let cloud = f64::from(ctx.px(150.0).max(4.0));
     let brush = f64::from((short * 0.11).max(2.0));
-    let drops = Drops::of(img, ctx, seed ^ 0x1d, splatter);
+    let drops = Drops::of(img, ctx, seed ^ 0x1d, splatter, splash);
     map_xy(&pools, move |x, y, c| {
         let i = y * w + x;
         let (ax, ay) = (c2.ax(x) as f64, c2.ay(y) as f64);
@@ -900,6 +910,8 @@ pub fn watercolour(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             }
         }
         if let Some((col, a)) = drops.at(ax as f32 + 0.5, ay as f32 + 0.5) {
+            // Heavy splashes show on the bare sheet; the painting mostly drinks them.
+            let a = a * mix(1.0, 0.3 + 0.7 * smoothstep(0.70, 0.95, luma([o[0], o[1], o[2], 1.0])), (splash - 1.0).clamp(0.0, 1.0));
             for k in 0..3 {
                 o[k] *= mix(1.0, col[k], a);
             }
@@ -914,15 +926,17 @@ struct Drops {
     cell: f32,
     seed: u64,
     amount: f32,
+    /// How large they are, against the usual flick of the brush.
+    size: f32,
     small: Image,
     origin: [f32; 2],
 }
 
 impl Drops {
-    fn of(img: &Image, ctx: &Ctx, seed: u64, amount: f32) -> Self {
+    fn of(img: &Image, ctx: &Ctx, seed: u64, amount: f32, size: f32) -> Self {
         let cell = ctx.px(46.0).max(4.0);
         let small = if amount > 0.0 { blur::gaussian(img, ctx.px(10.0).max(1.0)) } else { Image::filled(1, 1, [1.0; 4]) };
-        Self { cell, seed, amount, small, origin: [ctx.origin[0] as f32, ctx.origin[1] as f32] }
+        Self { cell, seed, amount, size, small, origin: [ctx.origin[0] as f32, ctx.origin[1] as f32] }
     }
 
     fn at(&self, ax: f32, ay: f32) -> Option<([f32; 3], f32)> {
@@ -937,11 +951,19 @@ impl Drops {
                 if r(1) > self.amount * 0.55 {
                     continue;
                 }
-                let size = self.cell * (0.025 + 0.17 * r(2).powi(4));
+                let size = self.cell * (0.025 + 0.17 * r(2).powi(4)) * self.size;
                 let (x, y) = ((cx as f32 + r(3)) * self.cell, (cy as f32 + r(4)) * self.cell);
                 let (dx, dy) = (ax - x, ay - y);
-                let wob = 1.0 + 0.16 * noise::value2(f64::from(dx / size), f64::from(dy / size), self.seed ^ cx as u64);
-                let d = (dx * dx + dy * dy).sqrt() / (size * wob);
+                let far = (dx * dx + dy * dy).sqrt();
+                let mut wob = 1.0 + 0.16 * noise::value2(f64::from(dx / size), f64::from(dy / size), self.seed ^ cx as u64);
+                if self.size > 1.0 {
+                    // A heavy drop bursts where it lands: its rim runs out in a few fingers.
+                    let round = 2.6 / far.max(1e-3);
+                    let finger =
+                        noise::value2(f64::from(dx * round), f64::from(dy * round), self.seed ^ (cy as u64).rotate_left(17) ^ cx as u64);
+                    wob += (self.size - 1.0).min(1.0) * (0.75 * smoothstep(0.1, 0.8, finger) - 0.15);
+                }
+                let d = far / (size * wob);
                 if d < 1.0 {
                     let q = self.small.sample(x - self.origin[0], y - self.origin[1]);
                     let mut lab = rgb_to_oklab(q);

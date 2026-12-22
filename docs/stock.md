@@ -425,7 +425,7 @@ Calm, matte, magazine-ready tones with room to breathe.
 | **Silver Retention** `c.silver_retention` | Film | Muted → Punch → Texture Pop → Crushed Blacks | Strength | Skipping the bleach: low colour, hard contrast, metallic texture. |
 | **Tungsten 800** `c.tungsten_800` | Film | Cool → Teal Shadows → Red Halation → Contrast → Coarse Grain | Halation, Grain | A fast tungsten-balanced film at night: cool cast, red halation, coarse grain. |
 | **Vivid Slide 50** `c.vivid_slide` | Film | Punch → Vivid → Deep Sky → Lush Foliage → Crushed Blacks → Fine Grain | Contrast, Color | A saturated slide film: punchy contrast, deep blues, dense blacks. |
-| **Deep Space** `c.deep_space` | Generate | Even Light → Monochrome → Contrast → Colour Ramp → Night Sky (Screen) | Nebula, Stars | Nebulae in magenta, blue and gold, thick with stars. |
+| **Deep Space** `c.deep_space` | Generate | Even Light → Monochrome → Contrast → Colour Ramp → Night Sky (Screen) | Nebula, Stars, Star glow, Nebula brightness | Nebulae in magenta, blue and gold, thick with stars. |
 | **Melting Colours** `c.melting` | Glitch | Vivid → Melt Down → Colour Drag | Melt | Colours sliding and dripping down the frame. |
 | **Pixel Fall** `c.pixel_fall` | Glitch | Pixel Fall → Ember Ramp | Fall length | Pixels sorted into long falling streaks, in ember colours. |
 | **Rainbow Echo** `c.rainbow_echo` | Glitch | Darken → Rainbow Trails → Vivid | Trail | Rainbow afterimages trailing every edge. |
@@ -490,7 +490,7 @@ Calm, matte, magazine-ready tones with room to breathe.
 | **Contour Atlas** `c.contour_atlas` | Print | Contour Bands → Atlas Tints → Cold-Press Paper | Contour lines | Drawn as a relief map: contour lines over height tints. |
 | **Dot Inks** `c.dot_inks` | Print | Even Light → Clarity → Contrast → Halftone → Duotone | Dot size | Big printed dots of one ink over a flat bright field. |
 | **Fluoro Print** `c.fluoro_print` | Print | Simplify → Tone Stretch → Tone Bands → Fluoro Inks → Newsprint Stock | Misregistration | Simplified shapes printed in fluorescent orange and deep teal on newsprint. |
-| **Gold Leaf Mosaic** `c.gold_leaf_mosaic` | Print | Even Light → Colour Ramp → Clouds (Multiply) → Glass Tiles → Levels | Leaf size | Small squares of hammered gold leaf. |
+| **Gold Leaf Mosaic** `c.gold_leaf_mosaic` | Print | Even Light → Colour Ramp → Clouds (Multiply) → Glass Tiles → Levels | Leaf size, Shine | Small squares of hammered gold leaf. |
 | **Halftone Poster** `c.halftone_poster` | Print | Tone Stretch → Texture Pop → Poster Dots → Navy on Cream → Newsprint Stock | Dot size | Big navy halftone dots on cream newsprint. |
 | **Hand Tinted Print** `c.hand_tint` | Print | Even Light → Duotone → Vibrance → Split Tone | Colour | A black and white print washed over with thin colours by hand. |
 | **Instant Print** `c.instant_print` | Print | Faded Curves → Warm → Matte Fade → Soft Focus → Instant Mount | Mount | An instant print: soft, faded colour in a wide white mount. |
