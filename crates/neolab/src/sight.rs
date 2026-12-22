@@ -192,33 +192,25 @@ impl Sight {
         Self { tones, colours, texture, layout, presence }
     }
 
+    /// How much colour there is (mean chroma): 0 for black and white, 0.1 and more for a vivid one.
+    pub fn colourfulness(&self) -> f32 {
+        self.colours[6]
+    }
+
     /// How different two pictures look: about 1 for two unrelated looks of the same photo.
     pub fn distance(&self, other: &Sight) -> f32 {
         fn gap(a: &[f32], b: &[f32]) -> f32 {
-            (a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f32>() / a.len().max(1) as f32).sqrt()
+            a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f32>() / a.len().max(1) as f32
         }
         let parts = [
-            gap(&self.tones, &other.tones) / TYPICAL[0],
-            gap(&self.colours, &other.colours) / TYPICAL[1],
-            gap(&self.texture, &other.texture) / TYPICAL[2],
-            gap(&self.layout, &other.layout) / TYPICAL[3],
-        ];
-        (parts.iter().map(|p| p * p).sum::<f32>() / 4.0).sqrt()
-    }
-
-    #[doc(hidden)]
-    pub fn parts(&self, other: &Sight) -> [f32; 4] {
-        fn gap(a: &[f32], b: &[f32]) -> f32 {
-            (a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f32>() / a.len().max(1) as f32).sqrt()
-        }
-        [
             gap(&self.tones, &other.tones),
             gap(&self.colours, &other.colours),
             gap(&self.texture, &other.texture),
             gap(&self.layout, &other.layout),
-        ]
+        ];
+        (parts.iter().zip(TYPICAL).map(|(p, t)| p / (t * t)).sum::<f32>() / 4.0).sqrt()
     }
 }
 
 /// The usual difference between two looks of the library in tones, colours, texture and layout.
-const TYPICAL: [f32; 4] = [0.2, 0.05, 0.05, 0.12];
+const TYPICAL: [f32; 4] = [0.19, 0.045, 0.057, 0.1];

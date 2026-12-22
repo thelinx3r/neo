@@ -22,7 +22,7 @@ use neodag::{Category, ParamSpec, Params, Value, catalog, project};
 use neofx::{Image, Renderer};
 
 use crate::sight::{self, Palette};
-use crate::{Result, picture, picture_of};
+use crate::{Result, is_frame, picture, picture_of};
 
 /// The control that moves a blend's drawing between its two looks.
 pub const STYLE: &str = "style";
@@ -46,7 +46,7 @@ const MOVES: &[&str] =
 
 /// One of the two looks.
 #[derive(Clone, Debug)]
-struct Side {
+pub(crate) struct Side {
     id: NodeId,
     name: String,
     /// The look without the frame at its end, when it has one.
@@ -117,10 +117,8 @@ impl Blend {
     /// Prepares the presets `a` and `b` of `library`, measured on `photo` (a small copy is made).
     pub fn new(library: &Graph, a: &str, b: &str, photo: &Image, renderer: &mut Renderer) -> Result<Self> {
         let small = Arc::new(photo.downscale(MEASURE_SIDE));
-        let a = Side::new(library, a, "first", &small, renderer)?;
-        let b = Side::new(library, b, "second", &small, renderer)?;
-        let usual = b.lateness >= a.lateness;
-        let mut blend = Self { a, b, b_on_top: usual };
+        let mut blend = Self::between(Side::first(library, a, &small, renderer)?, Side::second(library, b, &small, renderer)?);
+        let usual = blend.b_on_top;
         // Some looks lose the picture when they work on another one's result. Where the usual order
         // does and the other does not, the other it is.
         let mut clear = [0.0f32; 2];
@@ -131,6 +129,12 @@ impl Blend {
         }
         blend.b_on_top = if clear[1] > clear[0] + CLEARER { !usual } else { usual };
         Ok(blend)
+    }
+
+    /// A blend of two prepared sides, in the usual order.
+    pub(crate) fn between(a: Side, b: Side) -> Self {
+        let b_on_top = b.lateness >= a.lateness;
+        Self { a, b, b_on_top }
     }
 
     /// The names of the two looks.
@@ -273,6 +277,14 @@ fn ramp(p: &Palette) -> Edge {
 }
 
 impl Side {
+    pub(crate) fn first(g: &Graph, id: &str, photo: &Arc<Image>, r: &mut Renderer) -> Result<Self> {
+        Self::new(g, id, "first", photo, r)
+    }
+
+    pub(crate) fn second(g: &Graph, id: &str, photo: &Arc<Image>, r: &mut Renderer) -> Result<Self> {
+        Self::new(g, id, "second", photo, r)
+    }
+
     /// `which` names the side in the ids of its private parts.
     fn new(g: &Graph, id: &str, which: &str, photo: &Arc<Image>, r: &mut Renderer) -> Result<Self> {
         let node = g.node(id).cloned().ok_or_else(|| neodag::Error::NoNode(id.to_owned()))?;
@@ -372,11 +384,6 @@ fn split_frame(g: &Graph, node: &mut Node, values: &Params, frame: &mut Vec<Edge
     }
 }
 
-fn is_frame(g: &Graph, id: &str) -> bool {
-    let ops = g.genesis_ops(id);
-    !ops.is_empty() && ops.iter().all(|o| o == "border")
-}
-
 /// The steps of a look that only change colours, in order, with their settings fixed.
 fn recolours(g: &Graph, node: &Node, values: &Params, out: &mut Vec<Edge>) {
     let only_colour =
@@ -399,11 +406,11 @@ fn recolours(g: &Graph, node: &Node, values: &Params, out: &mut Vec<Edge>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::{difference, photo, presets};
+    use crate::tests::{difference, ids, photo};
 
     /// Pairs from all over the library, whatever presets it holds.
     fn pairs(g: &Graph) -> Vec<(NodeId, NodeId)> {
-        let ids = presets(g);
+        let ids = ids(g);
         (0..8).map(|i| (ids[i * 7 % ids.len()].clone(), ids[(i * 11 + 3) % ids.len()].clone())).filter(|(a, b)| a != b).collect()
     }
 
@@ -435,7 +442,7 @@ mod tests {
         let photo = photo(120);
         let mut r = Renderer::default();
         // A look all in one palette hands it to any other.
-        let ids = presets(&g);
+        let ids = ids(&g);
         let mut toned = ids.iter().filter(|id| {
             let p = sight::palette(&picture_of(&g, id, &photo, &mut Renderer::default()).expect("picture"));
             p.fit > 0.9
@@ -457,7 +464,7 @@ mod tests {
     fn a_blend_stays_on_its_pad_after_it_is_opened() {
         let g = neodag::stock::graph().expect("stock");
         let photo = photo(80);
-        let ids = presets(&g);
+        let ids = ids(&g);
         let blend = Blend::new(&g, &ids[0], &ids[ids.len() / 2], &photo, &mut Renderer::default()).expect("blend");
         let mut look = blend.look(&g, At::MIDDLE).expect("look");
         assert_eq!(place(&look), Some(At::MIDDLE));

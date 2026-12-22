@@ -13,8 +13,12 @@
 #![forbid(unsafe_code)]
 
 pub mod blend;
+mod dice;
+pub mod explore;
 pub mod sight;
+pub mod words;
 
+use neodag::graph::{Node, Origin};
 use neodag::{Graph, Params, project};
 use neofx::{Ctx, Image, RenderError, Renderer};
 use std::sync::Arc;
@@ -67,6 +71,20 @@ pub fn picture_of(g: &Graph, id: &str, photo: &Arc<Image>, renderer: &mut Render
     Ok(renderer.render(g, id, &Params::default(), photo, &Ctx::look(photo))?)
 }
 
+/// The presets of a library: its finished looks and those people saved.
+pub fn presets(library: &Graph) -> impl Iterator<Item = &Node> {
+    library
+        .composites()
+        .into_iter()
+        .filter(|n| n.part_of.is_none() && !project::is_project(&n.id) && (n.origin == Origin::User || library.level(&n.id) >= 3))
+}
+
+/// Whether the node only puts a frame around the picture.
+pub(crate) fn is_frame(g: &Graph, id: &str) -> bool {
+    let ops = g.genesis_ops(id);
+    !ops.is_empty() && ops.iter().all(|o| o == "border")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,8 +95,8 @@ mod tests {
     }
 
     /// The presets of a library, by id.
-    pub fn presets(g: &Graph) -> Vec<String> {
-        g.composites().into_iter().filter(|n| g.level(&n.id) >= 3 && n.part_of.is_none()).map(|n| n.id.clone()).collect()
+    pub fn ids(g: &Graph) -> Vec<String> {
+        presets(g).map(|n| n.id.clone()).collect()
     }
 
     /// Mean difference of two pictures.
