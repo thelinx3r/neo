@@ -21,25 +21,22 @@ pub const PANEL_MARGIN: i8 = 10;
 /// A pill button with an outline.
 pub fn pill(ui: &mut Ui, text: impl Into<String>) -> Response {
     let t = tokens();
-    ui.add(
-        egui::Button::new(RichText::new(text.into()).color(t.text))
-            .fill(Color32::TRANSPARENT)
-            .stroke(Stroke::new(1.0, t.field_border))
-            .corner_radius(CornerRadius::same(255))
-            .min_size(Vec2::new(0.0, 24.0)),
-    )
+    pill_of(ui, RichText::new(text.into()).color(t.text), Color32::TRANSPARENT, Stroke::new(1.0, t.field_border))
 }
 
 /// A filled accent pill (the one button that does what a dialog or panel is for).
 pub fn pill_primary(ui: &mut Ui, text: impl Into<String>) -> Response {
     let t = tokens();
-    ui.add(
-        egui::Button::new(RichText::new(text.into()).color(t.accent_text))
-            .fill(t.accent)
-            .stroke(Stroke::NONE)
-            .corner_radius(CornerRadius::same(255))
-            .min_size(Vec2::new(0.0, 24.0)),
-    )
+    pill_of(ui, RichText::new(text.into()).color(t.accent_text), t.accent, Stroke::NONE)
+}
+
+fn pill_of(ui: &mut Ui, text: RichText, fill: Color32, line: Stroke) -> Response {
+    ui.scope(|ui| {
+        // A menu bar has tighter buttons; a pill needs room for its round ends.
+        ui.spacing_mut().button_padding = Vec2::new(12.0, 3.0);
+        ui.add(egui::Button::new(text).fill(fill).stroke(line).corner_radius(CornerRadius::same(255)).min_size(Vec2::new(0.0, 24.0)))
+    })
+    .inner
 }
 
 /// `text` cut with an ellipsis to fit `width`.
@@ -254,11 +251,11 @@ pub fn setting(ui: &mut Ui, row: &Row<'_>, salt: impl std::hash::Hash + std::fmt
     ui.push_id((&row.spec.key, salt), |ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
         ui.horizontal(|ui| {
-            ui.set_min_height(20.0);
+            ui.set_min_height(18.0);
             let right = if row.marker == Marker::None { 0.0 } else { 18.0 };
             let value_w = if numeric { 58.0 } else { 96.0 };
             let name_w = (width - value_w - right - 26.0).max(40.0);
-            let (r, label) = ui.allocate_exact_size(vec2(name_w, 20.0), Sense::click());
+            let (r, label) = ui.allocate_exact_size(vec2(name_w, 18.0), Sense::click());
             text_at(ui, r.left_center(), row.name, FontId::proportional(12.0), t.text, name_w);
             let label = if row.spec.help.is_empty() { label } else { label.on_hover_text(tr(&row.spec.help)) };
             out.label = Some(label);
@@ -344,7 +341,7 @@ pub fn setting(ui: &mut Ui, row: &Row<'_>, salt: impl std::hash::Hash + std::fmt
     });
     let area = Rect::from_min_max(start, pos2(start.x + width, ui.cursor().min.y));
     out.hovered = ui.rect_contains_pointer(area);
-    ui.add_space(if numeric { 5.0 } else { 6.0 });
+    ui.add_space(if numeric { 4.0 } else { 6.0 });
     out
 }
 
@@ -471,6 +468,24 @@ pub fn thumb(ui: &Ui, tex: Option<&TextureHandle>, rect: Rect, radius: u8, dim: 
     }
 }
 
+/// Slow at both ends: `x` from 0 to 1.
+pub fn ease(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// `after` over `before`, up to `split` of the width (0: all before, 1: all after), with a line
+/// where they meet. Both fill `rect`.
+pub fn reveal(p: &egui::Painter, before: &TextureHandle, after: &TextureHandle, rect: Rect, radius: u8, split: f32) {
+    cover(p, before, rect, radius, Color32::WHITE);
+    let x = rect.left() + rect.width() * split;
+    let part = Rect::from_min_max(rect.min, pos2(x, rect.bottom()));
+    cover(&p.with_clip_rect(part.intersect(p.clip_rect())), after, rect, radius, Color32::WHITE);
+    if split > 0.0 && split < 1.0 {
+        p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.5, theme::fade(Color32::WHITE, 0.9)));
+    }
+}
+
 /// A darkening from clear at the top of `rect` to `alpha` at its bottom, for words on pictures.
 pub fn scrim(p: &egui::Painter, rect: Rect, alpha: f32) {
     let mut m = egui::Mesh::default();
@@ -480,6 +495,24 @@ pub fn scrim(p: &egui::Painter, rect: Rect, alpha: f32) {
     }
     m.add_triangle(0, 1, 2);
     m.add_triangle(0, 2, 3);
+    p.add(m);
+}
+
+/// The same with round lower corners, for cards.
+pub fn scrim_round(p: &egui::Painter, rect: Rect, alpha: f32, radius: u8) {
+    let r = f32::from(radius);
+    let at = |y: f32| Color32::from_black_alpha((alpha * 255.0 * ((y - rect.top()) / rect.height()).clamp(0.0, 1.0)) as u8);
+    let mut pts = vec![rect.left_top(), rect.right_top()];
+    for (c, from) in [(pos2(rect.right() - r, rect.bottom() - r), 0.0f32), (pos2(rect.left() + r, rect.bottom() - r), 0.25)] {
+        pts.extend((0..=8).map(|i| c + Vec2::angled((from + 0.25 * i as f32 / 8.0) * std::f32::consts::TAU) * r));
+    }
+    let mut m = egui::Mesh::default();
+    for q in &pts {
+        m.colored_vertex(*q, at(q.y));
+    }
+    for i in 1..pts.len() as u32 - 1 {
+        m.add_triangle(0, i, i + 1);
+    }
     p.add(m);
 }
 
@@ -520,6 +553,8 @@ pub fn menu_line(ui: &mut Ui, icon: Option<Icon>, text: &str, shortcut: &str, en
         b = b.shortcut_text(shortcut.to_owned());
     }
     let r = ui.add_enabled(enabled, b);
+    // Without the spaces that make room for the icon.
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
     if let Some(i) = icon {
         let at = Rect::from_center_size(pos2(r.rect.left() + 14.0, r.rect.center().y), Vec2::splat(13.0));
         icons::paint(ui.painter(), i, at, if enabled { t.icon } else { t.text_faint });
@@ -548,22 +583,22 @@ pub fn name_field(
     let t = tokens();
     let id = ui.scope_id().with(("name", salt));
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| now.to_owned());
-    let r = ui
-        .scope(|ui| {
-            let v = ui.visuals_mut();
-            v.text_edit_bg_color = Some(Color32::TRANSPARENT);
-            v.widgets.inactive.bg_stroke = Stroke::NONE;
-            v.widgets.hovered.bg_stroke = Stroke::new(1.0, t.field_border);
-            ui.add_sized(
-                [width, 24.0],
-                egui::TextEdit::singleline(&mut text)
-                    .id(id.with("edit"))
-                    .font(font)
-                    .hint_text(RichText::new(hint).color(t.text_faint))
-                    .margin(egui::Margin::symmetric(4, 3)),
-            )
-        })
-        .inner
+    // The field reaches a little to the left, so that its words line up with what is under them.
+    let (room, _) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
+    let mut field = ui.new_child(egui::UiBuilder::new().max_rect(room.with_min_x(room.left() - 4.0)));
+    let v = field.visuals_mut();
+    v.text_edit_bg_color = Some(Color32::TRANSPARENT);
+    v.widgets.inactive.bg_stroke = Stroke::NONE;
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, t.field_border);
+    let r = field
+        .add_sized(
+            [width + 4.0, 24.0],
+            egui::TextEdit::singleline(&mut text)
+                .id(id.with("edit"))
+                .font(font)
+                .hint_text(RichText::new(hint).color(t.text_faint))
+                .margin(egui::Margin::symmetric(4, 3)),
+        )
         .on_hover_text(tr("Click to rename"));
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(id, text));

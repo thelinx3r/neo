@@ -12,6 +12,7 @@ use crate::actions::Action;
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
 use crate::panels::Intent;
+use crate::samples::Sample;
 use crate::theme::{self, tokens};
 use crate::widgets;
 use crate::workspace::{self, Pane, Workspace};
@@ -29,6 +30,12 @@ fn labelled_item(ui: &mut egui::Ui, a: Action, label: &str, enabled: bool, out: 
     if ui.add_enabled(enabled, b).on_hover_text(tr(info.help)).clicked() {
         out.push(Intent::Act(a));
         ui.close();
+    }
+}
+
+fn sample_items(ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+    for s in Sample::ALL {
+        menu_item(ui, Action::Sample(s), true, out);
     }
 }
 
@@ -113,9 +120,9 @@ impl Studio {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add_space(8.0);
                 ui.menu_button(RichText::new(&self.panels.picture.name).color(t.text_dim), |ui| {
-                    for a in [Action::OpenImage, Action::SampleScene, Action::SampleChart] {
-                        menu_item(ui, a, true, out);
-                    }
+                    menu_item(ui, Action::OpenImage, true, out);
+                    ui.separator();
+                    sample_items(ui, out);
                 })
                 .response
                 .on_hover_text(tr("The picture you work on. Drop any picture on the window to change it."));
@@ -130,8 +137,7 @@ impl Studio {
             menu_item(ui, Action::OpenImage, true, out);
             menu_item(ui, Action::Open, true, out);
             ui.menu_button(tr("Built-in Pictures"), |ui| {
-                menu_item(ui, Action::SampleScene, true, out);
-                menu_item(ui, Action::SampleChart, true, out);
+                sample_items(ui, out);
             });
             ui.separator();
             menu_item(ui, Action::NewLook, true, out);
@@ -257,10 +263,7 @@ impl Studio {
                 ui.label(small(format!("{} × {} px", self.picture.width, self.picture.height)));
                 if let Some(took) = self.panels.picture.took {
                     widgets::bar_divider(ui);
-                    let text = trf(
-                        "{q}, {ms} ms",
-                        &[("q", tr(self.panels.picture.render_quality().label())), ("ms", &format!("{:.0}", took.as_secs_f64() * 1000.0))],
-                    );
+                    let text = trf("{ms} ms", &[("ms", &format!("{:.0}", took.as_secs_f64() * 1000.0))]);
                     ui.label(small(text));
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -334,7 +337,7 @@ impl Studio {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
         let elapsed = self.started.elapsed();
-        let settled = self.render.is_settled() && elapsed > Duration::from_secs(3);
+        let settled = self.render.is_settled() && !self.dialogs.is_moving() && elapsed > Duration::from_secs(3);
         if !(settled || elapsed > Duration::from_secs(150)) || self.screenshot_requested {
             return;
         }

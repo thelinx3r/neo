@@ -217,11 +217,11 @@ pub fn shelf_order(name: &str) -> usize {
     if name == OWN {
         return 0;
     }
-    if name == SIGNATURE {
-        return 1;
-    }
     if let Some(i) = SHELVES.iter().position(|s| s.name == name) {
-        return 2 + i;
+        return 1 + i;
+    }
+    if name == SIGNATURE {
+        return 19;
     }
     20 + Category::ALL.iter().position(|c| c.label() == name).unwrap_or(9)
 }

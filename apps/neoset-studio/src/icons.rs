@@ -78,11 +78,11 @@ pub fn paint(p: &Painter, icon: Icon, r: Rect, color: Color32) {
             }
         }
         Icon::Light => {
-            // A lamp shining down.
-            line(&[(5.2, 6.4), (6.4, 2.2), (9.6, 2.2), (10.8, 6.4), (5.2, 6.4)]);
-            line(&[(4.4, 9.0), (2.6, 13.4)]);
-            line(&[(8.0, 9.0), (8.0, 13.8)]);
-            line(&[(11.6, 9.0), (13.4, 13.4)]);
+            // A light bulb.
+            arc(8.0, 6.4, 4.3, PI * 0.76, PI * 2.24);
+            line(&[(4.95, 9.4), (6.1, 10.9), (9.9, 10.9), (11.05, 9.4)]);
+            line(&[(6.3, 12.6), (9.7, 12.6)]);
+            line(&[(7.1, 14.2), (8.9, 14.2)]);
         }
         Icon::Diamond | Icon::DiamondFull => {
             let pts = vec![at(8.0, 3.2), at(12.8, 8.0), at(8.0, 12.8), at(3.2, 8.0)];
@@ -259,6 +259,22 @@ pub fn button(ui: &mut Ui, icon: Icon, side: f32, name: &str, weight: Weight) ->
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
     in_place(ui, icon, rect, &resp, name, weight);
     resp.on_hover_text(name)
+}
+
+/// A button with an icon and a word beside it.
+pub fn worded(ui: &mut Ui, icon: Icon, word: &str, tip: &str, on: bool) -> Response {
+    let t = tokens();
+    let ink = if on { t.accent_text } else { t.text_dim };
+    let g = ui.painter().layout_no_wrap(word.to_owned(), egui::FontId::proportional(12.0), ink);
+    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 34.0, 24.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, word));
+    let hot = resp.hovered() || resp.has_focus();
+    let fill = if on { t.accent } else { theme::fade(Color32::WHITE, if hot { 0.10 } else { 0.0 }) };
+    ui.painter().rect_filled(rect, CornerRadius::same(t.radius), fill);
+    let ink = if hot && !on { t.text } else { ink };
+    paint(ui.painter(), icon, Rect::from_center_size(pos2(rect.left() + 15.0, rect.center().y), Vec2::splat(15.0)), ink);
+    ui.painter().galley_with_override_text_color(pos2(rect.left() + 26.0, rect.center().y - g.size().y / 2.0), g, ink);
+    resp.on_hover_text(tip)
 }
 
 /// [`button`] at a given place, taking no room in the layout.
