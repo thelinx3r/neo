@@ -102,7 +102,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Payload(s) => write!(f, "plug-in payload: {s}"),
-            Error::Mode(m) => write!(f, "colour mode {m} is not supported (RGB, indexed, grayscale and duotone are)"),
+            Error::Mode(m) => write!(f, "color mode {m} is not supported (RGB, indexed, grayscale and duotone are)"),
             Error::Buffer(s) => write!(f, "pixel buffer: {s}"),
             Error::Params(s) => write!(f, "parameters: {s}"),
             Error::Render(s) => write!(f, "render: {s}"),

@@ -6,13 +6,14 @@
 //! `NODES` is as in `picture_sheet`: ids with commas, or `*` for every preset. For each control it prints
 //! the mean change in percent on the picture where it does the most: from end to end, and from the
 //! preset as designed down to the lowest and up to the highest setting. With `--strips`, that picture at
-//! the lowest, designed and highest setting is written side by side.
+//! the lowest, designed and highest setting is written side by side. A gray `NAME-subject.png` beside a
+//! picture `NAME.…`, white where the subject is, is its subject.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use neodag::{Graph, Params, Value, io, stock};
-use neofx::{Ctx, Image, Renderer, files};
+use neofx::{Ctx, Image, Matte, Renderer, files};
 
 fn library() -> Result<Graph, String> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neodag/stock");
@@ -63,8 +64,16 @@ fn run() -> Result<(), String> {
     let g = library()?;
     let mut loaded = Vec::new();
     for p in pictures {
-        let img = Arc::new(files::read(Path::new(p)).map_err(|e| format!("{p}: {e}"))?.downscale(side));
-        loaded.push((Path::new(p).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), img));
+        let path = Path::new(p);
+        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut img = files::read(path).map_err(|e| format!("{p}: {e}"))?.downscale(side);
+        let outline = path.with_file_name(format!("{name}-subject.png"));
+        if outline.exists() {
+            let gray = files::read(&outline).map_err(|e| format!("{}: {e}", outline.display()))?;
+            let subject = Matte::new(gray.width, gray.height, gray.data.iter().map(|c| c[0]).collect());
+            img = img.with_subject(Some(Arc::new(subject)));
+        }
+        loaded.push((name, Arc::new(img)));
     }
     let mut r = Renderer::default();
     println!("{:<28}{:<22}{:>8}{:>8}{:>8}  picture", "preset", "control", "ends", "down", "up");

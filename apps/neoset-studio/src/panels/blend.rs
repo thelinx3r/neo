@@ -398,7 +398,7 @@ fn pad(ui: &mut Ui, st: &mut BlendState, view: &View<'_>, at: At, sides: &Sides,
         let text = if style == colours {
             style
         } else {
-            trf("{style}  ·  in the colours of {colours}", &[("style", &style), ("colours", &colours)])
+            trf("{style}  ·  in the colors of {colors}", &[("style", &style), ("colors", &colours)])
         };
         let text = text.chars().take(1).flat_map(char::to_uppercase).chain(text.chars().skip(1)).collect::<String>();
         ui.add(egui::Label::new(RichText::new(text).font(theme::semibold(13.0)).color(t.text)).truncate());
@@ -480,8 +480,8 @@ fn end(ui: &Ui, st: &BlendState, shape: &Place, c: Pos2, i: usize, at: At, sides
     let name = match i {
         0 => a.clone(),
         1 => b.clone(),
-        2 => trf("{style} in the colours of {colours}", &[("style", b), ("colours", a)]),
-        _ => trf("{style} in the colours of {colours}", &[("style", a), ("colours", b)]),
+        2 => trf("{style} in the colors of {colors}", &[("style", b), ("colors", a)]),
+        _ => trf("{style} in the colors of {colors}", &[("style", a), ("colors", b)]),
     };
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     let grow = ui.ctx().animate_bool_with_time(resp.id.with("grow"), resp.hovered(), 0.1);
@@ -529,7 +529,7 @@ fn names(ui: &mut Ui, st: &mut BlendState, area: Rect, shape: &Place, sides: &Si
         let x = c.x + half + 14.0;
         let room = area.right() - x;
         line(ui, pos2(x, y), Align2::LEFT_TOP, style, theme::semibold(12.0), t.text, room);
-        let text = trf("in the colours of {name}", &[("name", colours)]);
+        let text = trf("in the colors of {name}", &[("name", colours)]);
         line(ui, pos2(x, y + 17.0), Align2::LEFT_TOP, &text, FontId::proportional(11.0), t.text_dim, room);
     }
 }
@@ -700,7 +700,7 @@ fn choose(ui: &mut Ui, st: &mut BlendState, view: &View<'_>, out: &mut Vec<Inten
     let mut found: Vec<&neodag::Node> = neolab::presets(view.doc.library()).filter(|n| crate::shelves::matches(n, &q)).collect();
     found.sort_by_cached_key(|n| (!view.favourites.contains(&n.id), n.name.to_lowercase()));
     if found.is_empty() {
-        widgets::empty(ui, tr("Nothing by that name"), tr("Try another word: a mood, a colour, a material."));
+        widgets::empty(ui, tr("Nothing by that name"), tr("Try another word: a mood, a color, a material."));
         return;
     }
     let ids: Vec<NodeId> = found.into_iter().map(|n| n.id.clone()).collect();

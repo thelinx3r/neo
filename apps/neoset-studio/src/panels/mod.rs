@@ -11,6 +11,7 @@ pub mod library;
 pub mod map;
 pub mod nodes;
 pub mod picture;
+pub mod placing;
 pub mod steps;
 pub mod subject;
 pub mod timeline;
@@ -664,7 +665,7 @@ pub fn item_menu(ui: &mut Ui, view: &View<'_>, id: &str, out: &mut Vec<Intent>) 
     line(
         ui,
         if starred { Icon::StarFull } else { Icon::Star },
-        if starred { "Remove from favourites" } else { "Add to favourites" },
+        if starred { "Remove from favorites" } else { "Add to favorites" },
         "",
         Intent::Favourite(id.to_owned()),
     );

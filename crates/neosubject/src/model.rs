@@ -45,7 +45,7 @@ impl Model {
 
     /// Whose work it is, for the download dialog and the credits.
     pub fn credit(self) -> &'static str {
-        "BiRefNet by Peng Zheng and others, MIT licence"
+        "BiRefNet by Peng Zheng and others, MIT license"
     }
 
     /// The SHA-256 of the file. Anything else is not used.

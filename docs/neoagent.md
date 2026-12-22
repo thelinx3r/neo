@@ -31,7 +31,7 @@ service's bill is what counts.
   and *Haze*, a pad that moves two of them at once, and a few named places in between.
 - **At a block**: the star beside every block opens a small window right there. *Softer*, *Bolder*, *Three
   Alternatives*, or your own words, about that block alone.
-- **Show a picture** whose colours, light and mood you like, and let it work towards that.
+- **Show a picture** whose colors, light and mood you like, and let it work towards that.
 - **When a wish can mean two things** it shows both on your photo and lets you pick.
 
 Every change is a card: what moved, by how much and why, how the picture was before, an *amount* to keep only
@@ -49,7 +49,7 @@ It speaks up by itself only if you switch *Suggest things by itself* on.
   never written into projects, presets or settings.
 - **Your photo** is sent only after you allow it, once for each photo or always. The service gets a small copy
   (at most 1024 pixels wide or high), without the file's name, place or other details. If you say no, NeoAgent works from
-  measurements such as light, contrast and colours.
+  measurements such as light, contrast and colors.
 - **Your words, the look's settings and the library's names** go with each request. NeoSet has no server in
   between.
 - **The model** cannot open files, run programs or reach the network. It can only ask NeoSet to try, show or
@@ -72,7 +72,7 @@ conversations.
 - `change`: the small language the model writes edits in. Everything is checked against the library, with errors
   that say what would be right, so the model can correct itself. Edits are made on a copy with the same commands
   a person's clicks use.
-- `measure`: what a render looks like, in numbers: light, contrast, colour, detail, and how much changed. The model
+- `measure`: what a render looks like, in numbers: light, contrast, color, detail, and how much changed. The model
   gets these with each draft and the drafts are compared, so three directions are three different ones.
 - `panel`: controls made for a wish, as ordinary macros of the look.
 - `connect`: the services. Claude through Anthropic's own Rust library, Gemini through Google's Interactions

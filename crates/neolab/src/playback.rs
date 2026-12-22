@@ -247,7 +247,7 @@ impl Impact {
         let [dark, middle, light] = self.zones;
         let most = |x: f32, a: f32, b: f32| x > 1.7 * a.max(b);
         let place = if self.colour > 0.8 {
-            ", only in the colours"
+            ", only in the colors"
         } else if self.area < 0.3 {
             ", in a few places"
         } else if most(dark, middle, light) {
@@ -362,7 +362,7 @@ mod tests {
             r.render(&g, op, &v, &shot, &neofx::Ctx::look(&shot)).expect("render")
         };
         let grey = after("g.saturation", "amount", -1.0);
-        assert!(Impact::between(&shot, &grey).says().contains("only in the colours"), "{}", Impact::between(&shot, &grey).says());
+        assert!(Impact::between(&shot, &grey).says().contains("only in the colors"), "{}", Impact::between(&shot, &grey).says());
         let bright = after("g.exposure", "ev", 3.0);
         assert!(Impact::between(&shot, &bright).amount > Impact::between(&shot, &grey).amount);
         assert_eq!(Impact::between(&shot, &shot).says(), "Barely visible on this photo");

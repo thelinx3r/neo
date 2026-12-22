@@ -380,7 +380,7 @@ impl Studio {
                 if art::button(ui, tr("Show It"), None, true).clicked() {
                     answer = Some(true);
                 }
-                let tip = tr("NeoAgent works from measurements such as light, contrast and colours. It will be less apt.");
+                let tip = tr("NeoAgent works from measurements such as light, contrast and colors. It will be less apt.");
                 if widgets::pill(ui, tr("Without the Photo")).on_hover_text(tip).clicked() {
                     answer = Some(false);
                 }

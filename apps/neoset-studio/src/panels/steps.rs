@@ -193,8 +193,14 @@ fn step(
         }
         x += 18.0;
     }
-    let bar = (rect.width() * 0.16).clamp(22.0, 52.0);
+    // Where there is little room, the strength bar goes below the icons and leaves it to the name.
+    let narrow = rect.width() < 290.0;
+    let bar = if narrow { 0.0 } else { (rect.width() * 0.16).clamp(22.0, 52.0) };
     let end = block_tools(ui, view, path, rect, hot || selected, bar, out);
+    if narrow {
+        let r = Rect::from_min_size(pos2(rect.right() - 38.0, rect.bottom() - 6.0), vec2(34.0, 3.0));
+        super::strength_bar(ui, view, path, r, id.with("bar"));
+    }
     let ink = if on { t.text } else { t.text_faint };
     widgets::text_at(ui, pos2(x, rect.top() + 13.0), name, theme::semibold(12.0), ink, end - x);
     let mut sub = Vec::new();

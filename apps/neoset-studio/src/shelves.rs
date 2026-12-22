@@ -8,6 +8,7 @@
 //! | Effect | one effect, tuned and ready | level 1 |
 //! | Basic | a raw tool with every setting | level 0 (genesis) |
 
+use neodag::search::folded;
 use neodag::{Category, Node, Origin};
 
 use crate::panels::Facts;
@@ -68,7 +69,7 @@ impl Sort {
 }
 
 /// A stock preset stands on the shelf of its genre.
-const GENRES: [(&str, &str); 9] = neodag::stock::GENRES;
+const GENRES: [(&str, &str); 10] = neodag::stock::GENRES;
 
 /// The person's own presets.
 pub const OWN: &str = "Yours";
@@ -100,15 +101,16 @@ pub fn shelf_order(name: &str) -> usize {
     20 + Category::ALL.iter().position(|c| c.label() == name).unwrap_or(Category::ALL.len())
 }
 
-/// Whether `n` matches every word of `query` (already in lower case) by name, tag, family or what
-/// it says about itself.
+/// Whether `n` matches every word of `query` by name, tag, family or what it says about itself.
+/// British and American spellings find the same things.
 pub fn matches(n: &Node, query: &str) -> bool {
-    query.split_whitespace().all(|w| {
-        n.name.to_lowercase().contains(w)
-            || n.tags.iter().any(|t| t.contains(w))
-            || n.family.to_lowercase().contains(w)
-            || n.description.to_lowercase().contains(w)
-            || n.spec().is_some_and(|s| s.category.label().to_lowercase().contains(w))
+    let says = |t: &str, w: &str| folded(t).contains(w);
+    folded(query).split_whitespace().all(|w| {
+        says(&n.name, w)
+            || n.tags.iter().any(|t| says(t, w))
+            || says(&n.family, w)
+            || says(&n.description, w)
+            || n.spec().is_some_and(|s| says(s.category.label(), w))
     })
 }
 
@@ -134,6 +136,13 @@ mod tests {
     fn search_takes_every_word_in_any_order() {
         let g = neodag::stock::graph().expect("stock");
         let n = g.node("l.cyber_neon").expect("node");
-        assert!(matches(n, "neon cyber") && matches(n, "city") && !matches(n, "neon watercolour"));
+        assert!(matches(n, "neon cyber") && matches(n, "city") && !matches(n, "neon watercolor"));
+    }
+
+    #[test]
+    fn search_takes_both_spellings() {
+        let g = neodag::stock::graph().expect("stock");
+        let n = g.node("l.watercolour_journal").expect("node");
+        assert!(matches(n, "Watercolour") && matches(n, "watercolor"));
     }
 }

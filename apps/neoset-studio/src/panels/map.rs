@@ -73,7 +73,7 @@ impl Whose {
             Whose::BuiltIn => "Built in",
             Whose::Mine => "Made by me",
             Whose::Changed => "Built in, changed by me",
-            Whose::Favourites => "Favourites",
+            Whose::Favourites => "Favorites",
             Whose::InLook => "Used in my look",
         }
     }

@@ -23,7 +23,7 @@ pub fn setting_line(s: &ParamSpec) -> String {
             let _ = write!(out, " one of {} = {default}", options.join("/"));
         }
         ParamKind::Color { default } => {
-            let _ = write!(out, " colour = {}", s.show(&neodag::Value::Color(*default)));
+            let _ = write!(out, " color = {}", s.show(&neodag::Value::Color(*default)));
         }
     }
     if !s.help.is_empty() {
@@ -122,7 +122,7 @@ pub fn sheet(g: &Graph, id: &str) -> Option<String> {
 }
 
 fn words(s: &str) -> BTreeSet<String> {
-    s.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| w.len() > 1).map(str::to_ascii_lowercase).collect()
+    neodag::search::folded(s).split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| w.len() > 1).map(str::to_owned).collect()
 }
 
 /// The library items whose id, name or tags come closest to `what`: rare words count most, and an

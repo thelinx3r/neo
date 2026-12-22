@@ -39,9 +39,9 @@ const CROWDED: usize = 40;
 /// A preset whose colours follow from its tones at least this well has a palette to lend.
 const PALETTE_FIT: f32 = 0.6;
 /// What the block that recolours a look is called, before the name of the palette's preset.
-const COLOURS_OF: &str = "Colours of";
+const COLOURS_OF: &str = "Colors of";
 /// What the block that turns all its hues is called.
-const TURNED: &str = "Turned colours";
+const TURNED: &str = "Turned colors";
 
 /// A preset, seen on the photo.
 #[derive(Clone, Debug)]
@@ -113,7 +113,7 @@ impl Kind {
     pub fn label(self) -> &'static str {
         match self {
             Kind::Settings => "Settings",
-            Kind::Colours => "Colours",
+            Kind::Colours => "Colors",
             Kind::Effects => "Effects",
             Kind::Mixes => "Mixes",
         }
@@ -732,7 +732,7 @@ fn place_for(g: &mut Graph, source: &str) -> Result<usize> {
 /// Whether a block is one that a grid added to change the look's colours.
 fn recolours(e: &Edge) -> bool {
     let label = e.label.as_deref().unwrap_or_default();
-    (e.source == "g.ramp" || e.source == "g.hue_shift") && (label.starts_with(COLOURS_OF) || label.ends_with(" colours"))
+    (e.source == "g.ramp" || e.source == "g.hue_shift") && (label.starts_with(COLOURS_OF) || label.ends_with(" colors"))
 }
 
 /// A palette of its own: a deep dark, a rich middle and a pale light that go together, and its name.
@@ -754,7 +754,7 @@ fn harmony(dice: &mut Dice) -> (String, [[f32; 3]; 5]) {
         [c[0].clamp(0.0, 1.0), c[1].clamp(0.0, 1.0), c[2].clamp(0.0, 1.0)]
     });
     let (a, b) = (words::hue_name(dark), words::hue_name(middle));
-    (if a == b { format!("{a} colours") } else { format!("{a} and {} colours", b.to_lowercase()) }, stops)
+    (if a == b { format!("{a} colors") } else { format!("{a} and {} colors", b.to_lowercase()) }, stops)
 }
 
 /// The block that recolours the whole look with `op`: the one an earlier grid added, or a new one.

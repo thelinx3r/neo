@@ -45,7 +45,7 @@ impl Cut {
 
 /// Closes holes smaller than a fiftieth of the subject and drops loose bits smaller than a
 /// two-hundredth.
-fn tidy(m: &Matte) -> Matte {
+pub(super) fn tidy(m: &Matte) -> Matte {
     let (w, h) = (m.width, m.height);
     let total = m.data.iter().filter(|a| **a >= 0.5).count();
     let mut data = m.data.clone();
@@ -133,7 +133,7 @@ pub(super) fn cover(d: f32) -> f32 {
 
 /// Whether to put a plain page around the cut-out.
 fn page(p: &Params) -> bool {
-    p.text("around") == "colour"
+    p.text("around") == "color"
 }
 
 /// Turns `colors` around the colour wheel so the first one suits the subject, keeping how they
@@ -142,7 +142,7 @@ pub(super) fn matched(img: &Image, p: &Params, colors: &mut [Rgb]) {
     let turn = match p.text("harmony") {
         "opposite" => 180.0,
         "matching" => 0.0,
-        "neighbour" => 40.0,
+        "neighbor" => 40.0,
         "triad" => 120.0,
         _ => return,
     };

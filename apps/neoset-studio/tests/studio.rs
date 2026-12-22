@@ -6,12 +6,13 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, vec2};
+use eframe::egui::{self, Vec2, vec2};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use neodag::project::{self, LOOK};
 use neodag::{EdgeId, Value};
+use neofx::ops::place::{Placement, subject_box};
 use neoset_studio::panels::Peek;
 use neoset_studio::panels::subject::Known;
 use neoset_studio::prefs::Home;
@@ -355,7 +356,7 @@ fn a_control_moves_the_picture_in_one_step_that_undo_takes_back() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let steps = h.state().document().history.len();
     let before = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon colour").center();
+    let at = rect(&h, Role::Slider, "Neon color").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     let after = values(h.state(), &[]);
     assert_ne!(after, before);
@@ -370,10 +371,10 @@ fn a_control_moves_the_picture_in_one_step_that_undo_takes_back() {
 #[test]
 fn a_slider_stays_under_the_hand_that_first_moves_it() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
-    let before = rect(&h, Role::Slider, "Neon colour");
+    let before = rect(&h, Role::Slider, "Neon color");
     drag(&mut h, before.center(), before.center() - vec2(40.0, 0.0));
     assert!(h.state().document().is_changed());
-    assert_eq!(rect(&h, Role::Slider, "Neon colour"), before);
+    assert_eq!(rect(&h, Role::Slider, "Neon color"), before);
 }
 
 #[test]
@@ -397,7 +398,7 @@ fn any_setting_becomes_a_control_with_a_click_on_its_diamond() {
 fn double_clicking_a_slider_puts_it_back() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let before = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon colour").center();
+    let at = rect(&h, Role::Slider, "Neon color").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     assert_ne!(values(h.state(), &[]), before);
     for pressed in [true, false, true, false] {
@@ -520,7 +521,7 @@ fn a_deleted_block_comes_back_with_undo() {
 fn any_version_on_the_timeline_is_a_click_away() {
     let mut h = studio(Options { open: Some("l.cyber_neon".into()), show: vec![Pane::Timeline], ..Options::default() });
     let start = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon colour").center();
+    let at = rect(&h, Role::Slider, "Neon color").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     click(&mut h, "Version: Opened Cyber Neon");
     assert_eq!(values(h.state(), &[]), start);
@@ -702,7 +703,7 @@ fn a_project_keeps_what_was_painted() {
 fn a_project_opens_with_its_look_and_its_whole_timeline() {
     let folder = Folder::new("project");
     let mut h = with("l.cyber_neon", Workspace::Simple);
-    let at = rect(&h, Role::Slider, "Neon colour").center();
+    let at = rect(&h, Role::Slider, "Neon color").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     let file = folder.0.join("cat.neoset");
     std::fs::write(&file, h.state().document().to_project(None)).expect("written");
@@ -731,4 +732,52 @@ fn own_presets_and_the_last_look_are_there_the_next_time() {
     assert!(h.state().document().library().nodes().any(|n| n.name == "Seaside"));
     click(&mut h, "Carry On Where You Left Off");
     assert_eq!(h.state().document().look_name(), "Seaside");
+}
+
+/// What the block that places the subject in the look has `key` set to.
+fn placed(s: &Studio, key: &str) -> f64 {
+    let g = s.document().graph();
+    let place = |p: &Vec<EdgeId>| project::node_at(g, p).is_some_and(|n| n.id == "g.place_subject");
+    let path = project::places(g, LOOK).into_iter().find(place).expect("a block that places the subject");
+    project::value_at(g, &path, Some(key)).and_then(|v| v.as_f64()).expect("a number")
+}
+
+#[test]
+fn the_subject_is_dragged_and_sized_on_the_picture() {
+    let mut h = with("l.sticker_pop", Workspace::Simple);
+    wait(&mut h, "the outline", |s| s.picture().subject.is_some());
+    h.run_steps(4);
+    assert_eq!((placed(h.state(), "x"), placed(h.state(), "y")), (0.0, 0.0));
+    let versions = h.state().document().history.len();
+    let (from, to) = (in_window(&h, 0.5, 0.6), in_window(&h, 0.6, 0.5));
+    drag(&mut h, from, to);
+    let (x, y) = (placed(h.state(), "x"), placed(h.state(), "y"));
+    assert!((x - 0.2).abs() < 0.02 && (y + 0.2).abs() < 0.02, "a tenth of the picture across and up: {x} {y}");
+    assert_eq!(h.state().document().history.len(), versions + 1, "one drag is one step");
+    press(&mut h, CTRL, egui::Key::Z);
+    assert_eq!((placed(h.state(), "x"), placed(h.state(), "y")), (0.0, 0.0));
+    // Near the middle of the picture it catches: a few points more or less end up the same.
+    let photo = h.state().picture();
+    let at = photo.subject.as_ref().and_then(|m| subject_box(m)).expect("a subject");
+    let mut p = neodag::Params::default();
+    for (k, v) in [("fill", 0.8), ("room", 90.0), ("size", 1.0)] {
+        p.set(k, Value::Num(v));
+    }
+    let now = Placement::new(&at, photo.width, photo.height, &p, &neofx::Ctx::look(photo));
+    let shown = |h: &Window, x: f32, y: f32| {
+        let photo = h.state().picture();
+        in_window(h, x / photo.width as f32, y / photo.height as f32)
+    };
+    let off = in_window(&h, 0.5, 0.5) - shown(&h, now.centre[0], now.centre[1]);
+    let mut ends = Vec::new();
+    for near in [-4.0, 4.0] {
+        drag(&mut h, from, from + off + Vec2::splat(near));
+        ends.push((placed(h.state(), "x"), placed(h.state(), "y")));
+        press(&mut h, CTRL, egui::Key::Z);
+    }
+    assert!((ends[0].0 - ends[1].0).abs() < 1e-3 && (ends[0].1 - ends[1].1).abs() < 1e-3, "{ends:?}");
+    // The upper right corner, halfway in to what the photo cuts off at the lower left.
+    let (corner, pivot) = (shown(&h, now.centre[0] + now.half[0], now.centre[1] - now.half[1]), shown(&h, now.pivot[0], now.pivot[1]));
+    drag(&mut h, corner, corner.lerp(pivot, 0.5));
+    assert!((placed(h.state(), "size") - 0.5).abs() < 0.05, "{}", placed(h.state(), "size"));
 }
