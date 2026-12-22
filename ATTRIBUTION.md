@@ -14,9 +14,23 @@ The studio uses the same typefaces as PhotoCraft, so the two look alike side by 
 
 The fonts are embedded unmodified; the Open Font License allows bundling them with software.
 
+## Photos to try looks on (`apps/neoset-studio/assets/pictures`)
+
+Four photos from [Smithsonian Open Access](https://www.si.edu/openaccess), taken at the Smithsonian's National Zoo and
+Conservation Biology Institute and released under CC0. They are cropped and made smaller, and otherwise unchanged.
+
+| File | Title | Record |
+| --- | --- | --- |
+| `cheetah.jpg` | Cheetah | [NZP-20140817-6940RG](https://nationalzoo.si.edu/object/nzp_NZP-20140817-6940RG) |
+| `hornbill.jpg` | Von der Decken's Hornbill | [NZP-20160214-517CN](https://nationalzoo.si.edu/object/nzp_NZP-20160214-517CN) |
+| `flamingos.jpg` | American Flamingo | [NZP-20090127-0422MM-000002](https://nationalzoo.si.edu/object/nzp_NZP-20090127-0422MM-000002) |
+| `peacock.jpg` | Indian Peafowl | [NZP-20130417-044CPM](https://nationalzoo.si.edu/object/nzp_NZP-20130417-044CPM) |
+
+The Smithsonian does not endorse NeoSet.
+
 ## Sample photos (`docs/images`)
 
-The pictures in the documentation are the stock looks applied to two photos from the
+The pictures in the documentation are the stock looks applied to photos from the
 [scikit-image](https://scikit-image.org) sample data:
 
 - “Chelsea” the cat, by Stefan van der Walt, released under CC0.

@@ -295,7 +295,7 @@ fn cells(area: Rect, aspect: f32) -> [Rect; TILES] {
     let w = ((area.width() - 2.0 * GAP) / 3.0).min((area.height() - 2.0 * GAP) / 3.0 * aspect).max(24.0);
     let size = vec2(w, w / aspect);
     let whole = size * 3.0 + Vec2::splat(2.0 * GAP);
-    let from = pos2(area.center().x - whole.x / 2.0, area.top() + ((area.height() - whole.y) / 2.0).clamp(0.0, 40.0));
+    let from = pos2(area.center().x - whole.x / 2.0, area.top() + ((area.height() - whole.y) / 2.0).clamp(0.0, 12.0));
     std::array::from_fn(|i| Rect::from_min_size(from + vec2((i % 3) as f32, (i / 3) as f32) * (size + Vec2::splat(GAP)), size))
 }
 
@@ -425,31 +425,13 @@ fn label(ui: &Ui, rect: Rect, words: &str, alpha: f32, hot: bool) {
     job.wrap.overflow_character = Some('…');
     let g = p.layout_job(job);
     let h = g.size().y + 22.0;
-    shade(p, Rect::from_min_max(pos2(rect.left(), (rect.bottom() - h).max(rect.top())), rect.max), 0.78 * alpha);
+    widgets::scrim_round(
+        p,
+        Rect::from_min_max(pos2(rect.left(), (rect.bottom() - h).max(rect.top())), rect.max),
+        0.78 * alpha,
+        tokens().radius_lg,
+    );
     p.galley(pos2(rect.left() + 9.0, rect.bottom() - g.size().y - 7.0), g, ink);
-}
-
-/// A darkening towards the bottom of `rect` that keeps to the rounded corners of a picture.
-fn shade(p: &egui::Painter, rect: Rect, alpha: f32) {
-    let r = f32::from(tokens().radius_lg).min(rect.height());
-    let mut m = egui::Mesh::default();
-    let mut row = |y: f32| {
-        let into = (y - (rect.bottom() - r)).max(0.0);
-        let inset = r - (r * r - into * into).max(0.0).sqrt();
-        let ink = Color32::from_black_alpha((alpha * 255.0 * (y - rect.top()) / rect.height()) as u8);
-        let n = m.vertices.len() as u32;
-        m.colored_vertex(pos2(rect.left() + inset, y), ink);
-        m.colored_vertex(pos2(rect.right() - inset, y), ink);
-        if n > 0 {
-            m.add_triangle(n - 2, n - 1, n);
-            m.add_triangle(n - 1, n, n + 1);
-        }
-    };
-    row(rect.top());
-    for k in 0..=6 {
-        row(rect.bottom() - r + r * k as f32 / 6.0);
-    }
-    p.add(m);
 }
 
 fn tag(ui: &Ui, rect: Rect, text: &str, alpha: f32) {

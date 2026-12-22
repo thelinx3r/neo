@@ -60,6 +60,8 @@ pub enum Dragged {
 pub enum ThumbKey {
     /// A library item on the person's picture.
     Item(NodeId),
+    /// The same, larger.
+    Big(NodeId),
     /// The picture as a block leaves it.
     Block(Path),
     Version(VersionId),
@@ -180,6 +182,8 @@ pub enum Intent {
     ForgetVersion(VersionId),
     ShowPane(Pane),
     HidePane(Pane),
+    /// Bring a view into the tabs at this place.
+    DockPane(Pane, egui_dock::NodePath),
     /// Make these nodes the look, as one step on the timeline.
     Adopt {
         nodes: Vec<Node>,

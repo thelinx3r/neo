@@ -14,7 +14,8 @@ use crate::doc::{Document, own_nodes};
 use crate::i18n::{tr, trf};
 use crate::jobs::Task;
 use crate::panels::{self, stock};
-use crate::prefs;
+use crate::prefs::{self, Home};
+use crate::samples::Sample;
 
 /// What the studio saves by itself, and when it last did.
 #[derive(Debug)]
@@ -41,8 +42,8 @@ impl Saver {
 }
 
 /// Adds the person's own presets, and their changes to built-in ones, to `library`.
-pub(super) fn load_own(library: &mut Graph) -> Result<(), String> {
-    let Some(path) = prefs::library_file().filter(|p| p.exists()) else { return Ok(()) };
+pub(super) fn load_own(library: &mut Graph, home: &Home) -> Result<(), String> {
+    let Some(path) = home.library().filter(|p| p.exists()) else { return Ok(()) };
     let mut read = || -> Result<(), String> {
         let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let file = neodag::io::parse(&text).map_err(|e| e.to_string())?;
@@ -122,6 +123,11 @@ impl Studio {
         self.dialogs.welcome = false;
     }
 
+    /// Puts a picture that comes with the studio on the table.
+    pub(super) fn open_sample(&mut self, s: Sample) {
+        self.set_picture(s.load(), tr(s.label()).to_owned(), Some(s.as_file()));
+    }
+
     pub(super) fn open_picture(&mut self, p: &Path) {
         match read_picture(p) {
             Ok(img) => self.set_picture(img, file_name(p), Some(p.to_path_buf())),
@@ -135,6 +141,7 @@ impl Studio {
         self.picture_file = file;
         self.panels.picture.name = name;
         self.panels.picture.fit();
+        self.panels.picture.settle();
         self.impact.clear();
         self.saver.touch_session();
     }
@@ -152,6 +159,11 @@ impl Studio {
             Ok(picture) => {
                 self.fresh_look();
                 match picture {
+                    Some(pic) if Sample::from_file(&pic).is_some() => {
+                        if let Some(s) = Sample::from_file(&pic) {
+                            self.open_sample(s);
+                        }
+                    }
                     Some(pic) if pic.exists() => self.open_picture(&pic),
                     Some(pic) => self.notify(
                         Tone::Info,
@@ -173,7 +185,7 @@ impl Studio {
 
     /// Carries on with the look that was open when the studio last closed.
     pub(super) fn resume(&mut self) {
-        if let Some(p) = prefs::session_file().filter(|p| p.exists()) {
+        if let Some(p) = self.home.session().filter(|p| p.exists()) {
             self.read_project(&p);
         }
     }
@@ -318,14 +330,14 @@ impl Studio {
         let mut problem = None;
         if self.saver.library != self.doc.library_rev() {
             self.saver.library = self.doc.library_rev();
-            if let Some(p) = prefs::library_file() {
+            if let Some(p) = self.home.library() {
                 let own = own_nodes(self.doc.library(), stock());
                 problem = prefs::write(&p, &neodag::io::to_json(self.doc.library(), Some(&own))).err();
             }
         }
         if self.saver.session != self.doc.rev() {
             self.saver.session = self.doc.rev();
-            if let Some(p) = prefs::session_file() {
+            if let Some(p) = self.home.session() {
                 // An empty look is nothing to carry on with: the last real one stays.
                 if !self.doc.is_blank() || self.doc.history.len() > 1 {
                     problem = prefs::write(&p, &self.doc.to_project(self.picture_file.as_deref())).err().or(problem);
@@ -333,7 +345,7 @@ impl Studio {
             }
         }
         if std::mem::take(&mut self.prefs_changed) {
-            problem = self.prefs.save().err().or(problem);
+            problem = self.prefs.save(&self.home).err().or(problem);
         }
         // Said once: every change would run into the same full disk.
         if let Some(e) = problem
@@ -367,11 +379,11 @@ impl Studio {
     }
 
     pub(super) fn export_picture(&mut self, ctx: &egui::Context) {
-        let base = self
-            .picture_file
-            .as_deref()
-            .and_then(Path::file_stem)
-            .map_or_else(|| "picture".to_owned(), |s| s.to_string_lossy().into_owned());
+        let base = match self.picture_file.as_deref() {
+            Some(p) if Sample::from_file(p).is_none() => p.file_stem().map(|s| s.to_string_lossy().into_owned()),
+            _ => None,
+        };
+        let base = base.unwrap_or_else(|| stem(&self.panels.picture.name));
         let name = if self.doc.is_blank() { base } else { format!("{base}-{}", stem(self.doc.look_name())) };
         let Some(path) = rfd::FileDialog::new()
             .add_filter("PNG (16-bit)", &["png"])

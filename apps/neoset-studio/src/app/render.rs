@@ -17,7 +17,9 @@ use crate::panels::picture::Quality;
 use crate::panels::{Against, Path, Peek, Stage, ThumbKey};
 
 /// Long side of the small pictures, in pixels.
-const THUMB_SIDE: usize = 200;
+const THUMB_SIDE: usize = 256;
+/// Long side of the larger ones, on the start screen.
+const BIG_SIDE: usize = 560;
 /// Long side of the pictures blocks are measured on.
 const METER_SIDE: usize = 128;
 /// Blocks measured at most (the outermost first).
@@ -77,6 +79,7 @@ pub(super) struct Render {
     /// The picture at the size it is shown.
     small: Option<(u64, Quality, Arc<Image>)>,
     thumb_picture: Arc<Image>,
+    big_picture: Arc<Image>,
     meter_picture: Arc<Image>,
     /// What each small picture shows now.
     hashes: HashMap<ThumbKey, u64>,
@@ -109,6 +112,7 @@ impl Render {
             resting: None,
             small: None,
             thumb_picture: Arc::clone(&blank),
+            big_picture: Arc::clone(&blank),
             meter_picture: blank,
             hashes: HashMap::new(),
             pending: HashMap::new(),
@@ -123,6 +127,7 @@ impl Render {
 
     pub(super) fn set_picture(&mut self, picture: &Image) {
         self.thumb_picture = Arc::new(picture.downscale(THUMB_SIDE));
+        self.big_picture = Arc::new(picture.downscale(BIG_SIDE));
         self.meter_picture = Arc::new(picture.downscale(METER_SIDE));
         self.small = None;
         self.hashes.clear();
@@ -355,10 +360,15 @@ impl Studio {
     // ----------------------------------------------------------------------------------------
     // Small pictures
 
+    /// Whether the picture `key` has is of the picture open now.
+    pub(super) fn is_fresh(&self, key: &ThumbKey) -> bool {
+        self.render.hashes.contains_key(key)
+    }
+
     /// The graph and node a small picture shows.
     fn thumb_graph(&self, key: &ThumbKey) -> Option<(Arc<Graph>, NodeId)> {
         Some(match key {
-            ThumbKey::Item(id) => (Arc::clone(self.doc.library()), id.clone()),
+            ThumbKey::Item(id) | ThumbKey::Big(id) => (Arc::clone(self.doc.library()), id.clone()),
             ThumbKey::Block(path) if path.is_empty() => (Arc::clone(self.doc.look()), OUT.to_owned()),
             ThumbKey::Block(path) => (Arc::new(project::until(self.doc.look(), path)), OUT.to_owned()),
             ThumbKey::Version(v) => (Arc::new(self.doc.version_graph(*v)?), OUT.to_owned()),
@@ -382,7 +392,7 @@ impl Studio {
         let fp = self.render.thumb_picture.fp.rotate_left(17);
         let mut made = None;
         let ident = match key {
-            ThumbKey::Item(id) => match self.library_facts.1.hashes.get(id) {
+            ThumbKey::Item(id) | ThumbKey::Big(id) => match self.library_facts.1.hashes.get(id) {
                 Some(h) => *h,
                 None => return,
             },
@@ -403,7 +413,13 @@ impl Studio {
         }
         let Some((graph, node)) = made.or_else(|| self.thumb_graph(key)) else { return };
         self.render.pending.insert(key.clone(), hash);
-        let source = Arc::clone(&self.render.thumb_picture);
+        // The whole look is shown large where it is about to be saved.
+        let big = match key {
+            ThumbKey::Big(_) => true,
+            ThumbKey::Block(path) => path.is_empty(),
+            _ => false,
+        };
+        let source = Arc::clone(if big { &self.render.big_picture } else { &self.render.thumb_picture });
         let scale = scale_of(&source, &self.picture);
         for dropped in self.render.thumbnailer.request(ThumbJob { graph, node, key: key.clone(), source, scale, hash }) {
             self.render.pending.remove(&dropped);
@@ -457,7 +473,7 @@ impl Studio {
         if self.thumbs.len() > 1400 {
             let doc = &self.doc;
             let keep = |k: &ThumbKey| match k {
-                ThumbKey::Item(id) => doc.library().node(id).is_some(),
+                ThumbKey::Item(id) | ThumbKey::Big(id) => doc.library().node(id).is_some(),
                 ThumbKey::Block(p) => p.is_empty() || project::locate(doc.graph(), p).is_some(),
                 ThumbKey::Version(v) => doc.history.get(*v).is_some(),
                 ThumbKey::Own(_) => true,

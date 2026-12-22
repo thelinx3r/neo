@@ -141,7 +141,7 @@ impl Workspace {
             Workspace::Simple => {
                 let [centre, _] = t.split_left(NodeIndex::root(), 0.215, vec![Pane::Library]);
                 let [_, right] = t.split_right(centre, 0.735, vec![Pane::Controls, Pane::Inspector]);
-                t.split_below(right, 0.56, vec![Pane::Steps, Pane::Timeline]);
+                t.split_below(right, 0.6, vec![Pane::Steps, Pane::Timeline]);
             }
             Workspace::Build => {
                 let [centre, _] = t.split_left(NodeIndex::root(), 0.19, vec![Pane::Library]);
@@ -214,6 +214,30 @@ pub fn show(layout: &mut Layout, pane: Pane) {
         tree.split_left(NodeIndex::root(), at, vec![pane]);
     } else {
         tree.split_right(NodeIndex::root(), at, vec![pane]);
+    }
+}
+
+/// Moves `pane` (or brings it) into the tabs at `at`, in front.
+pub fn dock(layout: &mut Layout, pane: Pane, at: egui_dock::NodePath) {
+    if let Some(path) = layout.find_tab(&pane) {
+        if path.node_path() == at || layout.leaf(at).is_ok_and(|l| l.tabs().len() == 1 && l.tabs()[0] == pane) {
+            let _ = layout.set_active_tab(path);
+            return;
+        }
+        // Moving the only view of a place away closes that place, which can renumber others:
+        // remember who stands at `at`.
+        let company = layout.leaf(at).ok().and_then(|l| l.tabs().first().copied());
+        layout.remove_tab(path);
+        let to = company.and_then(|c| layout.find_tab(&c));
+        match to.map(|t| layout.leaf_mut(t.node_path())) {
+            Some(Ok(leaf)) => leaf.append_tab(pane),
+            _ => show(layout, pane),
+        }
+        return;
+    }
+    match layout.leaf_mut(at) {
+        Ok(leaf) => leaf.append_tab(pane),
+        Err(_) => show(layout, pane),
     }
 }
 

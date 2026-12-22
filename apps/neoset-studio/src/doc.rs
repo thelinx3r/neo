@@ -151,8 +151,8 @@ impl Document {
     pub fn run(&mut self, cmd: &Command, merge: Option<&str>) -> Result<Outcome, neodag::Error> {
         let mut next = (*self.graph).clone();
         let outcome = cmd.apply(&mut next)?;
-        if matches!(cmd, Command::LookSave { .. }) {
-            self.saved(next, outcome.node.clone());
+        if let Command::LookSave { path, .. } = cmd {
+            self.saved(next, outcome.node.clone(), path.is_empty());
             return Ok(outcome);
         }
         if cmd.is_project() {
@@ -272,10 +272,23 @@ impl Document {
         }
     }
 
-    /// The look was saved: the library has a new or changed preset, and this version remembers it.
-    fn saved(&mut self, next: Graph, id: Option<NodeId>) {
+    /// The library has a new or changed preset. When it is the whole look, the look goes on under
+    /// that name and this version remembers that it was saved.
+    fn saved(&mut self, next: Graph, id: Option<NodeId>, whole: bool) {
         self.set_library(next, false);
         self.merge = None;
+        if !whole {
+            return;
+        }
+        if let Some(name) = id.as_deref().and_then(|id| self.library.node(id)).map(|n| n.name.clone())
+            && name != self.look_name()
+        {
+            let mut named = (*self.graph).clone();
+            let rename = Command::NodeSet { id: LOOK.into(), name: Some(name), mode: None, family: None, tags: None, description: None };
+            if rename.apply(&mut named).is_ok() {
+                self.commit_look(named, Change::default(), None, true);
+            }
+        }
         if let Some(v) = self.history.current_mut() {
             v.saved_as = id;
         }
@@ -726,6 +739,7 @@ mod tests {
             .expect("id");
         assert!(!d.is_changed());
         assert_eq!(d.preset().map(|n| n.id.clone()), Some(id.clone()));
+        assert_eq!(d.look_name(), "Mine", "the look goes on as what it was saved as");
         // The look's change first, then the library's.
         d.undo().expect("look");
         assert_eq!(d.library().node("m.vivid").map(|n| n.name.as_str()), Some("Loud"));
