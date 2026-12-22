@@ -4,7 +4,8 @@
 //! `cargo run --release -p neofx --features files --example picture_sheet -- OUT_DIR SIDE NODES PICTURE…`
 //!
 //! `NODES` is a comma-separated list of node ids; an id ending in `*` takes every node it starts. It can
-//! also be a `.neodag.json` file, whose nodes may use the stock library: a draft to try out.
+//! also be a `.neodag.json` file, whose nodes may use the stock library: a draft to try out. Its nodes
+//! that no other of its nodes is built from are rendered.
 //! Each result is written to `OUT_DIR/<node>@<picture>.png` with its shorter side at most `SIDE`.
 
 use std::path::Path;
@@ -38,7 +39,9 @@ fn run() -> Result<(), String> {
     if nodes.ends_with(".json") {
         let text = std::fs::read_to_string(nodes).map_err(|e| format!("{nodes}: {e}"))?;
         let draft = io::parse(&text).map_err(|e| format!("{nodes}: {e}"))?;
-        draft_ids = draft.nodes.iter().map(|n| n.id.clone()).collect();
+        // The parts of a draft are seen in the nodes made of them.
+        let parts: Vec<&str> = draft.nodes.iter().flat_map(|n| n.inputs().iter().map(|e| e.source.as_str())).collect();
+        draft_ids = draft.nodes.iter().filter(|n| !parts.contains(&n.id.as_str())).map(|n| n.id.clone()).collect();
         io::merge(&mut g, draft).map_err(|e| format!("{nodes}: {e}"))?;
     }
     let wanted: Vec<String> = g

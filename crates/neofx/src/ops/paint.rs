@@ -726,8 +726,14 @@ fn stroke_rows(
                     } else {
                         (1.0 - 0.8 * r2) * load * 0.8 * ends
                     };
-                    let rough = 0.62 * t + 0.38 * t2;
-                    let (give, strength) = if medium == Medium::Pastel { (0.16, 0.9) } else { (0.34, 0.72) };
+                    let paper = 0.62 * t + 0.38 * t2;
+                    let (rough, give, strength) = if medium == Medium::Pastel {
+                        (paper, 0.16, 0.9)
+                    } else {
+                        // A point leaves fine parallel streaks, its own on every stroke.
+                        let streak = 0.5 + 0.5 * hair.value2(f64::from(across) / (grain * 0.75) + lane, f64::from(along) / (grain * 9.0));
+                        (0.30 * paper + 0.70 * streak, 0.26, 0.78)
+                    };
                     let cover = smoothstep(rough - give, rough + give, press * 0.86);
                     for k in 0..3 {
                         let laid = if medium == Medium::Pencil {

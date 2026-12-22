@@ -184,6 +184,7 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "film_response" => scene::film_response,
         "light_rays" => scene::light_rays,
         "prism_light" => scene::prism_light,
+        "cast_light" => scene::cast_light,
         "particles" => scene::particles,
         "night_sky" => scene::night_sky,
         "aura" => scene::aura,

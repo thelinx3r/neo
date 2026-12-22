@@ -187,6 +187,7 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let (l, t, r, b) = match style.as_str() {
         "instant" => (m, m, m, m * 3.2),
         "film_strip" => (m * 0.3, m * 1.7, m * 0.3, m * 1.7),
+        "letterbox" => (-1.0e6, m, -1.0e6, m),
         _ => (m, m, m, m),
     };
     map_xy(img, move |x, y, c| {
@@ -200,12 +201,24 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
                             + 0.2 * noise::value2(a / f64::from(unit * 0.12), 5.0, k))
                 }
                 "deckle" => unit * rough * 0.35 * noise::fbm(a / f64::from(unit * 0.35), 9.0, 2, k),
-                // Emulsion brushed onto the sheet by hand: long strokes that stop unevenly.
+                // Emulsion brushed onto the sheet by hand, stroke beside stroke: along the sides each
+                // stroke stops where the brush was lifted, above and below its edge only wanders.
                 "emulsion" => {
-                    unit * rough
-                        * (1.05 * noise::value2(a / f64::from(unit * 0.95), 3.0, k)
-                            + 0.30 * noise::value2(a / f64::from(unit * 0.22), 7.0, k)
-                            + 0.32 * noise::value2(a / f64::from(unit * 0.05), 11.0, k).max(0.0))
+                    let fine = noise::value2(a / f64::from(unit * 0.045), 11.0, k);
+                    let slow = noise::value2(a / f64::from(unit * 1.6), 3.0, k);
+                    if side <= 2 {
+                        let q = a / f64::from(unit * 0.62);
+                        let q = q + 0.22 * f64::from(noise::value2(q * 1.7, 5.0, k));
+                        let (stroke, t) = (q.floor(), (q - q.floor()) as f32);
+                        let stop = |i: f64| noise::rand(i as i64, 0, k, 3) * 2.0 - 1.0;
+                        let next = smoothstep(0.86, 1.0, t);
+                        // The end of a stroke is a little round, and its bristles trail off.
+                        let round = 0.20 * (2.0 * t - 1.0).powi(2);
+                        unit * rough * (0.62 * mix(stop(stroke), stop(stroke + 1.0), next) + round + 0.25 * slow + 0.24 * fine.max(0.0))
+                    } else {
+                        let mid = noise::value2(a / f64::from(unit * 0.5), 7.0, k);
+                        unit * rough * (0.40 * slow + 0.12 * mid + 0.05 * fine)
+                    }
                 }
                 _ => 0.0,
             }
@@ -292,6 +305,14 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             let hole = 1.0 - smoothstep(-0.75, 0.75, sd);
             for v in &mut bg {
                 *v = mix(*v, 0.9, hole);
+            }
+        }
+        if style == "keyline" {
+            // A fine line runs round the margin, in a dark shade of the paper.
+            let line = (m * 0.045).max(0.6);
+            let k = 1.0 - smoothstep(line * 0.5, line * 0.5 + 0.8, (d + m * 0.36).abs());
+            for v in &mut bg {
+                *v = mix(*v, *v * 0.22, k * 0.9);
             }
         }
         if style == "torn" {

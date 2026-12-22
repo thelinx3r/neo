@@ -227,6 +227,7 @@ pub fn prism_light(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         let (ax, ay) = ((c2.ax(x) as f32 + 0.5 - cw * 0.5) / short, (c2.ay(y) as f32 + 0.5 - ch * 0.5) / short);
         let (u, v) = (ax * ca + ay * sa, -ax * sa + ay * ca);
         let mut l = [0.0f32; 3];
+        let mut o = c;
         for i in 0..bands {
             let r = |s: u64| noise::rand(i, 17, seed, s) - 0.5;
             let spread = if i == 0 { 0.0 } else { 1.0 };
@@ -237,8 +238,8 @@ pub fn prism_light(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             let t = (v - at + wave + u * tilt) / wide;
             // Red bends least and violet most: hue runs across the band.
             if t.abs() < 1.0 {
-                let body = (1.0 - t * t).powi(2);
-                let hue = 8.0 + (t * 0.5 + 0.5) * 275.0;
+                let body = 1.0 - smoothstep(0.55, 1.0, t.abs());
+                let hue = 285.0 * smoothstep(-0.95, 0.95, t);
                 let col = hue_color(hue).map(to_linear);
                 // Greens look far brighter than blues and reds: even them out.
                 let even = 0.34 / (0.12 + luma([col[0], col[1], col[2], 1.0]));
@@ -247,12 +248,152 @@ pub fn prism_light(img: &Image, p: &Params, ctx: &Ctx) -> Image {
                 let k = body * along * intensity * if i == 0 { 1.0 } else { 0.55 };
                 for j in 0..3 {
                     l[j] += (col[j] * 0.95 + 0.06) * k;
+                    // On a pale wall the band shows as colour rather than as extra light.
+                    o[j] *= 1.0 - 0.55 * k.min(1.0) * (1.0 - col[j].min(1.0));
                 }
             }
         }
-        // Split light shows most on tones that can still brighten.
-        add_light(c, l)
+        add_light(o, l)
     })
+}
+
+/// Light that something between the sun and the scene has shaped: window panes, blinds, palm fronds,
+/// leaves, or moving water.
+pub fn cast_light(img: &Image, p: &Params, ctx: &Ctx) -> Image {
+    let kind = p.text("kind").to_owned();
+    let size = ctx.px(p.num("size")).max(4.0);
+    let (sa, ca) = p.f("angle").to_radians().sin_cos();
+    let slant = p.f("slant");
+    let soft = (ctx.px(p.num("softness")) / size).max(0.002);
+    let darkness = p.f("darkness").clamp(0.0, 1.0);
+    let light = p.f("light").clamp(0.0, 1.0);
+    let tint = p.color("tint");
+    let seed = p.int("seed") as u64 ^ ctx.seed;
+    let (cx, cy) = (p.f("center_x") * ctx.canvas[0] as f32, p.f("center_y") * ctx.canvas[1] as f32);
+    let c2 = *ctx;
+    map_xy(img, move |x, y, c| {
+        let (dx, dy) = ((c2.ax(x) as f32 + 0.5 - cx) / size, (c2.ay(y) as f32 + 0.5 - cy) / size);
+        let (u, v) = (dx * ca + dy * sa, -dx * sa + dy * ca);
+        let lit = match kind.as_str() {
+            "blinds" => blinds(u + slant * v, v, soft),
+            "palm" => 1.0 - fronds(u + slant * v, v, soft, seed),
+            "leaves" => 1.0 - foliage(u + slant * v, v, soft, seed),
+            "water" => ripples(u + slant * v, v, soft, seed),
+            _ => panes(u + slant * v, v, soft),
+        };
+        // Shade falls a little cool, light arrives in the colour of its source.
+        let shade = [1.0 - darkness, 1.0 - darkness * 0.97, 1.0 - darkness * 0.88];
+        let mut o = [0.0f32; 3];
+        for k in 0..3 {
+            let base = c[k].clamp(0.0, 1.0);
+            let glow = base + light * (base * (1.0 - base) * 2.2 + 0.10 * (1.0 - base)) * tint[k];
+            let warm = glow * mix(1.0, 0.55 + 0.45 * tint[k], light);
+            o[k] = mix(base * shade[k], warm, lit);
+        }
+        out(o, c[3])
+    })
+}
+
+/// How far inside a bar of half-width `half` a point at `d` lies, with a penumbra `soft` wide.
+fn bar(d: f32, half: f32, soft: f32) -> f32 {
+    1.0 - smoothstep(half - soft, half + soft, d.abs())
+}
+
+/// Two by three panes of a tall window.
+fn panes(u: f32, v: f32, soft: f32) -> f32 {
+    let (w, h, bar_w) = (0.66f32, 0.62f32, 0.075f32);
+    let col = (u / w).floor().clamp(-1.0, 0.0);
+    let row = (v / h + 0.5).floor().clamp(-1.0, 1.0);
+    let across = bar(u - (col + 0.5) * w, (w - bar_w) * 0.5, soft);
+    across * bar(v - row * h, (h - bar_w) * 0.5, soft)
+}
+
+/// The slits between the slats of a blind, wide enough to cross the picture.
+fn blinds(u: f32, v: f32, soft: f32) -> f32 {
+    let step = 0.17f32;
+    let near = v - (v / step).round() * step;
+    // Two cords hold the slats.
+    let cords = bar(u - 0.55, 0.012, soft).max(bar(u + 0.55, 0.012, soft));
+    bar(near, step * 0.29, soft.min(step * 0.24)) * bar(v, 1.25, 0.05) * bar(u, 1.05, 0.05) * (1.0 - 0.6 * cords)
+}
+
+/// Palm fronds reaching in from the edges: a curved stem with leaflets combed to both sides.
+fn fronds(u: f32, v: f32, soft: f32, seed: u64) -> f32 {
+    let mut shade = 0.0f32;
+    for i in 0..4i64 {
+        let r = |s: u64| noise::rand(i, 3, seed, s);
+        // Fronds start on a ring around the middle and point roughly across it.
+        let around = (i as f32 + 0.8 * r(1)) / 4.0 * std::f32::consts::TAU;
+        let (oy, ox) = around.sin_cos();
+        let aim = around + std::f32::consts::PI + (r(2) - 0.5) * 1.3;
+        let (sn, cs) = aim.sin_cos();
+        let (px, py) = (u - ox * 1.25, v - oy * 1.05);
+        let (a, b) = (px * cs + py * sn, -px * sn + py * cs);
+        let len = 1.25 + 0.5 * r(3);
+        let t = a / len;
+        if !(-0.1..1.0).contains(&t) {
+            continue;
+        }
+        let bow = if r(4) < 0.5 { -0.42 } else { 0.42 };
+        let b = b - bow * a * a / len;
+        let reach = 0.50 * (1.0 - t).max(0.0).powf(0.75) * smoothstep(-0.05, 0.35, t);
+        let side = if b < 0.0 { 1.0 } else { 0.0 };
+        // Leaflets sweep towards the tip and droop a little at their ends.
+        let comb = (a - b.abs() * (1.25 + 0.5 * b.abs())) / 0.105 + side * 0.5;
+        let leaflet = comb.round();
+        let near = (comb - leaflet) * 0.105;
+        let own = 0.78 + 0.3 * noise::rand(leaflet as i64, i * 2 + side as i64, seed, 21);
+        let along = (b.abs() / (reach * own).max(1e-3)).min(1.0);
+        let thin = 0.026 * (4.0 * along.max(0.08) * (1.0 - along)).max(0.0).powf(0.6);
+        let leaf = if along < 1.0 { bar(near * 0.6, thin, soft.min(0.03)) * (thin / 0.012).min(1.0) } else { 0.0 };
+        let stem = bar(b, 0.010 * (1.2 - t).max(0.0), soft) * bar(t - 0.5, 0.5, 0.03);
+        shade = shade.max(leaf).max(stem);
+    }
+    shade
+}
+
+/// Leaves on twigs, scattered in two depths: the nearer ones darker and crisper.
+fn foliage(u: f32, v: f32, soft: f32, seed: u64) -> f32 {
+    let mut open = 1.0f32;
+    for (depth, scale) in [0.24f32, 0.36].into_iter().enumerate() {
+        let salt = seed ^ (depth as u64 + 1).wrapping_mul(0x51_7c);
+        let blur = soft * (1.0 + depth as f32);
+        // Branches: leaves gather where a slow noise is high.
+        let (gx, gy) = ((u / scale).floor() as i64, (v / scale).floor() as i64);
+        for j in -1..=1 {
+            for i in -1..=1 {
+                let (qx, qy) = (gx + i, gy + j);
+                let r = |s: u64| noise::rand(qx, qy, salt, s);
+                if noise::value2(qx as f64 * 0.33, qy as f64 * 0.33, salt) * 0.5 + 0.5 < 0.28 + 0.4 * r(1) {
+                    continue;
+                }
+                let (lx, ly) = ((qx as f32 + r(2)) * scale, (qy as f32 + r(3)) * scale);
+                let (sn, cs) = (0.6 + (r(4) - 0.5) * 2.4).sin_cos();
+                let (a, b) = ((u - lx) * cs + (v - ly) * sn, -(u - lx) * sn + (v - ly) * cs);
+                let half = scale * (0.42 + 0.25 * r(5));
+                let t = (a / half).clamp(-1.0, 1.0);
+                // A pointed oval, fuller towards its stem.
+                let wide = half * 0.42 * (1.0 - t * t) * (1.0 - 0.25 * t);
+                let d = wide - b.abs() - (a.abs() - half).max(0.0);
+                open *= 1.0 - smoothstep(-blur, blur, d) * if depth == 0 { 0.95 } else { 0.6 };
+            }
+        }
+    }
+    1.0 - open
+}
+
+/// The net of bright lines sunlight draws under moving water.
+fn ripples(u: f32, v: f32, soft: f32, seed: u64) -> f32 {
+    let (x, y) = (f64::from(u) * 4.2, f64::from(v) * 4.2);
+    let (wx, wy) = (f64::from(noise::value2(x * 0.7, y * 0.7, seed ^ 5)), f64::from(noise::value2(x * 0.7, y * 0.7, seed ^ 6)));
+    let line = |k: f64, s: u64| {
+        let n = noise::value2(x * k + wx * 0.9, y * k + wy * 0.9, seed ^ s)
+            + 0.35 * noise::value2(x * k * 2.1 + wy, y * k * 2.1 + wx, seed ^ s ^ 3);
+        let sharp = 0.05 + soft * 1.5;
+        sharp / (sharp + n.abs())
+    };
+    let l = line(1.0, 11) + 0.75 * line(1.45, 12);
+    (l * 0.95 - 0.28).clamp(0.0, 1.0)
 }
 
 // ---------------------------------------------------------------- Air
