@@ -4,8 +4,8 @@
 //! | Kind | What it is | In the NeoDAG |
 //! |---|---|---|
 //! | Preset | a finished look | a genre as its family, or your own of level 3 and up |
-//! | Block | a part of a look, made of several effects | level 2 and up |
-//! | Effect | one effect, tuned and ready | level 1 |
+//! | Block | a part of a look, made of several effects | more than one input, or level 2 and up |
+//! | Effect | one effect, tuned and ready | level 1 with one input |
 //! | Basic | a raw tool with every setting | level 0 (genesis) |
 
 use neodag::search::folded;
@@ -32,8 +32,8 @@ impl Sort {
         match level {
             0 => Sort::Basic,
             _ if neodag::stock::is_preset(n) => Sort::Preset,
-            1 => Sort::Effect,
-            2 => Sort::Block,
+            1 if n.inputs().len() < 2 => Sort::Effect,
+            1 | 2 => Sort::Block,
             _ if n.origin == Origin::Stock => Sort::Block,
             _ => Sort::Preset,
         }
@@ -130,6 +130,24 @@ mod tests {
         assert_eq!(count.len(), GENRES.len(), "{count:?}");
         assert!(!count.contains_key(MORE), "{count:?}");
         assert!(count.values().all(|v| v.len() <= 20), "{count:?}");
+    }
+
+    #[test]
+    fn a_block_stands_where_it_is_for_and_one_tool_is_an_effect() {
+        let g = neodag::stock::graph().expect("stock");
+        let facts = Facts::of(&g);
+        let place = |id: &str| {
+            let n = g.node(id).expect("node");
+            (Sort::of(n, facts.level(id)), shelf(n, &facts))
+        };
+        assert_eq!(place("c.neon_night"), (Sort::Block, "Color"));
+        assert_eq!(place("c.neon_tubing").0, Sort::Block, "several tools at once are a block, also at the first level");
+        assert_eq!(place("m.dusk_ramp"), (Sort::Effect, "Color"));
+        for n in g.nodes() {
+            let one = Sort::of(n, facts.level(&n.id)) >= Sort::Effect;
+            assert_eq!(one, crate::glyphs::is_one(&g, n), "{}: only what is one tool shows as a sign", n.id);
+            assert_ne!(shelf(n, &facts), "Other", "{}", n.id);
+        }
     }
 
     #[test]

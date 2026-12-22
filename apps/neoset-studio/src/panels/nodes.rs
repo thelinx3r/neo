@@ -10,6 +10,7 @@ use egui::epaint::CubicBezierShape;
 use neodag::project::{self, LOOK, LOOSE, OUT};
 use neodag::{Command, EdgeId, Mode, NodeId};
 
+use super::face::{self, Face};
 use super::{Ask, Dragged, Intent, Path, ThumbKey, View, block_menu, block_tools, click_block, drop_into, want_thumb};
 use crate::actions::Action;
 use crate::i18n::{tr, trf};
@@ -298,10 +299,9 @@ fn node(ui: &mut Ui, st: &mut NodesState, view: &View<'_>, it: &Item, toggle: &m
     let hot = ui.rect_contains_pointer(r);
     let on = p.edge.enabled;
     let loose = project::root_of(view.graph(), &it.path) == LOOSE;
-    ui.painter().rect_filled(r, 8.0, if hot { t.hover } else { t.card });
+    ui.painter().rect_filled(r, 8.0, face::ground(view, &p, hot));
     let pic = Rect::from_min_size(r.min + vec2(6.0, 6.0), vec2(58.0, HEAD - 12.0));
-    widgets::thumb(ui, want_thumb(view, ThumbKey::Block(it.path.clone()), out), pic, 5, !on);
-    ui.painter().circle_filled(pic.left_bottom() + vec2(6.0, -6.0), 3.2, view.color(&p.node.id));
+    Face::block(view, &it.path).paint(ui, view, pic, 6, face::faint(on), out);
     let x = pic.right() + 7.0;
     let ink = if on { t.text } else { t.text_faint };
     let group = !view.is_single(p.node);

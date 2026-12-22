@@ -8,6 +8,7 @@ use eframe::egui::{
 };
 use neodag::{Node, NodeId, Origin};
 
+use super::face::Face;
 use super::{Dragged, Intent, Peek, ThumbKey, View, want_thumb};
 use crate::doc::same_node;
 use crate::i18n::{tr, trf};
@@ -194,7 +195,9 @@ pub fn grid(ui: &mut Ui, view: &View<'_>, ids: &[NodeId], min: f32, out: &mut Ve
     let width = ui.available_width();
     let columns = (((width + gap) / (min + gap)).floor() as usize).max(1);
     let w = (width - gap * (columns - 1) as f32) / columns as f32;
-    let size = vec2(w, w * 0.7 + words(ids, view));
+    // Signs need less room than pictures.
+    let high = w * if ids.iter().all(|id| super::sort_of(view, id) >= Sort::Effect) { 0.46 } else { 0.7 };
+    let size = vec2(w, high + words(ids, view));
     let rows = ids.len().div_ceil(columns);
     let (area, _) = ui.allocate_exact_size(vec2(width, rows as f32 * (size.y + gap)), Sense::hover());
     let clip = ui.clip_rect();
@@ -203,7 +206,7 @@ pub fn grid(ui: &mut Ui, view: &View<'_>, ids: &[NodeId], min: f32, out: &mut Ve
         let r = Rect::from_min_size(at, size);
         // Cards out of sight still take part in the keyboard order and in tests; they just are
         // not drawn or rendered.
-        card(ui, view, id, r, clip.intersects(r), out);
+        card(ui, view, id, r, high, clip.intersects(r), out);
     }
 }
 
@@ -224,8 +227,8 @@ fn more(view: &View<'_>, id: &str) -> String {
     }
 }
 
-/// One library item: how it looks on the picture, and its name.
-pub fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, seen: bool, out: &mut Vec<Intent>) -> Option<Response> {
+/// One library item: its sign, or how it looks on the picture (`high`), and its name.
+fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, high: f32, seen: bool, out: &mut Vec<Intent>) -> Option<Response> {
     let t = tokens();
     let n = view.node(id)?;
     let sort = super::sort_of(view, id);
@@ -235,9 +238,8 @@ pub fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, seen: bool, o
     let name = tr(&n.name);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, name));
     if seen {
-        let pic = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width() * 0.7));
-        let tex = want_thumb(view, ThumbKey::Item(id.clone()), out);
-        widgets::thumb(ui, tex, pic, 6, false);
+        let pic = Rect::from_min_size(rect.min, vec2(rect.width(), high));
+        Face::item(view, id).paint(ui, view, pic, 6, 0.0, out);
         // The preset the look came from.
         let open = view.doc.preset().or_else(|| view.doc.origin()).is_some_and(|o| o.id == *id);
         let hot = ui.rect_contains_pointer(rect);
@@ -252,11 +254,7 @@ pub fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, seen: bool, o
         let sub = more(view, id);
         let y = pic.bottom() + 10.0;
         let ink = if hot || open { t.text } else { theme::fade(t.text, 0.92) };
-        let mut x = rect.left() + 1.0;
-        if sort != Sort::Preset {
-            ui.painter().circle_filled(pos2(x + 3.0, y), 2.8, view.library.color(id));
-            x += 10.0;
-        }
+        let x = rect.left() + 1.0;
         widgets::text_at(ui, pos2(x, y), name, theme::semibold(11.5), ink, rect.right() - x);
         if !sub.is_empty() {
             widgets::text_at(ui, pos2(rect.left() + 1.0, y + 13.0), &sub, FontId::proportional(10.0), t.text_faint, rect.width());
@@ -314,7 +312,12 @@ pub fn interact(ui: &Ui, view: &View<'_>, id: &NodeId, resp: &Response, sort: So
         && !resp.dragged()
     {
         resp.clone().on_hover_ui(|ui| {
-            ui.set_max_width(260.0);
+            ui.set_max_width(236.0);
+            if Face::item(view, id).picture.is_none() {
+                // The card has the sign: here is what it does.
+                let (r, _) = ui.allocate_exact_size(vec2(236.0, 150.0), Sense::hover());
+                widgets::thumb(ui, want_thumb(view, ThumbKey::Item(id.clone()), out), r, 5, false);
+            }
             ui.label(RichText::new(tr(&n.name)).font(theme::semibold(12.5)));
             if !n.description.is_empty() {
                 ui.label(RichText::new(tr(&n.description)).color(tokens().text_dim));
@@ -328,26 +331,25 @@ pub fn interact(ui: &Ui, view: &View<'_>, id: &NodeId, resp: &Response, sort: So
     }
 }
 
-/// While a library item is dragged, its picture follows the pointer.
+/// While a library item is dragged, what stands for it follows the pointer.
 pub fn drag_ghost(ui: &Ui, view: &View<'_>, resp: &Response, id: &NodeId) {
     resp.dnd_set_drag_payload(Dragged::Item(id.clone()));
     if resp.dragged()
         && let Some(n) = view.node(id)
     {
-        ghost(ui, view, &ThumbKey::Item(id.clone()), tr(&n.name));
+        ghost(ui, view, &Face::item(view, id), tr(&n.name));
     }
 }
 
-/// A small picture with a name under the pointer.
-pub fn ghost(ui: &Ui, view: &View<'_>, key: &ThumbKey, name: &str) {
+/// A small picture or sign with a name under the pointer.
+pub fn ghost(ui: &Ui, view: &View<'_>, face: &Face, name: &str) {
     let Some(at) = ui.ctx().pointer_latest_pos() else { return };
     let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("drag-ghost")));
     let r = Rect::from_min_size(at + vec2(14.0, 10.0), vec2(92.0, 62.0));
     p.rect_filled(r.expand(1.5), 7.0, tokens().accent);
-    if let Some(tex) = view.thumb(key) {
-        widgets::cover(&p, tex, r, 6, Color32::WHITE);
-    } else {
-        p.rect_filled(r, 6.0, tokens().card);
+    match face.picture.as_ref().and_then(|key| view.thumb(key)) {
+        Some(tex) => widgets::cover(&p, tex, r, 6, Color32::WHITE),
+        None => crate::glyphs::tile(&p, &face.sign, r, CornerRadius::same(6), tokens().canvas, 0.0),
     }
     widgets::caption(&p, pos2(r.left() + 4.0, r.bottom() + 6.0), Align2::LEFT_TOP, name);
     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);

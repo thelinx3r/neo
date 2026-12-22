@@ -14,6 +14,7 @@ use super::{Studio, Tone, view};
 use crate::actions::Action;
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
+use crate::panels::face::Face;
 use crate::panels::inspector::MINE;
 use crate::panels::library::{Order, grid, shelve};
 use crate::panels::{Ask, Intent, Path, ThumbKey, View, want_thumb};
@@ -503,9 +504,9 @@ impl Studio {
                     }
                     let mut x = r.left() + 8.0;
                     if let Some(id) = id {
-                        let pic = Rect::from_min_size(pos2(x, r.top() + 3.0), vec2(38.0, 26.0));
+                        let pic = Rect::from_min_size(pos2(x, r.top() + 3.0), vec2(40.0, 26.0));
                         if ui.is_rect_visible(r) {
-                            widgets::thumb(ui, want_thumb(&view, ThumbKey::Item(id.clone()), out), pic, 3, false);
+                            Face::item(&view, id).paint(ui, &view, pic, 4, 0.0, out);
                         }
                         x = pic.right() + 9.0;
                     }
@@ -747,10 +748,11 @@ impl Studio {
                             ui.add_space(6.0);
                             let indent = (path.len() - 1) as f32 * 14.0;
                             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
-                            ui.painter().circle_filled(pos2(r.left() + indent + 6.0, r.center().y), 3.5, view.color(&p.node.id));
+                            let tile = Rect::from_center_size(pos2(r.left() + indent + 9.0, r.center().y), Vec2::splat(18.0));
+                            crate::glyphs::tile(ui.painter(), &Face::block(&view, &path).sign, tile, 5.0.into(), t.chrome, 0.0);
                             widgets::text_at(
                                 ui,
-                                pos2(r.left() + indent + 16.0, r.center().y),
+                                pos2(r.left() + indent + 25.0, r.center().y),
                                 &block,
                                 theme::semibold(12.0),
                                 t.text,

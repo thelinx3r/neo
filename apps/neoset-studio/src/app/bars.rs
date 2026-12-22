@@ -302,6 +302,10 @@ impl Studio {
         let name = |p: &[neodag::EdgeId]| crate::doc::block_title(self.doc.graph(), p);
         if self.subject.editing {
             tr("Paint what is missing, Alt paints away. [ and ] change the brush, Space moves the picture, Escape is done.").to_owned()
+        } else if self.workspace == Workspace::Overview && self.panels.map.focus().is_some() {
+            tr("Click a part to look into it. Escape goes one step back.").to_owned()
+        } else if self.workspace == Workspace::Overview && self.sel.item.is_none() && self.sel.path.is_empty() {
+            tr("Click a group to open it, and anything in it to see what it is made of.").to_owned()
         } else if self.sel.item.is_some() {
             tr("Looking inside a library item. Escape goes back to your look.").to_owned()
         } else if self.sel.all().len() > 1 {

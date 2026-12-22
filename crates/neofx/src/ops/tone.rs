@@ -330,7 +330,7 @@ pub fn color_splash(img: &Image, p: &Params, _: &Ctx) -> Image {
 }
 
 /// Fixed retro palettes (our own selections of colours, as encoded sRGB 0–255).
-fn palette(name: &str) -> &'static [[u8; 3]] {
+pub fn palette(name: &str) -> &'static [[u8; 3]] {
     match name {
         "handheld_green" => &[[15, 56, 15], [48, 98, 48], [139, 172, 15], [155, 188, 15]],
         "cga_cyan" => &[[0, 0, 0], [85, 255, 255], [255, 85, 255], [255, 255, 255]],

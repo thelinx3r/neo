@@ -5,6 +5,7 @@ use eframe::egui::{self, FontId, Rect, RichText, Sense, Ui, Vec2, pos2, vec2};
 use neodag::project::{self, LOOSE, VIA};
 use neodag::{Binding, BlendMode, Command, EdgeId, Mask, MaskSource, Mode, Node, ParamSpec, Value, controls};
 
+use super::face::{self, Face};
 use super::{Ask, BlockEdit, Intent, Path, Stage, ThumbKey, View, block_menu, block_tools, set_block, set_value, want_thumb};
 use crate::actions::Action;
 use crate::doc::mode_label;
@@ -83,10 +84,12 @@ fn contents(ui: &mut Ui, view: &View<'_>, path: &[EdgeId], n: &Node, out: &mut V
         if hot {
             ui.painter().rect_filled(rect, t.radius, t.hover);
         }
-        let pic = Rect::from_min_size(rect.min + vec2(3.0, 3.0), vec2(34.0, 24.0));
-        widgets::thumb(ui, want_thumb(view, ThumbKey::Block(inner.clone()), out), pic, 3, !e.enabled);
+        let pic = Rect::from_min_size(rect.min + vec2(3.0, 2.0), vec2(40.0, 26.0));
+        Face::block(view, &inner).paint(ui, view, pic, 4, face::faint(e.enabled), out);
         let ink = if e.enabled { t.text } else { t.text_faint };
-        let end = block_tools(ui, view, &inner, rect, hot, 34.0, out);
+        // Where there is little room, it goes to the names.
+        let bar = if rect.width() < 230.0 { 0.0 } else { 34.0 };
+        let end = block_tools(ui, view, &inner, rect, hot, bar, out);
         let x = pic.right() + 7.0;
         let label = if n.mode() == Mode::Chain { format!("{}  {name}", i + 1) } else { name.to_owned() };
         widgets::text_at(ui, pos2(x, rect.center().y), &label, FontId::proportional(12.0), ink, end - x);
@@ -127,8 +130,9 @@ fn block(ui: &mut Ui, view: &View<'_>, path: &[EdgeId], out: &mut Vec<Intent>) {
     // Its name and what can be done with it.
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        let (r, _) = ui.allocate_exact_size(vec2(16.0, 24.0), Sense::hover());
-        ui.painter().circle_filled(pos2(r.left() + 5.0, r.center().y), 4.0, view.color(&p.node.id));
+        let (r, _) = ui.allocate_exact_size(vec2(30.0, 26.0), Sense::hover());
+        let tile = Rect::from_min_size(r.min, Vec2::splat(26.0));
+        crate::glyphs::tile(ui.painter(), &Face::block(view, path).sign, tile, egui::CornerRadius::same(6), t.chrome, 0.0);
         let w = (ui.available_width() - 56.0).max(60.0);
         if let Some(name) = widgets::name_field(ui, path, tr(p.name()), tr("Name"), theme::semibold(14.0), w) {
             out.push(set_block(path, BlockEdit { name: Some(name), ..BlockEdit::default() }));
@@ -427,15 +431,21 @@ fn item(ui: &mut Ui, view: &View<'_>, id: &str, out: &mut Vec<Intent>) {
     let t = tokens();
     let Some(n) = view.node(id) else { return };
     let sort = super::sort_of(view, id);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(trf("{kind} in the library", &[("kind", tr(sort.label()))])).size(11.0).color(t.text_dim));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::pill(ui, tr("Back to my look")).clicked() {
-                out.push(Intent::CloseItem);
-            }
+    let line = vec2(ui.available_width(), 24.0);
+    ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if widgets::pill(ui, tr("Back to my look")).clicked() {
+            out.push(Intent::CloseItem);
+        }
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let what = trf("{kind} in the library", &[("kind", tr(sort.label()))]);
+            ui.add(egui::Label::new(RichText::new(what).size(11.0).color(t.text_dim)).truncate());
         });
     });
-    ui.label(RichText::new(tr(&n.name)).font(theme::semibold(14.0)));
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
+        crate::glyphs::tile(ui.painter(), &Face::item(view, id).sign, r, egui::CornerRadius::same(6), t.chrome, 0.0);
+        ui.label(RichText::new(tr(&n.name)).font(theme::semibold(14.0)));
+    });
     if !n.description.is_empty() {
         ui.add(egui::Label::new(RichText::new(tr(&n.description)).color(t.text_dim)).wrap());
     }
@@ -450,7 +460,8 @@ fn item(ui: &mut Ui, view: &View<'_>, id: &str, out: &mut Vec<Intent>) {
         out.push(Intent::Peek(super::Peek::Item(n.id.clone())));
     }
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
         if sort == Sort::Preset && widgets::pill_primary(ui, tr("Open as my look")).clicked() {
             out.push(Intent::Open(n.id.clone()));
         }
@@ -504,9 +515,9 @@ fn parts(ui: &mut Ui, view: &View<'_>, n: &Node, users: usize, out: &mut Vec<Int
             if open || resp.hovered() {
                 ui.painter().rect_filled(rect, t.radius, if open { t.row_selected } else { t.hover });
             }
-            let pic = Rect::from_min_size(rect.min + vec2(3.0, 2.0), vec2(34.0, 24.0));
-            widgets::thumb(ui, want_thumb(view, ThumbKey::Item(e.source.clone()), out), pic, 3, !e.enabled);
-            widgets::text_at(ui, pos2(pic.right() + 7.0, rect.center().y), name, FontId::proportional(12.0), t.text, rect.width() - 74.0);
+            let pic = Rect::from_min_size(rect.min + vec2(3.0, 1.0), vec2(40.0, 26.0));
+            Face::item(view, &e.source).paint(ui, view, pic, 4, face::faint(e.enabled), out);
+            widgets::text_at(ui, pos2(pic.right() + 7.0, rect.center().y), name, FontId::proportional(12.0), t.text, rect.width() - 80.0);
             let go = Rect::from_center_size(pos2(rect.right() - 13.0, rect.center().y), Vec2::splat(20.0));
             if icons::button_at(ui, resp.id.with("in"), Icon::Right, go, &trf("Look inside {name}", &[("name", name)]), Weight::Faint)
                 .clicked()
