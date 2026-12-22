@@ -106,8 +106,8 @@ settings):
   matches the exact render within one 8-bit level on every pixel of two test pictures (a sunlit scene
   and a sweep of every hue, shade and saturation), at the look's default, lowest and highest settings;
   hue-selective steps are never fused, since a table cannot hold their sharp turn near gray.
-- **372 of the 464 band-safe stock composites** run within 90% of the allowance at their designed
-  settings, including 342 of the 390 micro settings and components; LINXEN Signature uses 78%.
+- **373 of the 465 band-safe stock composites** run within 90% of the allowance at their designed
+  settings, including 343 of the 391 micro settings and components; LINXEN Signature uses 78%.
 - The richest presets, most signatures, and nine operations do not fit: brushwork, smooth paint,
   watercolor, fiber bleed, print wall, star glints, night sky, flow strokes and cracks, which paint
   stroke by stroke or follow each pixel along long paths. `export_checked` runs every new plug-in
