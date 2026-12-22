@@ -26,7 +26,7 @@ rten = { version = "0.28", optional = true, default-features = false, features =
 rten-gemm = { version = "0.28", optional = true }
 rten-tensor = { version = "0.28", optional = true }
 sha2 = { version = "0.10", optional = true }
-ureq = { version = "3", optional = true, default-features = false, features = ["rustls"] }
+ureq = { version = "3", optional = true, default-features = false, features = ["rustls", "platform-verifier"] }
 
 [dev-dependencies]
 neofx = { workspace = true, features = ["files"] }
