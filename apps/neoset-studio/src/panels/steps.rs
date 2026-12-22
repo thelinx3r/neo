@@ -88,7 +88,7 @@ fn add_row(ui: &mut Ui, view: &View<'_>, empty: bool, landing: &mut Option<Landi
     let r = r.shrink2(vec2(2.0, 1.0));
     let ink = if resp.hovered() { t.text } else { t.text_dim };
     ui.painter().rect_stroke(r, t.radius, Stroke::new(1.0, if resp.hovered() { t.text_faint } else { t.field_border }), StrokeKind::Inside);
-    let text = if empty { tr("Click to add the first step, or drag one here from the Library") } else { tr("Add a step") };
+    let text = if empty { tr("Add the first step, or drag one here") } else { tr("Add a step") };
     let g = widgets::fit_text(ui, &format!("+  {text}"), FontId::proportional(12.0), ink, r.width() - 12.0);
     ui.painter().galley(r.center() - g.size() / 2.0, g, ink);
     if resp.clicked() {

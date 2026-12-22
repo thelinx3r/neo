@@ -1,7 +1,7 @@
 //! What opens over the views: the start screen, finding anything, adding a block, saving a
 //! preset, making a control, and the few small questions.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
@@ -417,6 +417,8 @@ impl Studio {
         let q = p.query.trim().to_lowercase();
         let view = view!(self);
         let mut items: Vec<(Option<NodeId>, String, String, Intent)> = Vec::new();
+        // What has nothing to work on right now stays findable, at the end and greyed.
+        let can = |i: &Intent| !matches!(i, Intent::Act(a) if !self.can(*a));
         let actions = Action::ALL.iter().filter(|a| **a != Action::CommandPalette).filter(|a| {
             let i = a.info();
             q.is_empty() || q.split_whitespace().all(|w| tr(i.label).to_lowercase().contains(w) || tr(i.help).to_lowercase().contains(w))
@@ -441,6 +443,7 @@ impl Studio {
             let i = a.info();
             (None, tr(i.label).to_owned(), i.shortcut.map(|s| ctx.format_shortcut(&s)).unwrap_or_default(), Intent::Act(*a))
         }));
+        items[first_action..].sort_by_key(|(_, _, _, i)| !can(i));
         // Something named exactly as typed is what was meant.
         if let Some(i) = items.iter().skip(first_action).position(|(_, l, _, _)| l.to_lowercase().starts_with(&q)).filter(|_| q.len() > 2) {
             let hit = items.remove(first_action + i);
@@ -483,7 +486,14 @@ impl Studio {
                     let note_w = widgets::fit_text(ui, note, FontId::proportional(11.0), t.text_faint, 160.0);
                     let nx = r.right() - note_w.size().x - 10.0;
                     ui.painter().galley(pos2(nx, r.center().y - note_w.size().y / 2.0), note_w, t.text_faint);
-                    widgets::text_at(ui, pos2(x, r.center().y), label, FontId::proportional(13.0), t.text, nx - x - 8.0);
+                    widgets::text_at(
+                        ui,
+                        pos2(x, r.center().y),
+                        label,
+                        FontId::proportional(13.0),
+                        if can(intent) { t.text } else { t.text_faint },
+                        nx - x - 8.0,
+                    );
                     if chosen && (down || up) {
                         resp.scroll_to_me(None);
                     }
@@ -684,6 +694,8 @@ impl Studio {
                 ui,
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
+                    // An effect passes some settings on to its raw tool under the same name: once is enough.
+                    let mut listed: BTreeSet<String> = BTreeSet::new();
                     for path in project::places(view.graph(), LOOK) {
                         let Some(p) = view.place(&path) else { continue };
                         let block = view.title(&path);
@@ -697,6 +709,10 @@ impl Studio {
                         rows.extend(
                             p.node.settings().iter().filter(|s| !s.key.starts_with(VIA)).map(|s| (Some(s.key.as_str()), tr(&s.name))),
                         );
+                        if !inner {
+                            listed.clear();
+                        }
+                        rows.retain(|(_, n)| listed.insert((*n).to_owned()));
                         rows.retain(|(_, n)| {
                             q.split_whitespace().all(|w| block.to_lowercase().contains(w) || n.to_lowercase().contains(w))
                         });

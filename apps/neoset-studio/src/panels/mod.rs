@@ -75,6 +75,8 @@ pub enum Peek {
     Original,
     /// A library item on its own.
     Item(NodeId),
+    /// The look with a library item added to it, as a click would.
+    Adding(NodeId),
     Version(VersionId),
     /// The look without this block (or with it, when it is off).
     Without(Path),
