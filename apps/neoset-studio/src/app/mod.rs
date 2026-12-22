@@ -1,5 +1,6 @@
 //! NeoSet Studio: the window, its views, and everything they ask for.
 
+mod agent;
 mod bars;
 mod dialogs;
 mod files;
@@ -18,6 +19,7 @@ use neodag::{Command, EdgeId, Graph, Mode, NodeId, Outcome, ParamSpec, Value, co
 use neofx::Image;
 
 use crate::actions::Action;
+use crate::agent::{self as neo, AgentState};
 use crate::doc::Document;
 use crate::i18n::{tr, trf};
 use crate::jobs::Task;
@@ -40,6 +42,7 @@ use crate::widgets;
 use crate::workspace::{self, Layout, Pane, Workspace};
 
 pub use files::{read_picture, write_picture};
+pub(crate) use render::color_image;
 
 /// The PhotoCraft plug-in every exported filter is made from (built by `scripts/build-plugin.sh`).
 pub const PLUGIN_TEMPLATE: &[u8] = include_bytes!("../../../../plugins/photocraft-neoset/dist/neoset.wasm");
@@ -100,6 +103,7 @@ struct Panels {
     nodes: NodesState,
     timeline: TimelineState,
     map: MapState,
+    agent: AgentState,
     explore: ExploreState,
     blend: BlendState,
     watch: WatchState,
@@ -152,6 +156,9 @@ pub struct Studio {
     spent: Option<NodeId>,
 
     panels: Panels,
+    /// The version of the look NeoAgent's cards were last checked against, and since when.
+    agent_rev: u64,
+    agent_quiet: Instant,
     dialogs: dialogs::Dialogs,
     tour: Option<tour::Tour>,
     spots: tour::Spots,
@@ -212,6 +219,7 @@ impl Studio {
             .filter(|l| opts.workspace.is_none() && workspace::is_sound(l))
             .cloned()
             .unwrap_or_else(|| workspace.layout());
+        let agent = AgentState::new(&opts.home);
         let picture = Arc::new(Image::filled(4, 4, [0.0, 0.0, 0.0, 1.0]));
         let mut s = Self {
             library_facts: (doc.library_rev(), Facts::of(doc.library())),
@@ -240,8 +248,10 @@ impl Studio {
             samples: samples::Previews::default(),
             impact: HashMap::new(),
             peek: None,
+            panels: Panels { agent, ..Panels::default() },
+            agent_rev: 0,
+            agent_quiet: Instant::now(),
             spent: None,
-            panels: Panels::default(),
             dialogs: dialogs::Dialogs::default(),
             tour: None,
             spots: tour::Spots::new(),
@@ -293,6 +303,15 @@ impl Studio {
     /// The library and the look.
     pub fn graph(&self) -> &Graph {
         self.doc.graph()
+    }
+
+    /// Whether every picture is drawn and nothing moves.
+    pub fn is_settled(&self) -> bool {
+        self.render.is_settled()
+            && self.is_subject_settled()
+            && self.panels.agent.is_settled()
+            && !self.panels.is_busy()
+            && !self.dialogs.is_moving()
     }
 
     pub fn document(&self) -> &Document {
@@ -598,6 +617,7 @@ impl Studio {
                 workspace::show(&mut self.layout, Pane::Controls);
             }
             Intent::Ask(a) => self.ask(a),
+            Intent::Agent(a) => self.agent(ctx, a),
             Intent::Subject(what) => self.subject_do(ctx, what),
             Intent::Explain(text) => self.notify(Tone::Info, text),
         }
@@ -848,6 +868,12 @@ impl Studio {
                 workspace::show(&mut self.layout, Pane::Library);
                 self.panels.library.focus_search = true;
             }
+            Action::AskAgent => {
+                self.came_for_block = false;
+                workspace::show(&mut self.layout, Pane::Agent);
+                self.panels.agent.focus = true;
+            }
+            Action::ThreeDirections => self.agent(ctx, neo::Act::Ask(neo::Want::directions(""))),
             Action::CommandPalette => self.dialogs.palette = Some(dialogs::Palette::default()),
             Action::StartScreen => self.dialogs.welcome = true,
             Action::Tour => self.show_around(),
@@ -966,7 +992,8 @@ impl Studio {
         }
         // Only a text field takes the keys: undo must work right after moving a slider.
         let typing = ctx.text_edit_focused();
-        let popup = egui::Popup::is_any_open(ctx);
+        // Escape closes a menu or what NeoAgent shows first, and lets go of the block after that.
+        let over = egui::Popup::is_any_open(ctx) || self.panels.agent.takes_escape();
         let mut fired = Vec::new();
         // egui matches a shortcut without Shift to a press with Shift too, so the longer
         // combinations (Ctrl+Shift+S) must be tried before the shorter ones (Ctrl+S).
@@ -974,8 +1001,8 @@ impl Studio {
         order.sort_by_key(|a| std::cmp::Reverse(a.info().shortcut.map_or(0, |s| u8::from(s.modifiers.shift) + u8::from(s.modifiers.alt))));
         ctx.input_mut(|i| {
             for a in order {
-                // While typing, some keys belong to the text field; Escape closes a menu first.
-                if typing && a.yields_to_typing() || popup && a == Action::Deselect {
+                // While typing, some keys belong to the text field.
+                if typing && a.yields_to_typing() || over && a == Action::Deselect {
                     continue;
                 }
                 if let Some(s) = a.info().shortcut
@@ -1040,12 +1067,14 @@ impl eframe::App for Studio {
         self.refresh();
         self.poll_subject(&ctx);
         self.poll(&ctx);
+        self.poll_agent(&ctx);
         let mut out: Vec<Intent> = Vec::new();
         let t = tokens();
         let bar = |m| egui::Frame::new().fill(t.chrome).inner_margin(m);
         egui::Panel::top("menu").frame(bar(egui::Margin::symmetric(8, 4))).show(ui, |ui| self.top_bar(ui, &mut out));
         egui::Panel::bottom("status").frame(bar(egui::Margin::symmetric(8, 2))).show(ui, |ui| self.status_bar(ui, &mut out));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.dock)).show(ui, |ui| self.dock(ui, &mut out));
+        self.agent_windows(&ctx, &mut out);
         self.show_dialogs(&ctx, &mut out);
         self.tour(&ctx);
         self.file_drops(&ctx);
@@ -1123,7 +1152,14 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
             let from = out.len();
             match tab {
                 Pane::Library => panels::library::show(ui, &mut self.panels.library, view, out),
-                Pane::Picture => panels::picture::show(ui, &mut self.panels.picture, view, self.busy, out),
+                Pane::Picture => {
+                    self.panels.picture.covered = self.panels.agent.covers();
+                    panels::picture::show(ui, &mut self.panels.picture, view, self.busy, out);
+                    if let Some((area, img)) = self.panels.picture.shown {
+                        neo::stage::show(ui, &mut self.panels.agent, area, img, out);
+                    }
+                }
+                Pane::Agent => neo::pane::show(ui, &mut self.panels.agent, view, out),
                 Pane::Controls => panels::controls::show(ui, &mut self.panels.controls, view, out),
                 Pane::Inspector => panels::inspector::show(ui, view, out),
                 Pane::Steps => panels::steps::show(ui, &mut self.panels.steps, view, out),

@@ -83,6 +83,10 @@ pub struct PictureState {
     pub center: Pos2,
     /// Zoomed in past what the chosen quality shows: render at full size meanwhile.
     pub detail: bool,
+    /// Where the view and the picture in it were last drawn.
+    pub shown: Option<(Rect, Rect)>,
+    /// Something else is shown over the picture, so it gives no hints.
+    pub covered: bool,
     /// The brush that puts the subject right.
     pub brush: Brush,
 }
@@ -138,6 +142,8 @@ impl Default for PictureState {
             view_zoom: None,
             center: pos2(0.5, 0.5),
             detail: false,
+            shown: None,
+            covered: false,
             brush: Brush::default(),
         }
     }
@@ -173,6 +179,7 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
     };
     let img = Rect::from_center_size(center, pic * k);
     st.zoom = k;
+    st.shown = Some((rect, img));
     // Past what the chosen quality shows, render at full size (with a little headroom).
     let shown_side = st.quality.max_side().map_or(f32::INFINITY, |side| side as f32 / pic.x.max(pic.y));
     st.detail = st.view_zoom.is_some() && k * ui.ctx().pixels_per_point() > shown_side * 1.05;
@@ -230,10 +237,10 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
             widgets::caption(&p, vis.left_top() + vec2(10.0, 10.0), Align2::LEFT_TOP, &text);
         }
     }
-    if view.awaits_subject() && !painting && st.peek.is_none() {
+    if view.awaits_subject() && !painting && !st.covered && st.peek.is_none() {
         subject::note(&p, vis, &subject::status(view));
     }
-    if view.doc.is_blank() && st.peek.is_none() && !painting {
+    if view.doc.is_blank() && st.peek.is_none() && !painting && !st.covered {
         let text = tr("Pick a preset from the Library, or drag effects here to build a look of your own");
         widgets::caption(&p, vis.center_bottom() - vec2(0.0, 14.0), Align2::CENTER_BOTTOM, text);
     }

@@ -10,6 +10,7 @@ use neodag::project::{LOOK, is_single, locate};
 use super::tour::Spot;
 use super::{Studio, Tone, view};
 use crate::actions::Action;
+use crate::agent::art;
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
 use crate::panels::Intent;
@@ -48,6 +49,23 @@ pub(super) fn brand_mark(p: &egui::Painter, r: egui::Rect) {
     p.rect_filled(a, 3.0, theme::fade(tokens().accent, 0.9));
     p.rect_filled(b, 3.0, theme::fade(tokens().brand, 0.85));
     p.rect_filled(a.intersect(b), 1.0, Color32::WHITE);
+}
+
+/// The way to NeoAgent, in its colours.
+fn agent_button(ui: &mut egui::Ui, busy: bool, on: bool) -> egui::Response {
+    let t = tokens();
+    let g = ui.painter().layout_no_wrap("NeoAgent".to_owned(), theme::semibold(12.5), t.text);
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 38.0, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Ask NeoAgent")));
+    let k = if on || resp.hovered() || resp.has_focus() { 0.55 } else { 0.24 };
+    art::fill(ui.painter(), r, 12.0, |x| theme::fade(art::hue(x), k));
+    let turn = if busy { ui.input(|i| i.time) as f32 * 0.4 } else { 0.1 };
+    art::ring(ui.painter(), r.shrink(0.5), 12.0, 1.0, turn, 0.9);
+    art::star(ui, egui::pos2(r.left() + 15.0, r.center().y), 7.0, busy);
+    ui.painter().galley(egui::pos2(r.left() + 27.0, r.center().y - g.size().y / 2.0), g, t.text);
+    let info = Action::AskAgent.info();
+    let key = info.shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
+    resp.on_hover_text(format!("{} ({key})", tr(info.help)))
 }
 
 impl Studio {
@@ -90,6 +108,10 @@ impl Studio {
                 out.push(Intent::Act(Action::SavePreset));
             }
         });
+        let front = workspace::is_in_front(&self.layout, Pane::Agent);
+        if agent_button(ui, self.panels.agent.is_busy(), front).clicked() {
+            out.push(Intent::Act(Action::AskAgent));
+        }
         self.spots.insert(Spot::Keep, export.rect.union(save.response.rect).expand(4.0));
         if ui.available_width() > 420.0 {
             let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
@@ -195,6 +217,9 @@ impl Studio {
             item(ui, Action::Ungroup, out);
             item(ui, Action::ResetBlock, out);
             item(ui, Action::Delete, out);
+            ui.separator();
+            item(ui, Action::AskAgent, out);
+            item(ui, Action::ThreeDirections, out);
             ui.separator();
             item(ui, Action::Vary, out);
             item(ui, Action::ResetLook, out);
@@ -400,11 +425,7 @@ impl Studio {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
         let elapsed = self.started.elapsed();
-        let settled = self.render.is_settled()
-            && self.is_subject_settled()
-            && !self.panels.is_busy()
-            && !self.dialogs.is_moving()
-            && elapsed > Duration::from_secs(3);
+        let settled = self.is_settled() && elapsed > Duration::from_secs(3);
         if !(settled || elapsed > Duration::from_secs(150)) || self.screenshot_requested {
             return;
         }

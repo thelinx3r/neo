@@ -422,7 +422,9 @@ impl Studio {
         let picture = Arc::unwrap_or_clone(std::mem::replace(&mut self.picture, blank));
         self.picture = Arc::new(picture.with_subject(some.then_some(o.full)));
         if self.picture.fp != before {
-            self.render.set_subject(some.then_some(o.middle));
+            let middle = some.then_some(o.middle);
+            self.panels.agent.set_subject(middle.clone());
+            self.render.set_subject(middle);
         }
         let load = |slot: &mut Option<egui::TextureHandle>, name: &str, img| match slot {
             Some(t) => t.set(img, TextureOptions::LINEAR),

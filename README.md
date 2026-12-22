@@ -17,6 +17,11 @@ vortices, light leaks and every kind of signal damage, each one a stack you can 
 have made it yours; open it up and every part of it, down to the last value, can be seen, switched off,
 moved, swapped and changed on its own. Everything runs on your own computer.
 
+**NeoAgent**, if you want it, is an assistant that thinks with an AI service of your choice, through your own
+key. Say “make it feel like late summer” and you get controls made for those words; ask for three directions
+and three finished looks for your photo stand side by side. It builds with the same blocks as you do, so
+everything it makes can be opened, changed and taken back. [How it works, and what is sent where](docs/neoagent.md).
+
 Every node, including the ones you make, can be exported as a **PhotoCraft filter plug-in** (one `.wasm`
 file for macOS, Windows, Linux and the web build) that is tested in PhotoCraft's own plug-in host before
 it is written. Its PhotoCraft dialog holds the look's own settings and the dials of every building
@@ -30,6 +35,7 @@ block inside it, three levels deep; a whole **plug-in pack** installs in one ste
 | **Effects engine** (`crates/neofx`) | 103 genesis operations in 9 families (light, colour, stylize, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
 | **Stock NeoDAG** (`crates/neodag/stock`) | 418 nodes on five levels: 223 micro settings, 103 components, 72 looks, 18 signatures, and LINXEN Odyssey and LINXEN Atlas on top. [Full list](docs/stock.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1): its macros, an *Effect Size* control and the dials of its building blocks in the filter's dialog; packs of every look for one-step install. [Integration](docs/photocraft.md). |
+| **NeoAgent** (`crates/neoagent`) | The assistant: wishes in, looks, controls and changes out, with Claude, Gemini or another service through your own key. [How it works](docs/neoagent.md). |
 | **NeoSet Studio** (`apps/neoset-studio`) | The editor: presets shown on your own picture, ready-made controls, steps, blocks and nodes side by side, a map of the whole NeoDAG, a timeline of every version, in a window you arrange yourself. |
 | **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, run command scripts, export plug-ins, generate the reference docs. |
 
@@ -151,6 +157,10 @@ Blocks explain themselves:
 - the **light** shows which parts of the picture the block changes;
 - the **bar** says how much the look depends on it.
 
+**NeoAgent** (Ctrl+J) works in its own view and at every block: the star beside a block offers *Softer*, *Bolder*
+and *Three Alternatives* for that block alone. It needs a key for Claude, Gemini or another service, and asks
+before it is shown a photo. Everything else in the studio works without it.
+
 Double-click a slider to put it back, or click the dot beside a changed value. **Ctrl+K** finds any action or
 preset by name, **Ctrl+Z** takes back anything, and *Save Project* keeps the picture's look with its whole
 timeline.
@@ -165,6 +175,7 @@ timeline.
 
 - [Architecture](docs/architecture.md): the crates, the rules every kernel follows, how the studio is built.
 - [NeoDAG](docs/neodag.md): nodes, levels, paths, macros, blending, masks, stacks and the file format.
+- [NeoAgent](docs/neoagent.md): connecting it, what to do with it, what it sees and where that goes, how it is made.
 - [PhotoCraft integration](docs/photocraft.md): the plug-in, what was measured in PhotoCraft's host, and the contribution plan.
 - Reference, generated from the code: [genesis operations](docs/genesis.md), [stock NeoDAG](docs/stock.md), [commands](docs/commands.md).
 

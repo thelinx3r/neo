@@ -7,6 +7,8 @@ neodag ──► neofx ──► neolab
    │          │         │
    └──────────┴──► photocraft-neoset (WebAssembly plug-in, and its exporter)
               │         │
+              ├──► neoagent
+              │         │
               ├─────────┴──► neoset-studio (egui / eframe)
               └──► neoset (command line)
 ```
@@ -17,6 +19,7 @@ neodag ──► neofx ──► neolab
 | `neofx` | neodag (rayon optional, image optional) | The kernels and the renderer. |
 | `neolab` | neodag, neofx (rayon optional) | Finding a look by eye: variations, blends of two looks, and a look taken apart step by step. No interface. |
 | `photocraft-neoset` | neodag, neofx (wasmi on native) | The PhotoCraft plug-in module and the exporter that makes and checks one for any node. |
+| `neoagent` | neodag, neofx; to connect: anthropic, reqwest, tokio, keyring | The assistant: conversations with a language model the person connects, turned into looks, controls and changes ([NeoAgent](neoagent.md)). |
 | `neoset-studio` | all of the above, eframe 0.37, egui_dock 0.22 | The editor. |
 | `neoset-cli` | all of the above | The command line. |
 | `tools/photocraft-host-check` | PhotoCraft's own plug-in host crates, pinned | Runs exported plug-ins exactly as PhotoCraft does (outside the workspace so normal builds do not fetch PhotoCraft). |
@@ -126,6 +129,8 @@ setting: its link is given a new range, and nothing else moves.
 - `jobs.rs`, `app/render.rs`: the workers and what they are asked for. The interface never waits; a worker
   keeps only the newest request, so dragging a slider renders the latest value, not a queue of old ones.
   Things pointed at are rendered after a short rest and kept, so looking again is immediate.
+- `agent/`, `app/agent.rs`: NeoAgent's view, the choices shown large on the picture, the window at a block, and
+  how its changes go into the look and out of it again.
 - `bench.rs`: background work of a single view, such as the grids of Explore, the pad of Blend and the film of
   Watch. Results come one by one, and a newer request stops the one before. Everything but the large picture
   renders on processors of its own (`background`), so the picture under a slider never waits in line.

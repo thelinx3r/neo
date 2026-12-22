@@ -46,6 +46,11 @@ pub enum Icon {
     Wires,
     Sun,
     Moon,
+    /// NeoAgent's four-pointed star.
+    Spark,
+    Send,
+    Stop,
+    Cog,
     /// The subject of the picture.
     Subject,
     Brush,
@@ -287,7 +292,50 @@ pub fn paint(p: &Painter, icon: Icon, r: Rect, color: Color32) {
             arc(8.0, 8.0, 5.4, PI * 0.5 - 0.7, PI * 1.5 + 0.35);
             arc(10.8, 6.6, 4.8, PI * 0.68, PI * 1.30);
         }
+        Icon::Spark => {
+            star(p, at(7.2, 8.8), 6.2 * u, color, color);
+            star(p, at(12.9, 3.4), 2.6 * u, color, color);
+        }
+        Icon::Send => {
+            line(&[(8.0, 13.2), (8.0, 3.2)]);
+            line(&[(3.8, 7.2), (8.0, 3.0), (12.2, 7.2)]);
+        }
+        Icon::Stop => {
+            p.rect_filled(Rect::from_min_max(at(4.2, 4.2), at(11.8, 11.8)), 1.5 * u, color);
+        }
+        Icon::Cog => {
+            for (y, x) in [(4.2, 10.4), (8.0, 5.4), (11.8, 9.2)] {
+                line(&[(2.4, y), (x - 1.8, y)]);
+                line(&[(x + 1.8, y), (13.6, y)]);
+                p.circle_stroke(at(x, y), 1.7 * u, st);
+            }
+        }
     }
+}
+
+/// A star with four points and hollow sides, from one colour at its left to another at its right.
+pub fn star(p: &Painter, c: Pos2, r: f32, left: Color32, right: Color32) {
+    let n = 48;
+    let edge: Vec<Pos2> = (0..n)
+        .map(|i| {
+            let a = i as f32 * TAU / n as f32;
+            let (x, y) = (a.cos(), a.sin());
+            // An astroid, a little fuller so it reads at small sizes.
+            c + vec2(x.abs().powf(2.5).copysign(x), y.abs().powf(2.5).copysign(y)) * r
+        })
+        .collect();
+    let mix = |x: f32| left.lerp_to_gamma(right, ((x - c.x) / (2.0 * r) + 0.5).clamp(0.0, 1.0));
+    let mut m = egui::Mesh::default();
+    m.colored_vertex(c, mix(c.x));
+    for q in &edge {
+        m.colored_vertex(*q, mix(q.x));
+    }
+    for i in 0..n as u32 {
+        m.add_triangle(0, 1 + i, 1 + (i + 1) % n as u32);
+    }
+    p.add(m);
+    // Smooth edges.
+    p.add(Shape::closed_line(edge, Stroke::new(0.6, mix(c.x))));
 }
 
 /// How an icon button looks when nothing points at it.

@@ -191,6 +191,16 @@ pub fn expose(g: &mut Graph, path: &[EdgeId], setting: Option<&str>, name: &str,
     Ok(key)
 }
 
+/// Adds a control that moves nothing yet (see [`thread`]), under a key made from its name. Returns
+/// the key.
+pub fn create(g: &mut Graph, mut spec: ParamSpec) -> Result<String> {
+    let macros = look_macros(g);
+    spec.key = fresh_key(&macros, &spec.name);
+    let key = spec.key.clone();
+    add_macro(g, LOOK, spec)?;
+    Ok(key)
+}
+
 /// Makes the setting at `path` follow the existing control `key` too, over a range that passes
 /// through the value it has now.
 pub fn attach(g: &mut Graph, key: &str, path: &[EdgeId], setting: Option<&str>) -> Result<()> {

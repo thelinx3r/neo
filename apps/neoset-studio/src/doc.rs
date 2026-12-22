@@ -83,6 +83,11 @@ impl Document {
         d
     }
 
+    /// The library and the look as they are now, to keep or hand on.
+    pub fn snapshot(&self) -> Arc<Graph> {
+        Arc::clone(&self.graph)
+    }
+
     /// The library and the look together.
     pub fn graph(&self) -> &Graph {
         &self.graph

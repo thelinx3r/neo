@@ -13,6 +13,7 @@ publish = false
 workspace = true
 
 [dependencies]
+neoagent = { workspace = true, features = ["connect"] }
 neodag = { workspace = true }
 neolab = { workspace = true }
 neofx = { workspace = true, features = ["parallel", "files"] }

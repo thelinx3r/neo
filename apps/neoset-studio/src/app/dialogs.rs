@@ -117,7 +117,7 @@ pub(super) struct Welcome {
 }
 
 /// A dialog's window: its title, a way out, and its content. Returns whether to close it.
-fn modal(ctx: &egui::Context, id: &str, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> bool) -> bool {
+pub(super) fn modal(ctx: &egui::Context, id: &str, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> bool) -> bool {
     let t = tokens();
     let mut close = false;
     let frame = egui::Frame::new()

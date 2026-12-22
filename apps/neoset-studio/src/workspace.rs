@@ -22,15 +22,17 @@ pub enum Pane {
     Nodes,
     Timeline,
     Map,
+    Agent,
     Explore,
     Blend,
     Watch,
 }
 
 impl Pane {
-    pub const ALL: [Pane; 12] = [
+    pub const ALL: [Pane; 13] = [
         Pane::Library,
         Pane::Picture,
+        Pane::Agent,
         Pane::Controls,
         Pane::Inspector,
         Pane::Steps,
@@ -58,6 +60,7 @@ impl Pane {
             Pane::Nodes => "Nodes",
             Pane::Timeline => "Timeline",
             Pane::Map => "Map",
+            Pane::Agent => "NeoAgent",
             Pane::Explore => "Explore",
             Pane::Blend => "Blend",
             Pane::Watch => "Watch",
@@ -75,6 +78,7 @@ impl Pane {
             Pane::Nodes => "Your look as connected nodes",
             Pane::Timeline => "Every version of your look: go back to any of them",
             Pane::Map => "The whole NeoDAG: everything in the library and how it is connected",
+            Pane::Agent => "Say what your picture should become, and choose from what comes back",
             Pane::Explore => "Nine versions of your picture: click the best, and nine more grow around it",
             Pane::Blend => "Mix two looks by dragging between them",
             Pane::Watch => "Watch your look being built, one block at a time",
@@ -140,12 +144,12 @@ impl Workspace {
         match self {
             Workspace::Simple => {
                 let [centre, _] = t.split_left(NodeIndex::root(), 0.215, vec![Pane::Library]);
-                let [_, right] = t.split_right(centre, 0.735, vec![Pane::Controls, Pane::Inspector]);
+                let [_, right] = t.split_right(centre, 0.735, vec![Pane::Controls, Pane::Inspector, Pane::Agent]);
                 t.split_below(right, 0.6, vec![Pane::Steps, Pane::Timeline]);
             }
             Workspace::Build => {
                 let [centre, _] = t.split_left(NodeIndex::root(), 0.19, vec![Pane::Library]);
-                let [centre, _] = t.split_right(centre, 0.735, vec![Pane::Inspector, Pane::Controls]);
+                let [centre, _] = t.split_right(centre, 0.735, vec![Pane::Inspector, Pane::Controls, Pane::Agent]);
                 t.split_below(centre, 0.47, vec![Pane::Nodes, Pane::Blocks, Pane::Steps, Pane::Timeline]);
             }
             Workspace::Explore => {
@@ -181,7 +185,7 @@ pub fn show(layout: &mut Layout, pane: Pane) {
     }
     let company: &[Pane] = match pane {
         Pane::Library => &[],
-        Pane::Controls | Pane::Inspector => &[Pane::Controls, Pane::Inspector, Pane::Steps, Pane::Timeline],
+        Pane::Controls | Pane::Inspector | Pane::Agent => &[Pane::Controls, Pane::Inspector, Pane::Agent, Pane::Steps, Pane::Timeline],
         Pane::Steps | Pane::Timeline => &[Pane::Steps, Pane::Timeline, Pane::Nodes, Pane::Blocks, Pane::Controls],
         Pane::Blocks | Pane::Nodes => &[Pane::Nodes, Pane::Blocks, Pane::Map],
         Pane::Picture | Pane::Map => &[Pane::Map, Pane::Explore, Pane::Watch],
