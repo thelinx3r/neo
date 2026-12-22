@@ -91,8 +91,7 @@ Requires:       %{name}-studio = %{version}-%{release}
 # Each model has a package and a version of its own (packaging/models/models.json; built from
 # neoset-models.spec), so updating NeoSet does not download a model again unless it changed.
 # CI checks that these match the models this version of NeoSet uses.
-Requires:       neoset-model-precise = 1-1
-Requires:       neoset-model-finest = 1-1
+Requires:       neoset-model-precise = 2-1
 
 %description studio-ai
 NeoSet Studio together with every AI model its subject finders use, so that

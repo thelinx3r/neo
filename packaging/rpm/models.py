@@ -6,8 +6,13 @@
                              in packaging/rpm/neoset.spec agree
     models.py spec           print packaging/rpm/neoset-models.spec
     models.py fetch DIR      put every model and licence file in DIR (rpmbuild's SOURCES), checking
-                             each model's size and SHA-256; files already there are kept
+                             each model's size and SHA-256; files already there are kept. A model
+                             with "made_from" is made here: its original is downloaded and checked,
+                             then its "make" command runs, and the result must match exactly
     models.py rpms           print the file name of every model package, one per line
+    models.py files          print the file name of every model, one per line: they go on the
+                             "repodata" release too, where the app downloads them from
+    models.py requirements   print the pip requirements files that the make commands need
 
 Each model becomes its own noarch package, neoset-model-KEY, with its own version, so updating
 NeoSet never downloads a model again unless the model itself changed.
@@ -18,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -40,6 +46,23 @@ def package(m):
 
 def rpm_name(m):
     return f"{package(m)}-{m['version']}-{RELEASE}.noarch.rpm"
+
+
+def download(url, path, size, digest):
+    """Download url to path unless a file of that size and SHA-256 is there already."""
+    if path.is_file() and path.stat().st_size == size and sha256(path) == digest:
+        print(f"{path.name}: already here")
+        return True
+    print(f"{path.name}: downloading {size / 1e6:.0f} MB", flush=True)
+    part = path.with_name(path.name + ".part")
+    with urllib.request.urlopen(url, timeout=60) as answer, open(part, "wb") as out:
+        shutil.copyfileobj(answer, out, 1 << 20)
+    if part.stat().st_size != size or sha256(part) != digest:
+        part.unlink()
+        print(f"{path.name}: not the expected file (size or SHA-256 differs)", file=sys.stderr)
+        return False
+    os.replace(part, path)
+    return True
 
 
 def sha256(path):
@@ -151,6 +174,20 @@ def check():
     listed = set()
     for m in models():
         listed.add(m["sha256"])
+        made = m.get("made_from")
+        if made:
+            if m["url"].rsplit("/", 1)[1] != m["file"]:
+                problems.append(f"model {m['key']}: the app downloads it from its url, so the url must end in {m['file']}")
+            listed.add(made["sha256"])
+            if not m.get("make") or not all(isinstance(a, str) for a in m["make"]):
+                problems.append(f"model {m['key']}: it is made from an original, so it needs a \"make\" command")
+            else:
+                for arg in m["make"]:
+                    if "/" in arg and not (ROOT / arg).is_file():
+                        problems.append(f"model {m['key']}: {arg} (in its make command) is not in the repository")
+            req = m.get("requirements")
+            if req and not (ROOT / req).is_file():
+                problems.append(f"model {m['key']}: its requirements file {req} is not in the repository")
         for field, text in (("sha256", rs), ("file", rs), ("url", rs), ("bytes", rs_digits)):
             if str(m[field]) not in text:
                 problems.append(f"model {m['key']}: its {field} ({m[field]}) is not in {MODEL_RS.relative_to(ROOT)}")
@@ -177,6 +214,34 @@ def check():
     return 0
 
 
+def make(m, dest):
+    """Make model m in dest from its original, with its make command, and check the result."""
+    made = m["made_from"]
+    originals = dest / "originals"
+    originals.mkdir(exist_ok=True)
+    original = originals / made["url"].rsplit("/", 1)[1]
+    if not download(made["url"], original, made["bytes"], made["sha256"]):
+        return False
+    path = dest / m["file"]
+    part = path.with_name(path.name + ".part")
+    command = [a.replace("{original}", str(original)).replace("{out}", str(part)) for a in m["make"]]
+    if command[0] == "python3":
+        # The Python that runs this script, where the pinned tools were installed.
+        command[0] = sys.executable
+    print(f"{path.name}: making it: {' '.join(command)}", flush=True)
+    subprocess.run(command, cwd=ROOT, check=True)
+    size, digest = part.stat().st_size, sha256(part)
+    if size != m["bytes"] or digest != m["sha256"]:
+        print(
+            f"{path.name}: the make command gave {size} bytes with SHA-256 {digest}, but the app "
+            f"expects {m['bytes']} bytes with SHA-256 {m['sha256']}",
+            file=sys.stderr,
+        )
+        return False
+    os.replace(part, path)
+    return True
+
+
 def fetch(dest):
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
@@ -184,18 +249,13 @@ def fetch(dest):
         shutil.copyfile(MODELS / f, dest / f)
     for m in models():
         path = dest / m["url"].rsplit("/", 1)[1]
-        if path.is_file() and path.stat().st_size == m["bytes"] and sha256(path) == m["sha256"]:
-            print(f"{path.name}: already here")
-            continue
-        print(f"{path.name}: downloading {m['bytes'] / 1e6:.0f} MB", flush=True)
-        part = path.with_suffix(path.suffix + ".part")
-        with urllib.request.urlopen(m["url"], timeout=60) as answer, open(part, "wb") as out:
-            shutil.copyfileobj(answer, out, 1 << 20)
-        if part.stat().st_size != m["bytes"] or sha256(part) != m["sha256"]:
-            part.unlink()
-            print(f"{path.name}: not the expected file (size or SHA-256 differs)", file=sys.stderr)
+        if m.get("made_from"):
+            if path.is_file() and path.stat().st_size == m["bytes"] and sha256(path) == m["sha256"]:
+                print(f"{path.name}: already here")
+            elif not make(m, dest):
+                return 1
+        elif not download(m["url"], path, m["bytes"], m["sha256"]):
             return 1
-        os.replace(part, path)
     return 0
 
 
@@ -209,6 +269,12 @@ def main(argv):
         return fetch(argv[2])
     if len(argv) == 2 and argv[1] == "rpms":
         print("\n".join(rpm_name(m) for m in models()))
+        return 0
+    if len(argv) == 2 and argv[1] == "files":
+        print("\n".join(m["file"] for m in models()))
+        return 0
+    if len(argv) == 2 and argv[1] == "requirements":
+        print("\n".join(dict.fromkeys(m["requirements"] for m in models() if m.get("requirements"))))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

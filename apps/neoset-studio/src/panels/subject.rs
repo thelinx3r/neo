@@ -100,7 +100,6 @@ pub fn method_label(m: Method) -> &'static str {
         Method::Best => "The best one here",
         Method::Instant => "Instant",
         Method::Precise => "Precise",
-        Method::Finest => "Finest",
     }
 }
 
@@ -108,7 +107,6 @@ pub fn method_label(m: Method) -> &'static str {
 pub fn method_of(model: Model) -> Method {
     match model {
         Model::Precise => Method::Precise,
-        Model::Finest => Method::Finest,
     }
 }
 
@@ -494,7 +492,6 @@ pub fn finders(ui: &mut Ui, view: &View<'_>, out: &mut Vec<Intent>) {
     let rows = [
         (Method::Instant, tr("Built in. About a second. Good where the subject stands out clearly.")),
         (Method::Precise, tr("Sees people, animals and things, with hair, fur and thin parts. A few seconds for each picture.")),
-        (Method::Finest, tr("The same with the finest edges. Slow, and needs about 5 GB of free memory.")),
     ];
     for (m, about) in rows {
         let ready = m.ready();
@@ -521,10 +518,10 @@ pub fn finders(ui: &mut Ui, view: &View<'_>, out: &mut Vec<Intent>) {
         ui.add_space(6.0);
     }
     let key = if Model::ALL.iter().all(|m| m.built_in()) {
-        "Precise and Finest are {credit}. They came with this copy of NeoSet and work without the internet: \
+        "Precise is {credit}. It came with this copy of NeoSet and works without the internet: \
          your pictures never leave this computer."
     } else {
-        "Precise and Finest are {credit}. They come once from their author's page on GitHub and then work without the internet: \
+        "Precise is {credit}. It comes once from NeoSet's page on GitHub and then works without the internet: \
          your pictures never leave this computer."
     };
     let text = trf(key, &[("credit", Model::Precise.credit())]);

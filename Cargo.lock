@@ -2458,6 +2458,7 @@ dependencies = [
 name = "neosubject"
 version = "0.2.0"
 dependencies = [
+ "flate2",
  "neodag",
  "neofx",
  "rayon",

@@ -64,7 +64,7 @@ sudo zypper install neoset-studio   # or neoset-studio-ai
 ```
 
 There are two versions. `neoset-studio` downloads an AI model for finding the subject only if you ask
-for one in the app. `neoset-studio-ai` has every AI model built in (about 1 GB more), so nothing is
+for one in the app. `neoset-studio-ai` has every AI model built in (about 42 MB more), so nothing is
 downloaded from inside the app; its models come in packages of their own, so updating NeoSet does not
 download them again unless they change. NeoSet Studio then appears with your other applications, and
 the `neoset` command comes with it (install `neoset` alone for the command line only). Updates arrive
@@ -140,9 +140,9 @@ Three of them need no knowledge of effects at all:
 **The subject** of the picture, a person, an animal or a thing, is found by itself as soon as a look needs it,
 and a brush puts the outline right where it is off. The cut-out presets lift the subject out: a sticker, torn
 paper, a neon tube bent around it, another world behind it. Drag it on the picture to move it, a corner to size
-it, the knob to turn it. Any block can work on the subject or on the background alone. Two better finders are free
-downloads (224 MB and 973 MB); like the built-in one, they work on your own computer. Finding the subject by
-itself can be turned off.
+it, the knob to turn it. Any block can work on the subject or on the background alone. A sharper finder, which
+also sees hair, fur and thin parts, is a free download of 42 MB; like the built-in one, it works on your own
+computer. Finding the subject by itself can be turned off.
 
 ![Four photos, each with four cut-out presets: a hornbill as a sticker, in front of a striped sun, in bands of warm paper and inside a neon outline; a cheetah made of stars, torn from newsprint, repeated in color and drawn around by hand; flamingos as a two-ink flyer, stepping out of a frame, as a comic splash page and in front of a painted world; a peacock in a studio, with a golden halo, in color in a gray world and caught seven times by a flash](docs/images/cutouts.jpg)
 

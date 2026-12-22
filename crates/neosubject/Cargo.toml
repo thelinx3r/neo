@@ -14,7 +14,7 @@ workspace = true
 [features]
 default = ["precise"]
 # The precise finder: runs a downloaded segmentation model on this computer.
-precise = ["dep:rten", "dep:rten-gemm", "dep:rten-tensor", "dep:sha2", "dep:ureq"]
+precise = ["dep:flate2", "dep:rten", "dep:rten-gemm", "dep:rten-tensor", "dep:sha2", "dep:ureq"]
 
 [dependencies]
 neodag = { workspace = true }
@@ -22,6 +22,7 @@ neofx = { workspace = true, features = ["parallel"] }
 rayon = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
+flate2 = { version = "1", optional = true }
 rten = { version = "0.28", optional = true, default-features = false, features = ["onnx_format"] }
 rten-gemm = { version = "0.28", optional = true }
 rten-tensor = { version = "0.28", optional = true }

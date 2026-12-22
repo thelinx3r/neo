@@ -59,10 +59,10 @@ Commands:
   render NODE -o OUT [--in PICTURE]   render a node onto a picture (default: the sample scene)
          [--chart] [--size WxH] [--set KEY=VALUE]…
          [--subject HOW]              how the subject is found when the node works on one: best
-                                      (default), instant, precise, finest, none (the whole picture)
+                                      (default), instant, precise, none (the whole picture)
                                       or a gray picture that is white where the subject is
   finders                             the ways to find a subject, and which are on this computer
-  finders get|remove precise|finest   download a finder (free, from its author), or delete it
+  finders get|remove precise          download the precise finder (free), or delete it
   run SCRIPT.json [--out GRAPH]       run NeoDAG commands from a file (an array, or {\"commands\": […]})
   plugin NODE -o OUT.wasm             make a PhotoCraft filter plug-in of a node
          [--id ID] [--name NAME]
@@ -376,8 +376,7 @@ fn with_subject(img: Image, how: Option<&str>) -> Result<Image, String> {
 fn finders(args: &Args) -> Result<(), String> {
     let model = || match args.words.get(1).map(String::as_str) {
         Some("precise") => Ok(Model::Precise),
-        Some("finest") => Ok(Model::Finest),
-        _ => Err("which finder? precise or finest".to_owned()),
+        _ => Err("which finder? precise".to_owned()),
     };
     match args.words.first().map(String::as_str) {
         None => {

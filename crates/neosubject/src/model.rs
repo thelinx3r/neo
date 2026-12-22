@@ -1,11 +1,14 @@
-//! The optional models behind the precise finder: where they come from, and keeping them on this
+//! The optional model behind the precise finder: where it comes from, and keeping it on this
 //! computer.
 //!
-//! The plain NeoSet does not contain them. The person decides to download one, once, straight from
-//! its author's own release page; from then on everything happens on this computer and no picture
-//! ever leaves it. A copy of NeoSet with the models built in (such as the `neoset-studio-ai`
-//! package) puts them in a system folder instead, where they are found the same way and never
-//! downloaded again; see [`folders`].
+//! The plain NeoSet does not contain it. The person decides to download it, once, from NeoSet's own
+//! release page; from then on everything happens on this computer and no picture ever leaves it. A
+//! copy of NeoSet with the model built in (such as the `neoset-studio-ai` package) puts it in a
+//! system folder instead, where it is found the same way and never downloaded again; see
+//! [`folders`].
+//!
+//! The file is made from the one its author publishes by `tools/subject-model/make.py`: a fifth of
+//! the size, for the same subjects.
 
 use std::path::PathBuf;
 
@@ -15,33 +18,29 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Model {
-    /// The usual one.
+    #[serde(alias = "finest")]
     Precise,
-    /// Four times as large and as slow, with slightly finer edges.
-    Finest,
 }
 
 impl Model {
-    pub const ALL: [Model; 2] = [Model::Precise, Model::Finest];
+    pub const ALL: [Model; 1] = [Model::Precise];
 
     /// The size of the download in bytes.
     pub fn bytes(self) -> u64 {
         match self {
-            Model::Precise => 224_005_088,
-            Model::Finest => 972_666_916,
+            Model::Precise => 42_035_802,
         }
     }
 
-    /// The download size as people say it, such as "224 MB".
+    /// The download size as people say it, such as "42 MB".
     pub fn size_label(self) -> String {
         format!("{} MB", (self.bytes() + 500_000) / 1_000_000)
     }
 
-    /// Where the author publishes it.
+    /// Where it can be downloaded.
     pub fn url(self) -> &'static str {
         match self {
-            Model::Precise => "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
-            Model::Finest => "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-epoch_244.onnx",
+            Model::Precise => "https://github.com/thelinx3r/neo/releases/download/repodata/subject-precise-2.onnx.gz",
         }
     }
 
@@ -53,15 +52,14 @@ impl Model {
     /// The SHA-256 of the file. Anything else is not used.
     fn sha256(self) -> &'static str {
         match self {
-            Model::Precise => "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
-            Model::Finest => "58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c",
+            Model::Precise => "2dee77bf4bb72b7120c572bd831ee3dc3b3c0d3f35ca6801e42361b9b48caa39",
         }
     }
 
     fn file_name(self) -> &'static str {
         match self {
-            Model::Precise => "subject-precise.onnx",
-            Model::Finest => "subject-finest.onnx",
+            // A changed model gets a new number, so that an older NeoSet keeps finding its own.
+            Model::Precise => "subject-precise-2.onnx.gz",
         }
     }
 

@@ -5,8 +5,9 @@
 # - Pull requests that touch packaging or dependencies: build for x86_64 and aarch64 and build the
 #   model packages, then install and run both versions on six distributions. Nothing is published.
 # - A tag vX.Y.Z (or vX.Y.Z-rc.N): the same, then sign the packages and attach them to a GitHub
-#   release; model packages that are new go to the "repodata" release instead, once per model
-#   version. The "RPM repository" workflow then rebuilds the dnf/zypper repository.
+#   release; model packages and model files that are new go to the "repodata" release instead,
+#   once per model version (the plain version downloads its model from there, from inside the app).
+#   The "RPM repository" workflow then rebuilds the dnf/zypper repository.
 #   The tag can be pushed with git, or made by publishing a release with a new tag on the Releases
 #   page: this workflow then fills in that release.
 #
@@ -22,6 +23,7 @@ on:
     paths:
       - "packaging/**"
       - "crates/neosubject/src/model.rs"
+      - "tools/subject-model/**"
       - ".github/workflows/rpm.yml"
       - ".github/workflows/rpm-repo.yml"
       - "Cargo.toml"
@@ -167,8 +169,47 @@ jobs:
           path: noarch/
           if-no-files-found: error
 
+  model-files:
+    name: Make the model files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The models are made with the Python they were made with when their SHA-256 was taken:
+      # the same tools and the same Python give the same bytes.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Cache the models and their originals
+        uses: actions/cache@v4
+        with:
+          path: model-sources
+          key: model-sources-${{ hashFiles('packaging/models/*', 'tools/subject-model/**') }}
+
+      - name: Tools that make the models (pinned)
+        run: |
+          python3 -I packaging/rpm/models.py requirements | while read -r req; do
+            python3 -m pip install --disable-pip-version-check --no-input -r "$req"
+          done
+
+      # A model made from an original must come out byte for byte as the app expects: its size
+      # and SHA-256 are in crates/neosubject/src/model.rs.
+      - name: Make or download the models (size and SHA-256 checked)
+        run: python3 -I packaging/rpm/models.py fetch model-sources
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-files
+          path: |
+            model-sources/*
+            !model-sources/originals
+          if-no-files-found: error
+          compression-level: 0
+
   models:
     name: Build the model packages
+    needs: model-files
     runs-on: ubuntu-24.04
     container: almalinux:9
     steps:
@@ -179,13 +220,12 @@ jobs:
         with:
           sparse-checkout: packaging
 
-      - name: Cache the models
-        uses: actions/cache@v4
+      - uses: actions/download-artifact@v4
         with:
+          name: model-files
           path: model-sources
-          key: model-sources-${{ hashFiles('packaging/models/*') }}
 
-      - name: Download the models (size and SHA-256 checked)
+      - name: The model files (size and SHA-256 checked)
         run: python3 -I packaging/rpm/models.py fetch model-sources
 
       - name: rpmbuild
@@ -212,7 +252,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Fedora, image: "fedora:latest", arch: x86_64, runner: ubuntu-24.04, lint: true, finest: true }
+          - { name: Fedora, image: "fedora:latest", arch: x86_64, runner: ubuntu-24.04, lint: true }
           - { name: Fedora ARM, image: "fedora:latest", arch: aarch64, runner: ubuntu-24.04-arm }
           - { name: AlmaLinux 9, image: "almalinux:9", arch: x86_64, runner: ubuntu-24.04 }
           - { name: AlmaLinux 10, image: "almalinux:10", arch: x86_64, runner: ubuntu-24.04 }
@@ -242,7 +282,7 @@ jobs:
           path: test
 
       - name: Install both versions, render looks, open the studio, find a subject
-        run: sh test/smoke-test.sh rpms models "shots/${{ matrix.name }}" ${{ matrix.finest && 'finest' || '' }}
+        run: sh test/smoke-test.sh rpms models "shots/${{ matrix.name }}"
 
       - name: rpmlint
         if: matrix.lint
@@ -313,10 +353,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packaging
+
       - uses: actions/download-artifact@v4
         with:
           name: signed-rpms
           path: rpms
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: model-files
+          path: model-files
 
       - uses: actions/download-artifact@v4
         with:
@@ -373,15 +422,17 @@ jobs:
               --title "NeoSet $VERSION" --notes-file notes.md "${files[@]}"
           fi
 
-      - name: Put new model packages on the repodata release
+      - name: Put new model packages and model files on the repodata release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # A model package is uploaded once per version; the ones already there stay as they are, so
-          # users who have them never download them again.
+          # A model package, and the model file that the plain version downloads from inside the
+          # app, is uploaded once per version; the ones already there stay as they are, so users
+          # who have them never download them again, and older NeoSet versions still find theirs.
           have=$(gh release view repodata --json assets --jq '.assets[].name')
-          for f in rpms/neoset-model-*.rpm; do
+          mapfile -t models < <(python3 -I packaging/rpm/models.py files | sed 's|^|model-files/|')
+          for f in rpms/neoset-model-*.rpm "${models[@]}"; do
             name=$(basename "$f")
             if printf '%s\n' "$have" | grep -qxF "$name"; then
               echo "$name: already on the repodata release"
