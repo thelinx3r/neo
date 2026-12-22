@@ -63,6 +63,10 @@ pub fn show(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, out: &mut Vec<
     scroll.show(ui, |ui| {
         if q.is_empty() {
             overall(ui, view, out);
+            if view.needs_subject() {
+                super::subject::card(ui, view, out);
+                ui.add_space(6.0);
+            }
         }
         let mut groups: Vec<(&str, Vec<&ParamSpec>)> = Vec::new();
         for m in look.settings() {

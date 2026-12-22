@@ -172,22 +172,27 @@ impl Image {
         let subject = subject
             .map(|m| if (m.width, m.height) == (self.width, self.height) { m } else { Arc::new(m.resized(self.width, self.height)) });
         // Same pixels, another subject: another input as far as caches are concerned.
-        let mut h = Fnv::new();
-        h.write_u64(self.content_hash());
-        if let Some(m) = &subject {
-            h.write_u64(m.fp);
-            self.fp = h.finish();
-        } else {
-            self.fp = self.content_hash();
-        }
+        self.fp = self.pixels() ^ subject.as_deref().map_or(0, spread);
         self.subject = subject;
         self
+    }
+
+    /// The identity of the picture whatever its subject: `fp` as it is without one.
+    pub fn pixels(&self) -> u64 {
+        self.fp ^ self.subject.as_deref().map_or(0, spread)
     }
 
     /// A same-size image with new pixels (and a derived fingerprint).
     pub fn with_data(&self, data: Vec<[f32; 4]>) -> Image {
         Image { width: self.width, height: self.height, data, fp: self.fp, subject: self.subject.clone() }
     }
+}
+
+/// What a subject adds to the identity of its picture.
+fn spread(m: &Matte) -> u64 {
+    let mut h = Fnv::new();
+    h.write_u64(m.fp);
+    h.finish()
 }
 
 /// The picture size that lengths in settings are measured on: a look's lengths are thousandths of

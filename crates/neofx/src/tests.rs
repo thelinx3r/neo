@@ -5,6 +5,7 @@ use std::sync::Arc;
 use neodag::{Category, Params, Value, catalog};
 
 use crate::image::{Ctx, Image};
+use crate::matte::Matte;
 use crate::ops::kernel;
 use crate::render::{RenderError, Renderer};
 use crate::sample;
@@ -275,4 +276,14 @@ fn a_render_that_is_called_off_goes_on_from_where_it_was() {
     assert_eq!(r.hits - hits, 2, "the first two blurs were kept");
     let whole = Renderer::default().render(&g, "t.chain", &Params::default(), &img, &ctx).expect("render");
     assert_eq!(out.data, whole.data, "and the picture is the same");
+}
+
+#[test]
+fn a_picture_is_known_by_its_pixels_whatever_its_subject() {
+    let bare = sample::scene(60, 40).with_subject(None);
+    let half = |k: usize| Arc::new(Matte::new(60, 40, (0..60 * 40).map(|i| f32::from(u8::from(i % 60 < k))).collect()));
+    let (a, b) = (bare.clone().with_subject(Some(half(20))), bare.clone().with_subject(Some(half(30))));
+    assert_eq!([a.pixels(), b.pixels()], [bare.fp; 2]);
+    assert!(a.fp != b.fp && a.fp != bare.fp && b.fp != bare.fp);
+    assert_eq!(a.with_subject(None).fp, bare.fp, "taking the subject away leads back");
 }

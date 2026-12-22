@@ -48,6 +48,12 @@ pub enum Action {
     FitView,
     ActualSize,
     KeepLit,
+    /// Take out the brush that puts the subject right, or put it away.
+    EditSubject,
+    /// Look for the subject of every picture without being asked, or stop doing so.
+    FindSubject,
+    /// Choose how the subject is found.
+    Finders,
     TidyNodes,
     Show(Pane),
     Switch(Workspace),
@@ -83,7 +89,7 @@ const fn key(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
 }
 
 impl Action {
-    pub const ALL: [Action; 66] = [
+    pub const ALL: [Action; 69] = [
         Action::NewLook,
         Action::Open,
         Action::SaveProject,
@@ -122,6 +128,9 @@ impl Action {
         Action::FitView,
         Action::ActualSize,
         Action::KeepLit,
+        Action::EditSubject,
+        Action::FindSubject,
+        Action::Finders,
         Action::TidyNodes,
         Action::Show(Pane::Library),
         Action::Show(Pane::Picture),
@@ -284,6 +293,24 @@ impl Action {
                 "Light Up What It Changes",
                 "Show which parts of the picture the selected block changes",
                 key(CMD, Key::L),
+            ),
+            Action::EditSubject => (
+                "neoset.studio.subject_edit",
+                "Subject Brush",
+                "See what counts as the subject of your picture, and put it right with a brush",
+                key(CMD, Key::B),
+            ),
+            Action::FindSubject => (
+                "neoset.studio.subject_find",
+                "Find the Subject by Itself",
+                "Every picture you open is searched for its subject, for the effects that work around it",
+                None,
+            ),
+            Action::Finders => (
+                "neoset.studio.subject_finders",
+                "How the Subject Is Found…",
+                "Choose between the instant finder and the precise ones, a free download",
+                None,
             ),
             Action::TidyNodes => ("neoset.studio.nodes_tidy", "Tidy Up the Nodes", "Arrange the nodes neatly again", None),
             Action::Show(p) => {
