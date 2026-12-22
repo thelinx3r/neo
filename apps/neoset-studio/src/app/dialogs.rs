@@ -212,6 +212,7 @@ impl Studio {
         self.samples.poll(ctx);
         let session = self.home.session().filter(|p| p.exists() && self.doc.is_blank());
         let mut resume = false;
+        let mut explore = false;
         let mut again = self.prefs.welcome;
         let mut start = std::mem::take(&mut self.dialogs.start);
         if start.picture != self.picture.fp {
@@ -380,6 +381,14 @@ impl Studio {
                     resume = true;
                     done = true;
                 }
+                if widgets::pill(ui, tr("Explore by Picture"))
+                    .on_hover_text(tr("Click the best of nine pictures, and eight more grow around it"))
+                    .clicked()
+                {
+                    out.push(Intent::Act(Action::Switch(crate::workspace::Workspace::Explore)));
+                    explore = true;
+                    done = true;
+                }
                 if widgets::pill(ui, tr("Start from Scratch"))
                     .on_hover_text(tr("An empty look, and everything to build one with"))
                     .clicked()
@@ -404,8 +413,8 @@ impl Studio {
         if close {
             self.dialogs.welcome = false;
             self.dialogs.start = Welcome::default();
-            // The first time, someone shows them around.
-            if !self.prefs.toured && !resume {
+            // The first time, someone shows them around, unless they came to explore: that view explains itself.
+            if !self.prefs.toured && !resume && !explore {
                 self.show_around();
             }
         }
