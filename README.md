@@ -2,16 +2,17 @@
 
 **LINXENCraft plug-in set · #1** — looks made of parts you can open, for [PhotoCraft](https://github.com/storytold/photocraft), the ArtCraft photo editor.
 
-![NeoSet Studio: a library of presets, each shown on the photo that is open, the photo of a hornbill turned into layered paper, and the sliders of the look beside it](docs/images/studio.jpg)
+![NeoSet Studio: a library of presets, each shown on the photo that is open, the photo of a hornbill cut out in front of a big striped sun, and the sliders of the look beside it](docs/images/studio.jpg)
 
 NeoSet builds looks the way a graphic artist thinks about them: small, precise adjustments combined into
 components, components into looks, looks into signature styles. That hierarchy is **NeoDAG**, a directed
 acyclic graph of configurations that starts at single *genesis* operations and goes up as far as you like.
 Every node is made of nodes below it, through *paths* that carry their own values, so one node can be
 used by many others, at different strengths, blend modes and masks, and any two looks can be blended into
-a new one. The presets come in genres: film and memory, cinematic, dreamy, fine art, poster and print, retro
-digital, dark and surreal, clean editorial, and the signature pieces. They paint, draw, embroider, print, tear
-and light a picture rather than tint it, and each one is a stack you can open and change.
+a new one. A hundred presets come in ten genres: film and memory, cinematic, dreamy, fine art, poster and
+print, cut-out and collage, retro digital, dark and surreal, clean editorial, and the signature pieces. They
+paint, draw, embroider, print, tear, cut out and light a picture rather than tint it, and each one is a stack
+you can open and change.
 
 **NeoSet Studio** is where you use it. Click a preset and it is on your picture; move its sliders and you
 have made it yours; open it up and every part of it, down to the last value, can be seen, switched off,
@@ -126,11 +127,11 @@ Three of them need no knowledge of effects at all:
 - **Watch** plays the look like a film. Block by block sweeps over the picture, with a plain sentence about
   what it does and how much it changes. Stop anywhere, and that block is selected, ready to be changed.
 
-![The Explore workspace: nine variations of a photo of a hornbill in a grid, with the current look in the middle](docs/images/studio-explore.jpg)
+![The Explore workspace: nine variations of a photo of a hornbill in a grid, with the current look, violet neon light through a blind, in the middle](docs/images/studio-explore.jpg)
 
 ![The Blend workspace: a diamond-shaped pad painted with a photo that changes from one look to the other, and the mix on the large picture](docs/images/studio-blend.jpg)
 
-![The Watch workspace: a look half built, with the name of the step and what it does on the picture and every step in a strip below](docs/images/studio-watch.jpg)
+![The Watch workspace: a look half built: “Striped Sun: a violet sky and a big striped sun behind the subject” stands on the picture, and every step is in a strip below](docs/images/studio-watch.jpg)
 
 The other views:
 
