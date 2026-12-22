@@ -51,7 +51,7 @@ plug-in.
 Summary:        NeoSet Studio: pick, take apart and build photo looks with live preview
 # As above, plus the crates only the studio uses and its fonts: Inter and JetBrains Mono (OFL-1.1, see
 # ATTRIBUTION.md) and the ones egui bundles (Ubuntu, Hack, Noto Emoji).
-License:        (MIT OR Apache-2.0) AND (0BSD OR Apache-2.0 OR MIT) AND Apache-2.0 AND (Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR MIT) AND (Apache-2.0 OR BSD-2-Clause OR MIT) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR GPL-2.0-only) AND (Apache-2.0 OR MIT OR Zlib) AND ISC AND MIT AND (MIT OR Unlicense) AND OFL-1.1 AND Ubuntu-font-1.0 AND Unicode-3.0 AND Zlib AND Bitstream-Vera
+License:        (MIT OR Apache-2.0) AND (0BSD OR Apache-2.0 OR MIT) AND Apache-2.0 AND (Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR MIT) AND (Apache-2.0 OR BSD-2-Clause OR MIT) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR GPL-2.0-only) AND (Apache-2.0 OR ISC) AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) AND (Apache-2.0 OR MIT OR Zlib) AND BSD-3-Clause AND ISC AND MIT AND (MIT OR Unlicense) AND OFL-1.1 AND Ubuntu-font-1.0 AND Unicode-3.0 AND Zlib AND Bitstream-Vera
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 Requires:       hicolor-icon-theme
 # The window system and OpenGL libraries are loaded at run time, so rpm cannot find them by itself.

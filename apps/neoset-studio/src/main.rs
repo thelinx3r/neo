@@ -21,8 +21,8 @@ Options:
   --select NAME       select the look's block of this name
   --workspace W       simple, explore, blend, build, watch or overview
   --show VIEW         bring a view to the front: library, picture, controls, inspector,
-                      steps, blocks, nodes, timeline, map, explore, blend or watch
-                      (may be repeated)
+                      steps, blocks, nodes, timeline, map, explore, blend, watch
+                      or neoagent (may be repeated)
   --compare           start with the before/after split
   --start-screen      show the start screen
   --brightness B      interface brightness for this run: dark or medium

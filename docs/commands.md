@@ -59,6 +59,33 @@ Puts the whole look back as its preset has it.
 }
 ```
 
+### `neoset.look.replace`
+
+Puts another version of the look in place of this one, as one step called `title`: how a change of NeoAgent's arrives. `nodes` are the look's own nodes (`project.*`) in the file format.
+
+```json
+{
+  "command": "neoset.look.replace",
+  "nodes": [
+    {
+      "id": "project.look",
+      "name": "Warm Evening",
+      "kind": "composite",
+      "mode": "chain",
+      "inputs": [
+        {
+          "id": 0,
+          "source": "m.warm",
+          "opacity": 0.6
+        }
+      ],
+      "origin": "user"
+    }
+  ],
+  "title": "Warmer"
+}
+```
+
 ### `neoset.block.add`
 
 Adds a copy of a node as a block of a group: of the look itself, or of `project.loose` to put it aside, unconnected.

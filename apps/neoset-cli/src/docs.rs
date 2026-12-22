@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use neodag::project::LOOK;
-use neodag::{Binding, BlendMode, Category, Command, Graph, Mask, MaskSource, Mode, ParamKind, ParamSpec, Value};
+use neodag::{Binding, BlendMode, Category, Command, Edge, Graph, Mask, MaskSource, Mode, Node, ParamKind, ParamSpec, Value};
 
 pub fn print(g: &Graph, what: &str) -> Result<(), String> {
     let text = match what {
@@ -128,6 +128,15 @@ fn stock(g: &Graph) -> String {
     out
 }
 
+/// A look of one block, as it is written in a file.
+fn look_of(name: &str, block: &str) -> Node {
+    let mut n = Node::composite(LOOK, name, Mode::Chain);
+    if let Some(inputs) = n.inputs_mut() {
+        inputs.push(Edge::to(block).opacity(0.6));
+    }
+    n
+}
+
 /// What is done to the look being worked on: a private copy of a preset, made of blocks. A block
 /// is named by where it is: the ids of the paths that lead to it from the look.
 fn look_examples() -> Vec<(&'static str, Command)> {
@@ -154,6 +163,11 @@ fn look_examples() -> Vec<(&'static str, Command)> {
             },
         ),
         ("Puts the whole look back as its preset has it.", Command::LookReset {}),
+        (
+            "Puts another version of the look in place of this one, as one step called `title`: how a change of NeoAgent's arrives. \
+             `nodes` are the look's own nodes (`project.*`) in the file format.",
+            Command::LookReplace { nodes: vec![look_of("Warm Evening", "m.warm")], title: "Warmer".into() },
+        ),
         (
             "Adds a copy of a node as a block of a group: of the look itself, or of `project.loose` to put it aside, unconnected.",
             Command::BlockAdd { source: "m.film_grain".into(), parent: look(), index: Some(1), pos: None },
