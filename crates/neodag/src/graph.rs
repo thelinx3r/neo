@@ -174,13 +174,17 @@ pub enum Curve {
     EaseIn,
     /// Fast start, slow end.
     EaseOut,
+    /// The setting takes the macro's own value, unchanged: how a control reaches a setting deep
+    /// inside a look exactly (`from` and `to` are not used). The only curve for switches, choices
+    /// and colours.
+    Direct,
 }
 
 impl Curve {
     pub fn apply(self, t: f64) -> f64 {
         let t = t.clamp(0.0, 1.0);
         match self {
-            Curve::Linear => t,
+            Curve::Linear | Curve::Direct => t,
             Curve::Smooth => t * t * (3.0 - 2.0 * t),
             Curve::EaseIn => t * t,
             Curve::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
@@ -202,6 +206,13 @@ pub struct Link {
     pub to: f64,
     #[serde(default, skip_serializing_if = "Curve::is_linear")]
     pub curve: Curve,
+}
+
+impl Link {
+    /// A link that hands on the macro's value unchanged.
+    pub fn direct(macro_key: &str) -> Self {
+        Self { macro_key: macro_key.to_owned(), from: 0.0, to: 0.0, curve: Curve::Direct }
+    }
 }
 
 /// What a path carries for one setting: a fixed value, or a link to a parent macro.
@@ -262,6 +273,9 @@ impl Binding {
             Binding::Const(v) => Some(v.clone()),
             Binding::Link(l) => {
                 let spec = macros.iter().find(|m| m.key == l.macro_key)?;
+                if l.curve == Curve::Direct || !spec.is_linkable() {
+                    return Some(values.0.get(&l.macro_key).cloned().unwrap_or_else(|| spec.default_value()));
+                }
                 let x = values.0.get(&l.macro_key).and_then(Value::as_f64).unwrap_or_else(|| spec.default_value().as_f64().unwrap_or(0.0));
                 let t = spec.to_unit(x).unwrap_or(0.0);
                 Some(Value::Num(l.from + (l.to - l.from) * l.curve.apply(t)))
@@ -308,9 +322,16 @@ pub struct Edge {
     pub mask: Option<Mask>,
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub enabled: bool,
-    /// Optional note shown on the path.
+    /// Optional note shown on the path (in a project: the name given to this use of an effect).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// In a private copy (see [`crate::project`]): which path of the node its parent was copied
+    /// from this one is, so it can be put back as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<u32>,
+    /// Editor-only placement of this use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pos: Option<[f32; 2]>,
 }
 
 impl Edge {
@@ -325,6 +346,8 @@ impl Edge {
             mask: None,
             enabled: true,
             label: None,
+            home: None,
+            pos: None,
         }
     }
 
@@ -424,6 +447,14 @@ pub struct Node {
     pub description: String,
     #[serde(default)]
     pub origin: Origin,
+    /// The library node this one was made from (a saved preset's origin, a private copy's
+    /// original).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub based_on: Option<NodeId>,
+    /// The preset this node is a private part of. Parts belong to their preset: they are saved,
+    /// shown and deleted with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<NodeId>,
     #[serde(default, skip_serializing_if = "NodeUi::is_empty")]
     pub ui: NodeUi,
 }
@@ -439,6 +470,8 @@ impl Node {
             tags: spec.tags.clone(),
             description: spec.description.clone(),
             origin: Origin::Genesis,
+            based_on: None,
+            part_of: None,
             ui: NodeUi::default(),
         }
     }
@@ -453,6 +486,8 @@ impl Node {
             tags: Vec::new(),
             description: String::new(),
             origin: Origin::User,
+            based_on: None,
+            part_of: None,
             ui: NodeUi::default(),
         }
     }
@@ -640,10 +675,33 @@ impl Graph {
         }
         self.nodes.remove(&node.id);
         match self.insert(node) {
-            Ok(_) => Ok(()),
+            Ok(id) => {
+                self.prune_values(&id);
+                Ok(())
+            }
             Err(e) => {
                 self.nodes.insert(old.id.clone(), old);
                 Err(e)
+            }
+        }
+    }
+
+    /// Drops values that paths into `id` carry for settings it does not have (any more).
+    pub(crate) fn prune_values(&mut self, id: &str) {
+        let Some(settings) = self.nodes.get(id).map(|n| n.settings().to_vec()) else { return };
+        for n in self.nodes.values_mut() {
+            let macros = n.settings().to_vec();
+            for e in n.inputs_mut().into_iter().flatten().filter(|e| e.source == id) {
+                e.values.retain(|k, b| {
+                    settings.iter().any(|s| {
+                        &s.key == k
+                            && match b {
+                                Binding::Const(v) => s.coerce(v).is_ok(),
+                                Binding::Link(l) => macros.iter().any(|m| m.key == l.macro_key && s.can_follow(m)),
+                            }
+                    })
+                });
+                coerce_values(e, &settings);
             }
         }
     }
@@ -994,6 +1052,14 @@ impl Graph {
     pub(crate) fn raw_insert(&mut self, node: Node) {
         self.nodes.insert(node.id.clone(), node);
     }
+
+    pub(crate) fn raw_remove(&mut self, id: &str) -> Option<Node> {
+        self.nodes.remove(id)
+    }
+
+    pub(crate) fn raw_retain(&mut self, keep: impl Fn(&Node) -> bool) {
+        self.nodes.retain(|_, n| keep(n));
+    }
 }
 
 fn validate_macros(n: &Node) -> Result<()> {
@@ -1005,9 +1071,6 @@ fn validate_macros(n: &Node) -> Result<()> {
             }
             if !keys.insert(m.key.as_str()) {
                 return Err(Error::Invalid(format!("{}: duplicate macro {:?}", n.id, m.key)));
-            }
-            if !m.is_linkable() {
-                return Err(Error::Invalid(format!("{}: macro {:?} must be a number", n.id, m.key)));
             }
             if let Some((lo, hi)) = m.range()
                 && !(lo.is_finite() && hi.is_finite() && lo <= hi)
@@ -1027,15 +1090,20 @@ fn check_values(e: &Edge, settings: &[ParamSpec], parent_macros: &[ParamSpec]) -
                 spec.coerce(v).map_err(Error::Invalid)?;
             }
             Binding::Link(l) => {
-                if !spec.is_linkable() {
-                    return Err(Error::Invalid(format!("`{k}` is not a number, so it cannot follow a macro")));
-                }
                 check_link(l, parent_macros)?;
+                if !parent_macros.iter().any(|m| m.key == l.macro_key && spec.can_follow(m)) {
+                    return Err(Error::Invalid(format!("`{k}` cannot follow `{}`: they are different kinds of setting", l.macro_key)));
+                }
             }
         }
     }
     match &e.opacity {
-        Binding::Link(l) => check_link(l, parent_macros)?,
+        Binding::Link(l) => {
+            check_link(l, parent_macros)?;
+            if parent_macros.iter().any(|m| m.key == l.macro_key && !m.is_linkable()) {
+                return Err(Error::Invalid(format!("the strength cannot follow `{}`: it is not a number", l.macro_key)));
+            }
+        }
         Binding::Const(v) => {
             if v.as_f64().is_none_or(|x| !x.is_finite()) {
                 return Err(Error::Invalid("opacity must be a number".into()));

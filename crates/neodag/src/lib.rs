@@ -16,11 +16,13 @@
 
 pub mod catalog;
 pub mod command;
+pub mod controls;
 pub mod error;
 pub mod graph;
 pub mod hash;
 pub mod io;
 pub mod param;
+pub mod project;
 pub mod stack;
 pub mod stock;
 

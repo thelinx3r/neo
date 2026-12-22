@@ -103,6 +103,10 @@ pub struct ParamSpec {
     /// One-line explanation shown on hover.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub help: String,
+    /// Where a macro sits among its node's controls ("Blocks", "Detail", "Colour"); empty for
+    /// the main ones.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
 }
 
 impl ParamSpec {
@@ -134,7 +138,7 @@ impl ParamSpec {
     }
 
     fn of(key: &str, name: &str, kind: ParamKind) -> Self {
-        Self { key: key.to_owned(), name: name.to_owned(), kind, help: String::new() }
+        Self { key: key.to_owned(), name: name.to_owned(), kind, help: String::new(), group: String::new() }
     }
 
     /// Sets the unit of a number or int.
@@ -191,9 +195,43 @@ impl ParamSpec {
         }
     }
 
-    /// Whether this setting can follow a macro (numbers and whole numbers can).
+    /// Whether this is a number or a whole number (what a macro can sweep between two ends).
     pub fn is_linkable(&self) -> bool {
         matches!(self.kind, ParamKind::Number { .. } | ParamKind::Int { .. })
+    }
+
+    /// Whether this setting can follow the macro `m`: numbers follow numbers; a switch, a choice
+    /// or a colour follows a macro of its own kind, whose value it takes as it is.
+    pub fn can_follow(&self, m: &ParamSpec) -> bool {
+        match (&self.kind, &m.kind) {
+            (ParamKind::Bool { .. }, ParamKind::Bool { .. }) | (ParamKind::Color { .. }, ParamKind::Color { .. }) => true,
+            (ParamKind::Choice { options: a, .. }, ParamKind::Choice { options: b, .. }) => a == b,
+            _ => self.is_linkable() && m.is_linkable(),
+        }
+    }
+
+    /// The same setting with another default (brought into its domain; a value of the wrong type
+    /// changes nothing).
+    #[must_use]
+    pub fn with_default(mut self, v: &Value) -> Self {
+        if let Ok(v) = self.coerce(v) {
+            match (&mut self.kind, v) {
+                (ParamKind::Number { default, .. }, Value::Num(x)) => *default = x,
+                (ParamKind::Int { default, .. }, Value::Num(x)) => *default = x.round() as i64,
+                (ParamKind::Bool { default }, Value::Bool(b)) => *default = b,
+                (ParamKind::Choice { default, .. }, Value::Text(t)) => *default = t,
+                (ParamKind::Color { default }, Value::Color(c)) => *default = c,
+                _ => {}
+            }
+        }
+        self
+    }
+
+    /// Puts the setting in a group of controls.
+    #[must_use]
+    pub fn in_group(mut self, group: &str) -> Self {
+        group.clone_into(&mut self.group);
+        self
     }
 
     /// Brings `v` into this setting's domain: numbers are clamped (whole numbers rounded),

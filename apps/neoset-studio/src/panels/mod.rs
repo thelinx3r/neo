@@ -374,6 +374,7 @@ pub fn curve_label(c: Curve) -> &'static str {
         Curve::Smooth => "Smooth",
         Curve::EaseIn => "Ease in",
         Curve::EaseOut => "Ease out",
+        Curve::Direct => "Same value",
     }
 }
 
