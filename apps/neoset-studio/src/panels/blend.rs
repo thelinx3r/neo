@@ -98,6 +98,24 @@ impl BlendState {
         self.mixing.is_some() || self.painted != self.wanted || self.bench.as_ref().is_some_and(Bench::is_busy)
     }
 
+    /// Something was asked of the worker that has not come yet.
+    fn waits(&self) -> bool {
+        self.mixing.is_some() || self.painting.is_some_and(|p| p == self.wanted && p != self.painted)
+    }
+
+    fn fail(&mut self, why: String) {
+        self.mixing = None;
+        self.painted = self.wanted;
+        self.problem = Some(why);
+    }
+
+    /// Leaves a worker that is stuck behind.
+    fn renew(&mut self) {
+        if let Some(b) = self.bench.take() {
+            b.abandon();
+        }
+    }
+
     /// Mixes the look with this preset as soon as the view is shown.
     pub fn mix_with(&mut self, id: NodeId) {
         self.asked = Some(id);
@@ -152,7 +170,8 @@ fn work() -> impl FnMut(Job, &Tray<Made>) + Send + 'static {
                 };
                 let looks: Vec<Arc<Graph>> = part.iter().map(mix).collect();
                 let done = neolab::pictures(&looks, &photo, tray.stop(), |k, p| {
-                    let i = part[k];
+                    // A pad needs every one of them; see below.
+                    let (i, Ok(p)) = (part[k], p) else { return };
                     if let Some(end) = ENDS.iter().position(|e| *e == places[i]) {
                         tray.put(Made::End(end, to_screen(&p)));
                     }
@@ -189,9 +208,13 @@ pub fn show(ui: &mut Ui, st: &mut BlendState, view: &View<'_>, out: &mut Vec<Int
     if let Some(e) = st.problem.take() {
         out.push(Intent::Explain(e));
     }
-    if let Some(picks) = &st.mixing {
+    let stuck = st.bench.as_ref().is_some_and(Bench::is_stuck);
+    if let Some(picks) = st.mixing.clone() {
         let names = picks.each_ref().map(|p| p.name(view.doc.library()));
-        mixing(ui, &names);
+        if mixing(ui, &names, stuck) {
+            st.renew();
+            st.mix(ui, view, picks);
+        }
     } else if let (Some((at, sides)), None) = (st.now.clone(), st.choosing) {
         pad(ui, st, view, at, &sides, out);
     } else {
@@ -220,12 +243,11 @@ fn receive(ui: &Ui, st: &mut BlendState, out: &mut Vec<Intent>) {
                 }
             }
             Made::End(i, img) => st.ends[i] = Some(texture("pad end", img)),
-            Made::Failed(e) => {
-                st.mixing = None;
-                st.painted = st.wanted;
-                st.problem = Some(e);
-            }
+            Made::Failed(e) => st.fail(e),
         }
+    }
+    if st.waits() && st.bench.as_ref().is_some_and(Bench::broke) {
+        st.fail(tr("Something went wrong while the pictures were made.").to_owned());
     }
 }
 
@@ -381,6 +403,7 @@ fn pad(ui: &mut Ui, st: &mut BlendState, view: &View<'_>, at: At, sides: &Sides,
         out.push(go(now));
     }
     paint_pad(ui, st, &shape, now, &resp);
+    pad_again(ui, st, &shape);
     if let Some(b) = best {
         star(ui, &shape, b, now);
     }
@@ -445,7 +468,8 @@ fn paint_pad(ui: &Ui, st: &BlendState, shape: &Place, at: At, resp: &Response) {
         None => {
             p.add(Shape::convex_polygon(around.to_vec(), t.field, Stroke::NONE));
             let c = shape.centre + vec2(0.0, 34.0);
-            p.text(c, Align2::CENTER_CENTER, tr("Painting the pad…"), FontId::proportional(12.0), t.text_dim);
+            let text = if st.painted == st.wanted { tr("The pad could not be painted") } else { tr("Painting the pad…") };
+            p.text(c, Align2::CENTER_CENTER, text, FontId::proportional(12.0), t.text_dim);
         }
     }
     // The edge is drawn over the picture's own, which is not smooth.
@@ -458,6 +482,22 @@ fn paint_pad(ui: &Ui, st: &BlendState, shape: &Place, at: At, resp: &Response) {
         let w = pull(at, i);
         let ink = theme::fade(Color32::WHITE, (0.18 + 0.5 * w) * (0.45 + 0.55 * awake));
         p.line_segment([dot, e], Stroke::new(1.0 + 2.0 * w, ink));
+    }
+}
+
+/// Offers to paint the pad again when that failed, or seems stuck.
+fn pad_again(ui: &mut Ui, st: &mut BlendState, shape: &Place) {
+    let stuck = st.waits() && st.bench.as_ref().is_some_and(Bench::is_stuck);
+    if !stuck && (st.pad.is_some() || st.painted != st.wanted) {
+        return;
+    }
+    let at = Rect::from_center_size(shape.centre + vec2(0.0, 62.0), vec2(110.0, 26.0));
+    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt("pad again"));
+    if inner.vertical_centered(|ui| widgets::pill_primary(ui, tr("Try Again")).clicked()).inner {
+        if stuck {
+            st.renew();
+        }
+        (st.painted, st.painting) = (Painted::default(), None);
     }
 }
 
@@ -644,15 +684,21 @@ fn surprise(ui: &mut Ui, st: &mut BlendState, view: &View<'_>, both: bool) {
 }
 
 /// While two looks are being mixed.
-fn mixing(ui: &mut Ui, [a, b]: &[String; 2]) {
+/// Says that two looks are being mixed. If that is `stuck`, it can be tried again: whether to.
+fn mixing(ui: &mut Ui, [a, b]: &[String; 2], stuck: bool) -> bool {
     let t = tokens();
     ui.add_space(ui.available_height() * 0.32);
     ui.vertical_centered(|ui| {
         ui.spinner();
         ui.add_space(8.0);
         ui.label(RichText::new(format!("{a} × {b}")).font(theme::semibold(15.0)).color(t.text));
-        ui.label(RichText::new(tr("Mixing the two on your picture…")).color(t.text_dim));
-    });
+        ui.label(
+            RichText::new(if stuck { tr("This takes unusually long") } else { tr("Mixing the two on your picture…") }).color(t.text_dim),
+        );
+        ui.add_space(4.0);
+        stuck && widgets::pill_primary(ui, tr("Try Again")).clicked()
+    })
+    .inner
 }
 
 /// Two places for looks and, below, the presets to fill the empty one with.

@@ -166,6 +166,48 @@ fn a_fresh_picture_is_offered_nine_styles_and_the_picked_one_grows_eight_more() 
     assert!(back.tiles.iter().zip(&next).all(|(a, b)| does(&a.look) == does(&b.look)), "with the same nine");
 }
 
+/// The first preset that works on the subject of the picture.
+fn a_cut_out() -> String {
+    let g = neodag::stock::graph().expect("stock");
+    neolab::presets(&g).map(|n| n.id.clone()).find(|id| g.needs_subject(id)).expect("a preset with a cut-out")
+}
+
+#[test]
+fn someone_who_waits_sees_how_far_it_is() {
+    let mut h = studio(None, Workspace::Explore);
+    let mut seen = Vec::new();
+    wait(&mut h, "progress", |s| s.explore().is_busy());
+    let until = Instant::now() + Duration::from_secs(60);
+    while h.state().explore().trail().round().is_none() {
+        assert!(Instant::now() < until, "no grid");
+        h.run_steps(1);
+        seen.extend(h.query_by_role_and_label(Role::ProgressIndicator, "New pictures").and_then(|n| n.accesskit_node().numeric_value()));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(seen.iter().any(|v| *v > 0.2 && *v < 0.95), "{seen:?}");
+    // The grid never comes empty: the small pictures it was chosen by are there with it.
+    assert!(h.state().explore().is_filled());
+    h.run_steps(2);
+    assert!(h.query_by_role_and_label(Role::ProgressIndicator, "New pictures").is_none(), "it is done");
+}
+
+#[test]
+fn a_grid_that_was_left_early_is_finished_when_someone_comes_back() {
+    let mut h = studio(Some(&a_cut_out()), Workspace::Explore);
+    let round = |s: &Studio, at: usize| s.explore().trail().rounds().1 == at && s.explore().trail().rounds().0.len() > at;
+    wait(&mut h, "a grid", |s| round(s, 0));
+    assert!(h.state().explore().is_filled());
+    // A click before the sharp pictures are there stops the work on them.
+    h.run_steps(40);
+    let at = tile(&h, 0);
+    click_at(&mut h, at);
+    wait(&mut h, "the next grid", |s| round(s, 1));
+    undo(&mut h);
+    wait(&mut h, "the grid before", |s| round(s, 0));
+    assert!(h.state().explore().is_filled());
+    wait(&mut h, "all of its pictures", |s| s.explore().is_sharp());
+}
+
 #[test]
 fn the_grid_starts_at_the_look_and_follows_it() {
     let [a, _] = two();

@@ -10,7 +10,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use neodag::graph::{Binding, Edge, EdgeId, Graph, Mode, Node, NodeId, Origin, resolve_opacity};
 use neodag::param::ParamKind;
@@ -21,7 +20,7 @@ use neofx::{Image, Renderer};
 use crate::blend::{At, Blend, STYLE, Side, forget_missing};
 use crate::dice::Dice;
 use crate::sight::{self, Palette, Sight};
-use crate::{Error, Result, each, is_frame, picture, picture_of, presets, words};
+use crate::{Count, Error, Result, Rough, Watch, each, is_frame, picture, picture_of, presets, words};
 
 /// Pictures in a grid.
 pub const TILES: usize = 9;
@@ -54,6 +53,8 @@ pub struct Seen {
     pub likeness: f32,
     /// How far it is from the untouched photo.
     pub boldness: f32,
+    /// The picture all this was read from.
+    pub rough: Arc<Rough>,
 }
 
 impl Seen {
@@ -74,21 +75,25 @@ pub struct Survey {
 
 impl Survey {
     /// Tries every preset on `photo` (a small copy of it is made).
-    pub fn new(library: &Graph, photo: &Image, stop: &AtomicBool) -> Result<Self> {
+    pub fn new(library: &Graph, photo: &Image, watch: Watch<'_>) -> Result<Self> {
         let photo = Arc::new(photo.downscale(SIDE));
         let plain = Sight::of(&photo);
         let nodes: Vec<&Node> = presets(library).collect();
         if nodes.is_empty() {
             return Err(Error::Nothing("The library has no presets."));
         }
+        let count = Count::new(watch, nodes.len());
         let look_at = |r: &mut Renderer, n: &&Node| {
             // A preset that fails on this photo is no reason to show none.
-            let p = picture_of(library, &n.id, &photo, r).ok()?;
+            let p = picture_of(library, &n.id, &photo, r).ok();
+            count.one(p.as_deref());
+            let p = p?;
             let sight = Sight::of(&p);
             let (likeness, boldness) = (sight::likeness(&photo, &p), sight.distance(&plain));
-            Some(Seen { id: n.id.clone(), name: n.name.clone(), palette: sight::palette(&p), likeness, boldness, sight })
+            let rough = Arc::new(Rough::from(&*p));
+            Some(Seen { id: n.id.clone(), name: n.name.clone(), palette: sight::palette(&p), likeness, boldness, sight, rough })
         };
-        let presets = each(&nodes, stop, look_at)?.into_iter().flatten().collect();
+        let presets = each(&nodes, watch.stop, look_at)?.into_iter().flatten().collect();
         Ok(Self { presets, photo })
     }
 }
@@ -189,6 +194,8 @@ pub struct Tile {
     pub words: Vec<String>,
     /// The preset this tile is, on a first grid.
     pub preset: Option<NodeId>,
+    /// The small picture it was chosen by.
+    pub rough: Option<Arc<Rough>>,
     changes: Vec<Change>,
 }
 
@@ -244,11 +251,11 @@ impl Taste {
 }
 
 /// Makes the grid `ask` describes.
-pub fn grid(library: &Graph, survey: &Survey, ask: &Ask, stop: &AtomicBool) -> Result<Vec<Tile>> {
+pub fn grid(library: &Graph, survey: &Survey, ask: &Ask, watch: Watch<'_>) -> Result<Vec<Tile>> {
     let mut dice = Dice::new(ask.seed);
     match &ask.around {
         None => first(library, survey, ask, &mut dice),
-        Some(look) => around(library, survey, ask, look, &mut dice, stop),
+        Some(look) => around(library, survey, ask, look, &mut dice, watch),
     }
 }
 
@@ -278,7 +285,13 @@ fn first(library: &Graph, survey: &Survey, ask: &Ask, dice: &mut Dice) -> Result
             let mut g = project::library(library);
             project::open(&mut g, &s.id)?;
             let look = Arc::new(project::extract(&g));
-            Ok(Tile { look, words: vec![s.name.clone()], preset: Some(s.id.clone()), changes: Vec::new() })
+            Ok(Tile {
+                look,
+                words: vec![s.name.clone()],
+                preset: Some(s.id.clone()),
+                rough: Some(Arc::clone(&s.rough)),
+                changes: Vec::new(),
+            })
         })
         .collect()
 }
@@ -296,7 +309,7 @@ struct Tried {
     clear: f32,
 }
 
-fn around(library: &Graph, survey: &Survey, ask: &Ask, look: &Arc<Graph>, dice: &mut Dice, stop: &AtomicBool) -> Result<Vec<Tile>> {
+fn around(library: &Graph, survey: &Survey, ask: &Ask, look: &Arc<Graph>, dice: &mut Dice, watch: Watch<'_>) -> Result<Vec<Tile>> {
     let mut r = Renderer::default();
     let photo = &survey.photo;
     let now = picture(look, photo, &mut r)?;
@@ -304,16 +317,18 @@ fn around(library: &Graph, survey: &Survey, ask: &Ask, look: &Arc<Graph>, dice: 
     let bold = sight.distance(&plain).min(1.0);
     let full = project::combine(library, look);
     let mut maker = Maker { library, survey, ask, base: &full, dials: Vec::new(), side: None };
-    if ask.may(Kind::Settings) {
-        maker.dials = maker.measure(&now, stop)?;
-    }
+    let turns = if ask.may(Kind::Settings) { maker.turns() } else { Vec::new() };
+    let count = Count::new(watch, turns.len() + (TILES - 1) * TRIES);
+    maker.dials = maker.measure(&turns, &now, &count, watch)?;
     if ask.may(Kind::Mixes) && project::places(&full, LOOK).len() <= CROWDED {
         maker.side = maker.side(&mut r).ok();
     }
     let plans: Vec<Vec<Change>> = maker.plans((TILES - 1) * TRIES, dice);
-    let tried = each(&plans, stop, |r, plan| {
-        let tile = maker.make(plan, r).ok().flatten()?;
-        let p = picture(&tile.look, photo, r).ok()?;
+    let tried = each(&plans, watch.stop, |r, plan| {
+        let made = maker.make(plan, r).ok().flatten().and_then(|t| Some((picture(&t.look, photo, r).ok()?, t)));
+        count.one(made.as_ref().map(|(p, _)| &**p));
+        let (p, mut tile) = made?;
+        tile.rough = Some(Arc::new(Rough::from(&*p)));
         let sight = Sight::of(&p);
         let clear = sight.presence * (0.25 + sight::likeness(photo, &p)) / (0.25 + likeness);
         // Falling back to the untouched photo is no variation of a look.
@@ -341,7 +356,8 @@ fn around(library: &Graph, survey: &Survey, ask: &Ask, look: &Arc<Graph>, dice: 
     }
     let mut tiles: Vec<Tile> = chosen.into_iter().map(|t| t.tile).collect();
     dice.shuffle(&mut tiles);
-    let middle = Tile { look: Arc::clone(look), words: Vec::new(), preset: None, changes: Vec::new() };
+    let rough = Some(Arc::new(Rough::from(&*now)));
+    let middle = Tile { look: Arc::clone(look), words: Vec::new(), preset: None, rough, changes: Vec::new() };
     tiles.insert(MIDDLE.min(tiles.len()), middle);
     Ok(tiles)
 }
@@ -499,19 +515,20 @@ impl Maker<'_> {
         0.12 + 0.55 * f64::from(self.ask.spread)
     }
 
-    /// Finds the controls that change the picture (`now`), by turning each of them.
-    fn measure(&self, now: &Image, stop: &AtomicBool) -> Result<Vec<Dial>> {
-        let Some(look) = self.base.node(LOOK) else { return Ok(Vec::new()) };
+    /// Every control of the look that can be turned, down and up, and how far.
+    fn turns(&self) -> Vec<(&ParamSpec, f64)> {
+        let settings = self.base.node(LOOK).map(Node::settings).unwrap_or_default();
+        let turned = settings.iter().filter(|m| m.key != "seed" && !matches!(m.kind, ParamKind::Color { .. }));
+        turned.flat_map(|m| [(m, -self.step()), (m, self.step())]).collect()
+    }
+
+    /// Finds the controls that change the picture (`now`), by trying the `turns`.
+    fn measure(&self, turns: &[(&ParamSpec, f64)], now: &Image, count: &Count<'_>, watch: Watch<'_>) -> Result<Vec<Dial>> {
         let small = Arc::new(self.survey.photo.downscale(SIDE * 2 / 3));
         let now = Sight::of(&now.downscale(SIDE * 2 / 3));
-        let turns: Vec<(&ParamSpec, f64)> = look
-            .settings()
-            .iter()
-            .filter(|m| m.key != "seed" && !matches!(m.kind, ParamKind::Color { .. }))
-            .flat_map(|m| [(m, -self.step()), (m, self.step())])
-            .collect();
         let project = project::extract(self.base);
-        let moves = each(&turns, stop, |r, (m, step)| {
+        let moves = each(turns, watch.stop, |r, (m, step)| {
+            count.one(None);
             let mut g = project.clone();
             let v = match &m.kind {
                 ParamKind::Choice { options, default } => options.iter().find(|o| *o != default).map(|o| Value::Text(o.clone())),
@@ -597,7 +614,7 @@ impl Maker<'_> {
         let mut look = project::extract(&g);
         forget_missing(&mut look, self.library);
         let look = Arc::new(look);
-        Ok(Some(Tile { look, words, preset: None, changes: plan.to_vec() }))
+        Ok(Some(Tile { look, words, preset: None, rough: None, changes: plan.to_vec() }))
     }
 
     /// Makes one change to the project in `g` and says what it did.
@@ -785,7 +802,11 @@ fn settle(g: &mut Graph) -> Result<()> {
     }
     let edges: Vec<EdgeId> = g.node(LOOK).iter().flat_map(|n| n.inputs()).map(|e| e.id).collect();
     for id in edges {
-        let reached = g.node(LOOK).iter().flat_map(|n| n.settings()).any(|m| controls::targets(g, &m.key).iter().any(|t| t.path[0] == id));
+        let reached = g
+            .node(LOOK)
+            .iter()
+            .flat_map(|n| n.settings())
+            .any(|m| controls::targets(g, &m.key).iter().any(|t| t.path.first() == Some(&id)));
         if reached {
             continue;
         }
@@ -897,11 +918,12 @@ impl Trail {
 mod tests {
     use super::*;
     use crate::tests::photo;
+    use std::sync::atomic::AtomicBool;
 
     fn setup() -> (Graph, Survey, AtomicBool) {
         let g = neodag::stock::graph().expect("stock");
         let go = AtomicBool::new(false);
-        let s = Survey::new(&g, &photo(200), &go).expect("survey");
+        let s = Survey::new(&g, &photo(200), Watch::quiet(&go)).expect("survey");
         (g, s, go)
     }
 
@@ -910,7 +932,7 @@ mod tests {
         let (g, survey, go) = setup();
         let mut trail = Trail::new(5);
         let ask = trail.ask(None);
-        let tiles = grid(&g, &survey, &ask, &go).expect("grid");
+        let tiles = grid(&g, &survey, &ask, Watch::quiet(&go)).expect("grid");
         let ids: BTreeSet<NodeId> = tiles.iter().filter_map(|t| t.preset.clone()).collect();
         assert_eq!(ids.len(), TILES, "nine different ones");
         // Any two of them look clearly different.
@@ -918,11 +940,11 @@ mod tests {
         for (i, a) in sights.iter().enumerate() {
             assert!(sights[..i].iter().all(|b| a.distance(b) > 0.4));
         }
-        let again = grid(&g, &survey, &ask, &go).expect("grid");
+        let again = grid(&g, &survey, &ask, Watch::quiet(&go)).expect("grid");
         assert!(again.iter().zip(&tiles).all(|(a, b)| a.preset == b.preset), "the same question has the same answer");
         trail.show(&ask, tiles);
         let next = trail.ask(None);
-        let more = grid(&g, &survey, &next, &go).expect("grid");
+        let more = grid(&g, &survey, &next, Watch::quiet(&go)).expect("grid");
         let same = more.iter().filter(|t| t.preset.as_ref().is_some_and(|id| ids.contains(id))).count();
         assert!(same <= 1, "{same} came back");
     }
@@ -937,7 +959,7 @@ mod tests {
         let mut r = Renderer::default();
         let mut mean = |spread: f32| {
             let mut trail = Trail { spread, ..Trail::new(9) };
-            let tiles = grid(&g, &survey, &trail.ask(Some(Arc::clone(&look))), &go).expect("grid");
+            let tiles = grid(&g, &survey, &trail.ask(Some(Arc::clone(&look))), Watch::quiet(&go)).expect("grid");
             assert_eq!(tiles.len(), TILES);
             assert!(Arc::ptr_eq(&tiles[MIDDLE].look, &look) && tiles[MIDDLE].words.is_empty());
             let now = Sight::of(&picture(&look, &survey.photo, &mut r).expect("render"));
@@ -967,7 +989,7 @@ mod tests {
         let look = Arc::new(project::extract(&lib));
         for kind in Kind::ALL {
             let mut trail = Trail { kinds: [kind].into(), ..Trail::new(3) };
-            let tiles = grid(&g, &survey, &trail.ask(Some(Arc::clone(&look))), &go).expect("grid");
+            let tiles = grid(&g, &survey, &trail.ask(Some(Arc::clone(&look))), Watch::quiet(&go)).expect("grid");
             assert!(tiles.len() > 1, "{kind:?} gives nothing");
             assert!(tiles.iter().all(|t| t.kinds().iter().all(|k| *k == kind)));
         }
@@ -978,12 +1000,12 @@ mod tests {
         let (g, survey, go) = setup();
         let mut trail = Trail::new(2);
         let ask = trail.ask(None);
-        trail.show(&ask, grid(&g, &survey, &ask, &go).expect("grid"));
+        trail.show(&ask, grid(&g, &survey, &ask, Watch::quiet(&go)).expect("grid"));
         let look = trail.pick(4).expect("a look");
         assert_eq!(trail.spread, Trail::default().spread, "choosing a preset says nothing about how far to go");
         for _ in 0..2 {
             let ask = trail.ask(Some(Arc::clone(&look)));
-            trail.show(&ask, grid(&g, &survey, &ask, &go).expect("grid"));
+            trail.show(&ask, grid(&g, &survey, &ask, Watch::quiet(&go)).expect("grid"));
         }
         assert_eq!(trail.rounds().0.len(), 2, "another grid around the same look takes the old one's place");
         let before = trail.spread;
@@ -997,8 +1019,29 @@ mod tests {
     }
 
     #[test]
+    fn those_who_wait_see_how_far_it_is_and_what_is_tried() {
+        let (g, survey, go) = setup();
+        let told = std::sync::Mutex::new((Vec::new(), 0));
+        let tell = |share: f32, tried: Option<&Image>| {
+            let mut told = told.lock().expect("told");
+            told.0.push(share);
+            told.1 += usize::from(tried.is_some_and(|p| p.width == SIDE));
+        };
+        let mut lib = g.clone();
+        project::open(&mut lib, &survey.presets[3].id).expect("open");
+        let ask = Trail::new(2).ask(Some(Arc::new(project::extract(&lib))));
+        let tiles = grid(&g, &survey, &ask, Watch { stop: &go, tell: &tell }).expect("grid");
+        let (shares, tried) = told.into_inner().expect("told");
+        assert!(shares.iter().all(|s| (0.0..=1.0).contains(s)));
+        assert!(shares.iter().any(|s| *s < 0.1) && shares.iter().any(|s| *s > 0.9));
+        assert!(tried >= TILES, "{tried} pictures were shown");
+        // Whatever is on the grid can be shown at once.
+        assert!(tiles.iter().all(|t| t.rough.as_ref().is_some_and(|r| r.rgba.len() == r.width * r.height * 4)));
+    }
+
+    #[test]
     fn it_stops_when_asked() {
         let g = neodag::stock::graph().expect("stock");
-        assert_eq!(Survey::new(&g, &photo(64), &AtomicBool::new(true)).err(), Some(Error::Stopped));
+        assert_eq!(Survey::new(&g, &photo(64), Watch::quiet(&AtomicBool::new(true))).err(), Some(Error::Stopped));
     }
 }

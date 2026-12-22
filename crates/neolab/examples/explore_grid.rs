@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use neodag::project;
 use neofx::{Image, Renderer, files};
+use neolab::Watch;
 use neolab::explore::{MIDDLE, Survey, Trail, grid};
 
 const ROUNDS: usize = 4;
@@ -21,7 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let g = neodag::stock::graph()?;
     let stop = AtomicBool::new(false);
     let t = Instant::now();
-    let survey = Survey::new(&g, &photo, &stop)?;
+    let survey = Survey::new(&g, &photo, Watch::quiet(&stop))?;
     println!("survey of {} presets: {:?}", survey.presets.len(), t.elapsed());
     let seed: u64 = rest.first().map_or(Ok(1), |s| s.parse())?;
     let mut trail = Trail::new(seed * 1000);
@@ -41,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for round in 0..ROUNDS {
         let ask = trail.ask(around.clone());
         let t = Instant::now();
-        let tiles = grid(&g, &survey, &ask, &stop)?;
+        let tiles = grid(&g, &survey, &ask, Watch::quiet(&stop))?;
         println!("grid {round} (spread {:.2}): {:?}", trail.spread, t.elapsed());
         for (i, tile) in tiles.iter().enumerate() {
             println!("  {i}: {}", tile.words.join(" · "));

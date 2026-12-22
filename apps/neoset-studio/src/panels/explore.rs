@@ -4,18 +4,21 @@
 //! A picture without a look starts with nine very different presets; with one, the first grid
 //! already grows around it. The grid follows the look: when it is changed anywhere else, the
 //! variations are made anew.
+//!
+//! No cell is ever just empty. While a grid is made, the pictures that are being tried pass by in
+//! it, and a line says how far it is. The grid itself starts with the small pictures it was chosen
+//! by, until the sharp ones are there. What fails says so, and can be tried again.
 
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
-use eframe::egui::{
-    self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2,
-};
+use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2};
 use neodag::Graph;
 use neodag::project::{self, OUT};
 use neofx::Image;
-use neolab::explore::{self, Ask, Kind, MIDDLE, Survey, TILES, Tile, Trail};
+use neolab::explore::{self, Ask, Kind, MIDDLE, Round, Survey, TILES, Tile, Trail};
+use neolab::{Rough, Watch};
 
 use super::{Intent, Peek, Sketch, View, picture_key};
 use crate::bench::{Bench, Tray};
@@ -34,6 +37,11 @@ const CALM: f64 = 0.45;
 const GAP: f32 = 8.0;
 /// Height of the strip with the steps so far.
 const STRIP: f32 = 58.0;
+/// How long a picture that is being tried stays at least, and takes to appear.
+const GLIMPSE: f64 = 0.7;
+const GLIMPSE_IN: f64 = 0.25;
+/// Pictures being tried reach the window at most this often.
+const GLIMPSES: Duration = Duration::from_millis(60);
 
 struct Job {
     library: Arc<Graph>,
@@ -52,10 +60,26 @@ enum What {
 }
 
 enum Made {
+    /// A picture that was just tried for the grid.
+    Tried(egui::ColorImage),
     Grid(Box<Ask>, Vec<Tile>),
-    /// The picture of a look, known by its address.
-    Picture(usize, egui::ColorImage),
+    /// The picture of a look, known by its address; `None` when it could not be drawn.
+    Picture(usize, Option<egui::ColorImage>),
     Failed(String),
+}
+
+/// The picture of a look on show.
+struct Shown {
+    tex: TextureHandle,
+    /// The small one it was chosen by: the sharp one is still to come.
+    rough: bool,
+}
+
+/// A picture that is being tried, passing by in a cell.
+struct Glimpse {
+    tex: TextureHandle,
+    before: Option<TextureHandle>,
+    since: f64,
 }
 
 /// What a look is known by while it is on show.
@@ -75,9 +99,13 @@ pub struct ExploreState {
     /// What the look did in the frame before, and when that changed.
     seen: u64,
     changed_at: f64,
-    /// A grid is on its way.
+    /// A grid is on its way, and what it grows around (`None`: presets).
     waiting: bool,
-    pictures: HashMap<usize, TextureHandle>,
+    asked: Option<Arc<Graph>>,
+    pictures: HashMap<usize, Shown>,
+    /// The looks whose sharp picture could not be drawn.
+    failed: HashSet<usize>,
+    glimpses: [Option<Glimpse>; TILES],
     /// The tile that is moving to the middle, and since when.
     flight: Option<(usize, f64)>,
     /// When the grid on show arrived.
@@ -96,25 +124,83 @@ impl ExploreState {
         self.waiting || self.bench.as_ref().is_some_and(Bench::is_busy)
     }
 
+    /// Whether every picture of the grid on show is there, as sharp as it gets.
+    pub fn is_sharp(&self) -> bool {
+        let tiles = self.trail.round().map(|r| r.tiles.as_slice()).unwrap_or_default();
+        !tiles.is_empty() && tiles.iter().all(|t| self.pictures.get(&address(&t.look)).is_some_and(|p| !p.rough))
+    }
+
+    /// Whether every cell of the grid shows something: a picture, or that there will be none.
+    pub fn is_filled(&self) -> bool {
+        let tiles = self.trail.round().map(|r| r.tiles.as_slice()).unwrap_or_default();
+        !tiles.is_empty() && tiles.iter().map(|t| address(&t.look)).all(|k| self.pictures.contains_key(&k) || self.failed.contains(&k))
+    }
+
     /// The grid on show.
     pub fn trail(&self) -> &Trail {
         &self.trail
     }
 
     fn ask(&mut self, ui: &Ui, view: &View<'_>, around: Option<Arc<Graph>>, side: usize) {
-        let what = What::Grid(self.trail.ask(around));
+        let what = What::Grid(self.trail.ask(around.clone()));
         self.start(ui, view, what, side);
         self.waiting = true;
+        self.asked = around;
+        self.glimpses = Default::default();
         self.problem = None;
     }
 
+    /// Tries once more what failed, or seems stuck.
+    fn retry(&mut self, ui: &Ui, view: &View<'_>, side: usize) {
+        if self.is_stuck()
+            && let Some(b) = self.bench.take()
+        {
+            b.abandon();
+        }
+        self.failed.clear();
+        if self.waiting || self.problem.is_some() {
+            let around = self.asked.clone();
+            self.ask(ui, view, around, side);
+        }
+    }
+
+    fn is_stuck(&self) -> bool {
+        self.bench.as_ref().is_some_and(Bench::is_stuck)
+    }
+
     /// The picture has another outline: whatever works on it is rendered anew.
-    fn again(&mut self, ui: &Ui, view: &View<'_>, side: usize) {
-        let tiles = self.trail.rounds().0.iter().flat_map(|r| &r.tiles);
-        let looks: Vec<Arc<Graph>> = tiles.filter(|t| t.look.needs_subject(OUT)).map(|t| Arc::clone(&t.look)).collect();
-        if !looks.is_empty() {
+    fn again(&mut self) {
+        for t in self.trail.rounds().0.iter().flat_map(|r| &r.tiles).filter(|t| t.look.needs_subject(OUT)) {
+            let key = address(&t.look);
+            self.failed.remove(&key);
+            if let Some(p) = self.pictures.get_mut(&key) {
+                p.rough = true;
+            }
+        }
+    }
+
+    /// Asks for the sharp pictures that are still missing: those of the grid on show, then those of
+    /// the others. A click stops the work on a grid, so one that a person goes back to may have
+    /// some left to do.
+    fn complete(&mut self, ui: &Ui, view: &View<'_>, side: usize) {
+        if self.waiting || self.is_busy() {
+            return;
+        }
+        let missing = |r: &Round| -> Vec<Arc<Graph>> {
+            let keys = r.tiles.iter().map(|t| (address(&t.look), &t.look));
+            let left = keys.filter(|(k, _)| !self.failed.contains(k) && self.pictures.get(k).is_none_or(|p| p.rough));
+            left.map(|(_, l)| Arc::clone(l)).collect()
+        };
+        let here = self.trail.round().into_iter();
+        let looks = here.chain(self.trail.rounds().0.iter().rev()).map(missing).find(|l| !l.is_empty());
+        if let Some(looks) = looks {
             self.start(ui, view, What::Again(looks), side);
         }
+    }
+
+    /// The picture of a look, as good as there is one.
+    fn texture(&self, look: &Arc<Graph>) -> Option<&TextureHandle> {
+        self.pictures.get(&address(look)).map(|p| &p.tex)
     }
 
     fn start(&mut self, ui: &Ui, view: &View<'_>, what: What, side: usize) {
@@ -126,27 +212,68 @@ impl ExploreState {
     /// Takes what the worker has finished.
     fn receive(&mut self, ui: &Ui) {
         let now = ui.input(|i| i.time);
+        let texture = |img| ui.ctx().load_texture("variation", img, TextureOptions::LINEAR);
         for m in self.bench.iter().flat_map(Bench::take).collect::<Vec<_>>() {
             match m {
+                Made::Tried(img) => self.glimpse(texture(img), now),
                 Made::Grid(ask, tiles) => {
+                    for t in &tiles {
+                        if let Some(r) = &t.rough {
+                            // A picture that is there already is better.
+                            self.pictures.entry(address(&t.look)).or_insert_with(|| Shown { tex: texture(rough(r)), rough: true });
+                        }
+                    }
                     self.trail.show(&ask, tiles);
                     self.waiting = false;
                     self.flight = None;
                     self.arrived = now;
                     // Pictures of grids that were given up are let go.
-                    let kept: Vec<usize> = self.trail.rounds().0.iter().flat_map(|r| &r.tiles).map(|t| address(&t.look)).collect();
+                    let kept: HashSet<usize> = self.trail.rounds().0.iter().flat_map(|r| &r.tiles).map(|t| address(&t.look)).collect();
                     self.pictures.retain(|k, _| kept.contains(k));
+                    self.failed.retain(|k| kept.contains(k));
                 }
-                Made::Picture(key, img) => {
-                    self.pictures.insert(key, ui.ctx().load_texture("variation", img, TextureOptions::LINEAR));
+                Made::Picture(key, Some(img)) => {
+                    self.failed.remove(&key);
+                    self.pictures.insert(key, Shown { tex: texture(img), rough: false });
                 }
-                Made::Failed(e) => {
-                    self.waiting = false;
-                    self.problem = Some(e);
+                Made::Picture(key, None) => {
+                    self.failed.insert(key);
                 }
+                Made::Failed(e) => self.fail(e),
             }
         }
+        if self.bench.as_ref().is_some_and(Bench::broke) {
+            self.fail(tr("Something went wrong while the pictures were made.").to_owned());
+        }
     }
+
+    /// The work ended early. Without a grid there is a problem; with one, some of it stays rough.
+    fn fail(&mut self, why: String) {
+        if self.waiting {
+            self.waiting = false;
+            self.problem = Some(why);
+            return;
+        }
+        let tiles = self.trail.rounds().0.iter().flat_map(|r| &r.tiles).map(|t| address(&t.look));
+        self.failed.extend(tiles.filter(|k| self.pictures.get(k).is_none_or(|p| p.rough)));
+    }
+
+    /// Lets a picture that is being tried pass by, where the last one has been there the longest.
+    fn glimpse(&mut self, tex: TextureHandle, now: f64) {
+        // The picked one keeps the middle.
+        let free = (0..TILES).filter(|i| self.flight.is_none() || *i != MIDDLE);
+        let since = |i: &usize| self.glimpses[*i].as_ref().map_or(f64::MIN, |g| g.since);
+        if let Some(i) = free.min_by(|a, b| since(a).total_cmp(&since(b)))
+            && now - since(&i) > GLIMPSE
+        {
+            let before = self.glimpses[i].take().map(|g| g.tex);
+            self.glimpses[i] = Some(Glimpse { tex, before, since: now });
+        }
+    }
+}
+
+fn rough(r: &Rough) -> egui::ColorImage {
+    egui::ColorImage::from_rgba_unmultiplied([r.width, r.height], &r.rgba)
 }
 
 fn worker(ctx: &egui::Context) -> Bench<Job, Made> {
@@ -154,17 +281,38 @@ fn worker(ctx: &egui::Context) -> Bench<Job, Made> {
     let mut survey: Option<((u64, u64), Survey)> = None;
     let mut small: Option<((u64, usize), Arc<Image>)> = None;
     Bench::new(ctx, "neoset-explore", move |job: Job, tray: &Tray<Made>| {
+        let last = Mutex::new(None::<Instant>);
+        // Passes on what is tried, as often as a person can follow, and how far this part of the
+        // work is.
+        let part = |from: f32, to: f32| {
+            let last = &last;
+            move |share: f32, tried: Option<&Image>| {
+                tray.tell(from + (to - from) * share);
+                let Some(p) = tried else { return };
+                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                if last.is_none_or(|t| t.elapsed() > GLIMPSES) {
+                    *last = Some(Instant::now());
+                    drop(last);
+                    tray.put(Made::Tried(rough(&Rough::from(p))));
+                }
+            }
+        };
         let made = (|| {
             let looks = match job.what {
                 What::Again(looks) => looks,
                 What::Grid(ask) => {
                     // How a preset suits a picture hardly depends on where its outline runs.
                     let key = (job.photo.pixels(), job.library_rev);
+                    let mut from = 0.0;
                     if survey.as_ref().is_none_or(|(k, _)| *k != key) {
-                        survey = Some((key, Survey::new(&job.library, &job.photo, tray.stop())?));
+                        // For nine presets, that is all there is to do.
+                        from = if ask.around.is_some() { 0.6 } else { 1.0 };
+                        let watch = Watch { stop: tray.stop(), tell: &part(0.0, from) };
+                        survey = Some((key, Survey::new(&job.library, &job.photo, watch)?));
                     }
                     let Some((_, survey)) = &survey else { return Ok(()) };
-                    let tiles = explore::grid(&job.library, survey, &ask, tray.stop())?;
+                    let watch = Watch { stop: tray.stop(), tell: &part(from, 1.0) };
+                    let tiles = explore::grid(&job.library, survey, &ask, watch)?;
                     // The middle first, then the others.
                     let mut looks: Vec<Arc<Graph>> = tiles.iter().map(|t| Arc::clone(&t.look)).collect();
                     if ask.around.is_some() && looks.len() > MIDDLE {
@@ -180,7 +328,7 @@ fn worker(ctx: &egui::Context) -> Bench<Job, Made> {
             }
             let Some((_, photo)) = &small else { return Ok(()) };
             neolab::pictures(&looks, photo, tray.stop(), |i, p| {
-                let img = egui::ColorImage::from_rgba_unmultiplied([p.width, p.height], &p.to_rgba8());
+                let img = p.ok().map(|p| egui::ColorImage::from_rgba_unmultiplied([p.width, p.height], &p.to_rgba8()));
                 tray.put(Made::Picture(address(&looks[i]), img));
             })
         })();
@@ -210,6 +358,7 @@ pub fn show(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, out: &mut Vec<I
     let cell_w = (rect.width() - 2.0 * GAP) / 3.0;
     let side = (cell_w * ui.ctx().pixels_per_point() * (1.0 / aspect).max(1.0) / 128.0).ceil().clamp(2.0, 6.0) as usize * 128;
     follow(ui, st, view, side);
+    st.complete(ui, view, side);
     header(ui, st, view, side, out);
     let strip = if st.trail.rounds().0.len() > 1 { STRIP } else { 0.0 };
     let area = ui.available_rect_before_wrap();
@@ -242,7 +391,7 @@ fn follow(ui: &Ui, st: &mut ExploreState, view: &View<'_>, side: usize) {
     if st.subject != view.photo.fp && !st.is_busy() {
         // The same picture with another outline: the same looks, seen again.
         st.subject = view.photo.fp;
-        st.again(ui, view, side);
+        st.again();
     }
     if look != st.seen {
         st.seen = look;
@@ -263,7 +412,7 @@ fn follow(ui: &Ui, st: &mut ExploreState, view: &View<'_>, side: usize) {
     match before {
         Some(i) => {
             st.trail.go(i);
-            st.flight = None;
+            (st.flight, st.problem) = (None, None);
         }
         None => st.ask(ui, view, around(view), side),
     }
@@ -274,8 +423,24 @@ fn header(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, side: usize, out:
     let fresh = st.trail.round().is_none_or(|r| r.around.is_none());
     ui.horizontal(|ui| {
         ui.set_min_height(26.0);
-        let title = if fresh { tr("Click the one you like best") } else { tr("Click the best one: eight more grow around it") };
-        ui.label(RichText::new(title).font(theme::semibold(14.0)).color(t.text));
+        let title = |ui: &mut Ui, s: &str| ui.label(RichText::new(s).font(theme::semibold(14.0)).color(t.text));
+        if st.photo != Some(view.photo.pixels()) {
+            title(ui, tr("Finding the subject of your picture…"));
+            progress(ui, view.subject.search.map_or(0.0, |(_, share)| share));
+        } else if st.is_stuck() {
+            title(ui, tr("This takes unusually long"));
+            if widgets::pill_primary(ui, tr("Try Again")).clicked() {
+                st.retry(ui, view, side);
+            }
+        } else if st.waiting {
+            let presets = || trf("Trying {n} presets on your picture…", &[("n", &neolab::presets(view.doc.library()).count().to_string())]);
+            title(ui, &if st.asked.is_some() { tr("Growing eight more around it…").to_owned() } else { presets() });
+            progress(ui, st.bench.as_ref().map_or(0.0, Bench::share));
+        } else if st.problem.is_some() {
+            title(ui, tr("No pictures yet"));
+        } else {
+            title(ui, if fresh { tr("Click the one you like best") } else { tr("Click the best one: eight more grow around it") });
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if widgets::pill(ui, tr("Nine new styles")).on_hover_text(tr("Start over with nine presets you have not seen yet")).clicked() {
                 st.ask(ui, view, None, side);
@@ -324,6 +489,21 @@ fn header(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, side: usize, out:
     }
 }
 
+/// How far the work on the next grid is.
+fn progress(ui: &mut Ui, share: f32) {
+    let t = tokens();
+    let (r, resp) = ui.allocate_exact_size(vec2(130.0, 4.0), Sense::hover());
+    resp.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, tr("New pictures"));
+        info.value = Some(f64::from(share));
+        info
+    });
+    // It never looks as if nothing had begun, and glides from one part to the next.
+    let k = ui.ctx().animate_value_with_time(resp.id.with("share"), share.clamp(0.04, 1.0), 0.2);
+    ui.painter().rect_filled(r, 2.0, t.field_border);
+    ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(r.width() * k, r.height())), 2.0, t.accent);
+}
+
 fn ease(x: f64) -> f32 {
     let x = x.clamp(0.0, 1.0) as f32;
     1.0 - (1.0 - x).powi(3)
@@ -342,32 +522,43 @@ fn grid(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, area: Rect, aspect:
     let t = tokens();
     let now = ui.input(|i| i.time);
     let cells = cells(area, aspect);
-    if let Some(e) = &st.problem {
-        ui.painter().text(area.center(), Align2::CENTER_CENTER, e, FontId::proportional(13.0), t.text_dim);
+    if let Some(e) = st.problem.clone() {
+        widgets::empty(ui, tr("The pictures could not be made"), &e);
+        ui.add_space(8.0);
+        ui.vertical_centered(|ui| {
+            if widgets::pill_primary(ui, tr("Try Again")).clicked() {
+                st.retry(ui, view, side);
+            }
+        });
         return;
     }
     let tiles: Vec<Tile> = st.trail.round().map(|r| r.tiles.clone()).unwrap_or_default();
     let grown = st.trail.round().is_some_and(|r| r.around.is_some());
     // Nothing to show yet, or the picked one is on its way to the middle.
     let gone = st.flight.map(|(_, since)| ease((now - since) / FLIGHT));
-    if tiles.is_empty() || gone.is_some() {
+    let arriving = now - st.arrived < APPEAR + STAGGER * TILES as f64;
+    if tiles.is_empty() || gone.is_some() || arriving {
+        // What was tried last stays below the new grid until that has appeared.
         for (i, c) in cells.iter().enumerate() {
             waiting(ui, *c, now, i, gone.unwrap_or(1.0));
+            if let Some(g) = &st.glimpses[i] {
+                glimpse(ui, g, *c, now);
+            }
         }
         ui.ctx().request_repaint();
-    }
-    if tiles.is_empty() {
-        let text = trf("Trying {n} presets on your picture…", &[("n", &neolab::presets(view.doc.library()).count().to_string())]);
-        widgets::caption(ui.painter(), cells[MIDDLE].center(), Align2::CENTER_CENTER, &text);
+    } else if !st.waiting {
+        st.glimpses = Default::default();
     }
     let mut picked = None;
+    let mut retry = false;
     // The moving one is drawn last, over the others.
     let mut order: Vec<usize> = (0..tiles.len().min(TILES)).collect();
     order.sort_by_key(|i| st.flight.is_some_and(|(f, _)| f == *i));
     for i in order {
         let tile = &tiles[i];
         let is_now = grown && i == MIDDLE;
-        let tex = st.pictures.get(&address(&tile.look));
+        let key = address(&tile.look);
+        let (shown, failed) = (st.pictures.get(&key), st.failed.contains(&key));
         let mut rect = cells[i];
         let mut alpha = 1.0;
         match (st.flight, gone) {
@@ -388,7 +579,7 @@ fn grid(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, area: Rect, aspect:
         if alpha <= 0.0 {
             continue;
         }
-        if tex.is_none() && alpha >= 1.0 {
+        if shown.is_none() && !failed && alpha >= 1.0 {
             waiting(ui, rect, now, i, 1.0);
             ui.ctx().request_repaint();
         }
@@ -402,8 +593,17 @@ fn grid(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, area: Rect, aspect:
         let grow = ui.ctx().animate_bool_with_time(resp.id.with("grow"), hot, 0.10);
         rect = rect.expand(2.5 * grow);
         let white = Color32::from_white_alpha((alpha * 255.0) as u8);
-        if let Some(tex) = tex {
-            widgets::cover(ui.painter(), tex, rect, t.radius_lg, white);
+        match shown {
+            Some(p) => {
+                widgets::cover(ui.painter(), &p.tex, rect, t.radius_lg, white);
+                if p.rough && !failed && st.flight.is_none() {
+                    sheen(ui, rect, now, i);
+                    ui.ctx().request_repaint();
+                }
+            }
+            None => {
+                ui.painter().rect_filled(rect, t.radius_lg, theme::fade(t.field, alpha));
+            }
         }
         if !words.is_empty() && st.flight.is_none_or(|(f, _)| f != i) {
             label(ui, rect, &words, alpha, hot);
@@ -422,6 +622,14 @@ fn grid(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, area: Rect, aspect:
         if resp.clicked() && st.flight.is_none() && !is_now {
             picked = Some(i);
         }
+        if failed && st.flight.is_none() {
+            let corner = Rect::from_min_size(pos2(rect.left() + 8.0, rect.top() + if is_now { 34.0 } else { 8.0 }), vec2(110.0, 26.0));
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(corner).id_salt(("failed", i)));
+            retry |= widgets::pill_primary(&mut inner, tr("Try Again")).on_hover_text(tr("The sharp picture could not be drawn")).clicked();
+        }
+    }
+    if retry {
+        st.retry(ui, view, side);
     }
     if let Some(i) = picked {
         pick(ui, st, view, i, side, out);
@@ -452,6 +660,34 @@ fn waiting(ui: &Ui, rect: Rect, now: f64, i: usize, alpha: f32) {
     let wave = ((now * 2.2 - i as f64 * 0.35).sin() * 0.5 + 0.5) as f32;
     let fill = theme::fade(theme::shade(t.field, 1.0 + 0.35 * wave), alpha);
     ui.painter().rect_filled(rect, t.radius_lg, fill);
+}
+
+/// A picture that is being tried, passing by: fainter than one that can be picked.
+fn glimpse(ui: &Ui, g: &Glimpse, rect: Rect, now: f64) {
+    let (k, radius) = (ease((now - g.since) / GLIMPSE_IN), tokens().radius_lg);
+    let ink = |k: f32| Color32::from_white_alpha((k * 110.0) as u8);
+    if let Some(before) = g.before.as_ref().filter(|_| k < 1.0) {
+        widgets::cover(ui.painter(), before, rect, radius, ink(1.0 - k));
+    }
+    widgets::cover(ui.painter(), &g.tex, rect, radius, ink(k));
+}
+
+/// Light that runs over a rough picture while the sharp one is made.
+fn sheen(ui: &Ui, rect: Rect, now: f64, i: usize) {
+    let at = ((now * 0.8 - i as f64 * 0.08).rem_euclid(1.6) / 1.1) as f32;
+    let wide = rect.width() * 0.3;
+    let x = rect.left() - wide + (rect.width() + 2.0 * wide) * at;
+    let mut m = egui::Mesh::default();
+    for (x, a) in [(x - wide, 0), (x, 26), (x + wide, 0)] {
+        m.colored_vertex(pos2(x, rect.top()), Color32::from_white_alpha(a));
+        m.colored_vertex(pos2(x, rect.bottom()), Color32::from_white_alpha(a));
+    }
+    for i in [0, 2] {
+        m.add_triangle(i, i + 1, i + 2);
+        m.add_triangle(i + 1, i + 2, i + 3);
+    }
+    let p = ui.painter();
+    p.with_clip_rect(rect.shrink(1.0).intersect(p.clip_rect())).add(m);
 }
 
 /// What a variation is, on its picture.
@@ -513,7 +749,7 @@ fn steps_so_far(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, rect: Rect,
             )
         });
         match &r.around {
-            Some(l) => widgets::thumb(ui, st.pictures.get(&address(l)), c, t.radius, i != at && !resp.hovered()),
+            Some(l) => widgets::thumb(ui, st.texture(l), c, t.radius, i != at && !resp.hovered()),
             None => {
                 ui.painter().rect_filled(c, t.radius, t.field);
                 // The nine styles themselves, very small.
@@ -521,7 +757,7 @@ fn steps_so_far(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, rect: Rect,
                 for (k, tile) in r.tiles.iter().enumerate().take(TILES) {
                     let m =
                         Rect::from_min_size(c.min + Vec2::splat(2.0) + vec2((k % 3) as f32, (k / 3) as f32) * (s + Vec2::splat(2.0)), s);
-                    widgets::thumb(ui, st.pictures.get(&address(&tile.look)), m, 1, i != at && !resp.hovered());
+                    widgets::thumb(ui, st.texture(&tile.look), m, 1, i != at && !resp.hovered());
                 }
             }
         }
@@ -538,7 +774,7 @@ fn steps_so_far(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, rect: Rect,
     }
     if let Some((i, look, name)) = go {
         st.trail.go(i);
-        st.flight = None;
+        (st.flight, st.problem) = (None, None);
         match look {
             Some(look) => {
                 st.base = picture_key(&look, OUT);

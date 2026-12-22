@@ -67,6 +67,11 @@ The renderer caches every intermediate result under a key made of the node's *st
 paths, values and everything below it), the values it was given, the input's identity and the
 context. Changing one value in a stack re-renders only what depends on it.
 
+**Never do parallel work while holding a lock**, nor inside `OnceLock::get_or_init`. Pictures are rendered side by
+side, and each spreads its rows over the same threads. A thread that waits for its part to be done takes up other
+work meanwhile. If that needs the same lock, the thread waits for itself, and soon every other one for it. Compute
+first, then store (`Matte::distance` is the example).
+
 Hot paths avoid generic library maths: sRGB transfer uses 4096-entry tables, `pow`, `exp2`, `log2` and
 `cbrt` have fast versions accurate to about 1e-6, and the OKLab gamut mapping bisects chroma. This made
 the PhotoCraft plug-in 2–4× cheaper inside the WebAssembly interpreter (see
@@ -84,7 +89,8 @@ renders of the person's own picture. Nothing is learned or downloaded.
   it and differ from each other. A grid around a look plans several times as many changes as it needs (settings
   that were measured to matter, colors, blocks added, taken out or replaced, crossings with a preset), renders
   them small, and keeps the clear ones that are as far from the look as asked and far from one another. A
-  `Trail` holds the grids so far and leans towards the kinds of change that were picked before.
+  `Trail` holds the grids so far and leans towards the kinds of change that were picked before. Whoever waits
+  can follow the work through a `Watch`: how far it is, and the pictures being tried.
 - `blend.rs` mixes two looks without fading one picture over another: the two are worked in sequence, and what a
   look does to form travels apart from what it does to color. The four ends of the pad are exact. A blend is an
   ordinary look with the controls *Style* and *Colors*, so it can be moved at any time.
@@ -138,7 +144,9 @@ setting: its link is given a new range, and nothing else moves.
   how its changes go into the look and out of it again.
 - `bench.rs`: background work of a single view, such as the grids of Explore, the pad of Blend and the film of
   Watch. Results come one by one, and a newer request stops the one before. Everything but the large picture
-  renders on processors of its own (`background`), so the picture under a slider never waits in line.
+  renders on processors of its own (`background`), so the picture under a slider never waits in line. A request
+  says how far it is, whether it crashed and whether it has gone silent, and each view shows that and offers to
+  try again. An empty tile without a word is a bug.
 - `samples.rs`: the pictures that come with the studio.
 - `actions.rs`, `theme.rs`, `icons.rs`, `i18n.rs`: the registry, the tokens, the icons (drawn as shapes) and
   the translations described above. `theme.rs` holds PhotoCraft's two Pro palettes (Dark, and Medium Gray)

@@ -378,10 +378,13 @@ fn hop(st: &mut WatchState, to: usize, now: f64, out: &mut Vec<Intent>) {
 // ------------------------------------------------------------------------------------------------
 // The picture
 
-fn stage(ui: &Ui, st: &mut WatchState, view: &View<'_>, area: Rect, now: f64, out: &mut Vec<Intent>) {
+fn stage(ui: &mut Ui, st: &mut WatchState, view: &View<'_>, area: Rect, now: f64, out: &mut Vec<Intent>) {
     let t = tokens();
     let p = ui.painter().with_clip_rect(area);
     p.rect_filled(area, 0.0, t.canvas);
+    // Nothing more is coming, or it seems so.
+    let stuck = st.bench.as_ref().is_some_and(Bench::is_stuck);
+    let lost = stuck || st.bench.as_ref().is_some_and(|b| b.broke() && !b.is_busy());
     let room = area.shrink(14.0);
     let (w, h) = (view.photo.width.max(1) as f32, view.photo.height.max(1) as f32);
     let k = (room.width() / w).min(room.height() / h);
@@ -396,8 +399,24 @@ fn stage(ui: &Ui, st: &mut WatchState, view: &View<'_>, area: Rect, now: f64, ou
     }
     let Some(frame) = st.frame(st.at) else {
         p.rect_filled(pic, 0.0, t.field);
-        let text = if st.at == 0 { tr("Getting ready…") } else { tr("Making this step…") };
+        let text = match st.at {
+            _ if stuck => tr("This takes unusually long"),
+            _ if lost => tr("Something went wrong while the pictures were made."),
+            0 => tr("Getting ready…"),
+            _ => tr("Making this step…"),
+        };
         p.text(pic.center(), Align2::CENTER_CENTER, text, FontId::proportional(13.0), t.text_dim);
+        if lost {
+            let at = Rect::from_center_size(pic.center() + vec2(0.0, 30.0), vec2(110.0, 26.0));
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt("again"));
+            if inner.vertical_centered(|ui| widgets::pill_primary(ui, tr("Try Again")).clicked()).inner {
+                if let Some(b) = st.bench.take().filter(|_| stuck) {
+                    b.abandon();
+                }
+                // The film is made anew as soon as it has no script.
+                st.script = None;
+            }
+        }
         ui.ctx().request_repaint_after(Duration::from_millis(50));
         return;
     };

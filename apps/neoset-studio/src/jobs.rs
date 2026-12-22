@@ -131,7 +131,7 @@ impl Drafts {
 /// Renders what a job asks for from `source`, a copy of the job's picture.
 fn picture_of(renderer: &mut Renderer, job: &PreviewJob, source: &Arc<Image>, scale: f32) -> Result<Arc<Image>, RenderError> {
     let ctx = Ctx::preview(source, scale);
-    let mut render = |g: &Graph| renderer.render(g, &job.node, &Params::default(), source, &ctx);
+    let mut render = |g: &Graph| renderer.render_safely(g, &job.node, &Params::default(), source, &ctx);
     let with = render(&job.graph)?;
     Ok(match &job.without {
         None => with,
@@ -312,7 +312,7 @@ impl Thumbnailer {
                         }
                     };
                     let rctx = Ctx::preview(&job.source, job.scale);
-                    let image = background(|| renderer.render(&job.graph, &job.node, &Params::default(), &job.source, &rctx))
+                    let image = background(|| renderer.render_safely(&job.graph, &job.node, &Params::default(), &job.source, &rctx))
                         .ok()
                         .map(|i| (*i).clone());
                     lock(&d).push(Thumb { key: job.key, hash: job.hash, image });
@@ -379,7 +379,7 @@ impl Meter {
             loop {
                 let job = j.take();
                 let rctx = Ctx::preview(&job.source, job.scale);
-                let mut render = |g: &Graph| background(|| renderer.render(g, OUT, &Params::default(), &job.source, &rctx)).ok();
+                let mut render = |g: &Graph| background(|| renderer.render_safely(g, OUT, &Params::default(), &job.source, &rctx)).ok();
                 if let Some(whole) = render(&job.look) {
                     // Against what the look as a whole does to the picture.
                     let all = difference(&whole, &job.source).max(0.004);

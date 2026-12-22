@@ -102,9 +102,17 @@ impl Matte {
     }
 
     /// The distance of every pixel to the subject's outline, in pixels: positive outside, negative
-    /// inside. Computed once.
+    /// inside. Kept once computed.
     pub fn distance(&self) -> Arc<Vec<f32>> {
-        self.distance.get_or_init(|| Arc::new(signed_distance(&self.data, self.width, self.height))).clone()
+        if let Some(d) = self.distance.get() {
+            return Arc::clone(d);
+        }
+        // Not made inside `get_or_init`: the work is spread over threads, and one that waits for its
+        // part to be done takes up other work meanwhile. When that is another picture of the same
+        // subject, it would wait here for itself, and every other thread for it. Two pictures that
+        // start together may both do the work instead; the first one done is kept.
+        let made = Arc::new(signed_distance(&self.data, self.width, self.height));
+        Arc::clone(self.distance.get_or_init(|| made))
     }
 
     /// The outline's distance field with its corners rounded over `radius` pixels: what an outline
@@ -461,6 +469,26 @@ mod tests {
             let want = ((i % 120) as f32 + 0.5 - 60.0).hypot((i / 120) as f32 + 0.5 - 45.0) - 25.0;
             assert!((d - want).abs() < 0.34, "pixel {i}: {d} instead of {want}");
         }
+    }
+
+    #[cfg(feature = "parallel")]
+    #[test]
+    fn many_pictures_of_one_subject_never_wait_for_each_other() {
+        use rayon::prelude::*;
+        // Looks rendered side by side all ask for the distance at once, from threads that also
+        // carry out each other's work.
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(8).build().expect("a pool");
+            pool.install(|| {
+                for i in 0..300 {
+                    let m = disc(160, 120, 20.0 + (i % 30) as f32);
+                    (0..24).into_par_iter().for_each(|_| assert_eq!(m.distance().len(), m.data.len()));
+                }
+            });
+            let _ = done.send(());
+        });
+        finished.recv_timeout(std::time::Duration::from_secs(60)).expect("they wait for each other forever");
     }
 
     #[test]
