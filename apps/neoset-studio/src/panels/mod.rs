@@ -78,6 +78,8 @@ pub enum Peek {
     Original,
     /// A library item on its own.
     Item(NodeId),
+    /// The look with a library item added to it, as a click would.
+    Adding(NodeId),
     Version(VersionId),
     /// The look without this block (or with it, when it is off).
     Without(Path),
@@ -194,6 +196,8 @@ pub enum Intent {
     Open(NodeId),
     /// Add a library item to the look, after the selected block.
     Use(NodeId),
+    /// Mix the look with a preset, in the Blend view.
+    Blend(NodeId),
     Favourite(NodeId),
     ShowOnMap(NodeId),
     /// Show a control of the look in the Controls view.
@@ -602,6 +606,9 @@ pub fn item_menu(ui: &mut Ui, view: &View<'_>, id: &str, out: &mut Vec<Intent>) 
     };
     line(ui, Icon::Picture, "Open as my look", "Start from this: you work on your own copy", Intent::Open(id.to_owned()));
     line(ui, Icon::Plus, "Add to my look", "Use it as a block of the look you are working on", Intent::Use(id.to_owned()));
+    if sort_of(view, id) == crate::shelves::Sort::Preset && !view.doc.is_blank() {
+        line(ui, Icon::Swap, "Blend with my look", "Mix the two, and drag to where they look best together", Intent::Blend(id.to_owned()));
+    }
     ui.separator();
     let starred = view.favourites.contains(id);
     line(

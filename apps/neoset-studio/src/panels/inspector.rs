@@ -127,8 +127,8 @@ fn block(ui: &mut Ui, view: &View<'_>, path: &[EdgeId], out: &mut Vec<Intent>) {
     // Its name and what can be done with it.
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        let (r, _) = ui.allocate_exact_size(vec2(10.0, 24.0), Sense::hover());
-        ui.painter().circle_filled(r.center(), 4.0, view.color(&p.node.id));
+        let (r, _) = ui.allocate_exact_size(vec2(16.0, 24.0), Sense::hover());
+        ui.painter().circle_filled(pos2(r.left() + 5.0, r.center().y), 4.0, view.color(&p.node.id));
         let w = (ui.available_width() - 56.0).max(60.0);
         if let Some(name) = widgets::name_field(ui, path, tr(p.name()), tr("Name"), theme::semibold(14.0), w) {
             out.push(set_block(path, BlockEdit { name: Some(name), ..BlockEdit::default() }));

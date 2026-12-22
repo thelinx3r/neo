@@ -137,6 +137,11 @@ impl WatchState {
         (self.at, self.steps.len())
     }
 
+    /// The steps of the film, in order.
+    pub fn steps(&self) -> &[Step] {
+        &self.steps
+    }
+
     pub fn is_playing(&self) -> bool {
         self.playing
     }
@@ -157,8 +162,10 @@ impl WatchState {
         self.finale = false;
         if self.at >= self.steps.len() {
             self.go(0, now);
+        } else {
+            // On from here, after another look at this step.
+            self.since = now - SWEEP * self.pace.stretch();
         }
-        self.since = self.since.min(now - SWEEP);
     }
 
     fn frame(&self, i: usize) -> Option<&Frame> {

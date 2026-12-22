@@ -395,6 +395,27 @@ fn a_look_grows_from_nothing_by_adding_blocks() {
 }
 
 #[test]
+fn pointing_at_a_library_item_shows_what_a_click_would_do() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let preset = rect(&h, Role::Button, "Detective Noir").center();
+    point_at(&mut h, preset);
+    assert_eq!(h.state().peek(), Some(&Peek::Item("l.detective_noir".into())), "a preset takes the place of the look");
+    h.get_by_role_and_label(Role::RadioButton, "Effects").click();
+    h.run_steps(4);
+    let effect = rect(&h, Role::Button, "Airy Highlights").center();
+    point_at(&mut h, effect);
+    assert!(matches!(h.state().peek(), Some(Peek::Adding(_))), "an effect joins the look");
+    // Once it is in, the picture shows the look itself, until the pointer goes to another item.
+    let before = blocks(h.state()).len();
+    click_at(&mut h, effect);
+    assert_eq!(blocks(h.state()).len(), before + 1);
+    assert_eq!(h.state().peek(), None);
+    let next = rect(&h, Role::Button, "Brighten").center();
+    point_at(&mut h, next);
+    assert!(matches!(h.state().peek(), Some(Peek::Adding(_))));
+}
+
+#[test]
 fn a_library_item_dragged_into_the_steps_lands_where_it_is_dropped() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let before = blocks(h.state());

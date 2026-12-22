@@ -264,8 +264,11 @@ pub fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, seen: bool, o
                 out.push(Intent::Favourite(id.clone()));
             }
         }
+        // A preset takes the place of the look, everything else joins it: that is what pointing shows.
+        let mut joins = sort != Sort::Preset;
         if hot && !super::is_dragging(ui) {
             let r = Rect::from_min_size(pos2(pic.right() - 24.0, pic.bottom() - 24.0), Vec2::splat(21.0));
+            joins |= ui.rect_contains_pointer(r);
             ui.painter().circle_filled(r.center(), 11.0, theme::fade(Color32::BLACK, 0.55));
             if icons::button_at(ui, rid.with("add"), Icon::Plus, r, &trf("Add {name} to your look", &[("name", name)]), Weight::Normal)
                 .clicked()
@@ -279,7 +282,7 @@ pub fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, seen: bool, o
             icons::paint(ui.painter(), Icon::Check, Rect::from_center_size(c, Vec2::splat(12.0)), Color32::WHITE);
         }
         if hot && !super::is_dragging(ui) {
-            out.push(Intent::Peek(Peek::Item(id.clone())));
+            out.push(Intent::Peek(if joins && !view.doc.is_blank() { Peek::Adding(id.clone()) } else { Peek::Item(id.clone()) }));
         }
     }
     interact(ui, view, id, &resp, sort, out);

@@ -141,6 +141,8 @@ pub struct Studio {
     samples: samples::Previews,
     impact: HashMap<Path, f32>,
     peek: Option<Peek>,
+    /// The library item just used: pointing at it shows the look, until the pointer moves on.
+    spent: Option<NodeId>,
 
     panels: Panels,
     dialogs: dialogs::Dialogs,
@@ -226,6 +228,7 @@ impl Studio {
             samples: samples::Previews::default(),
             impact: HashMap::new(),
             peek: None,
+            spent: None,
             panels: Panels::default(),
             dialogs: dialogs::Dialogs::default(),
             notices: Vec::new(),
@@ -236,7 +239,7 @@ impl Studio {
             screenshot_requested: false,
             screenshot_done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         };
-        s.open_sample(Sample::Cheetah);
+        s.open_sample(Sample::Hornbill);
         for p in problems {
             s.notify(Tone::Problem, p);
         }
@@ -295,6 +298,16 @@ impl Studio {
     /// What is pointed at and shown on the picture for now.
     pub fn peek(&self) -> Option<&Peek> {
         self.peek.as_ref()
+    }
+
+    /// The grids of the Explore view.
+    pub fn explore(&self) -> &panels::explore::ExploreState {
+        &self.panels.explore
+    }
+
+    /// The film of the Watch view.
+    pub fn watch(&self) -> &panels::watch::WatchState {
+        &self.panels.watch
     }
 
     /// How much of the picture each block changes, as far as it is measured.
@@ -524,8 +537,18 @@ impl Studio {
                 }
                 Err(e) => self.notify(Tone::Problem, sentence(&e.to_string())),
             },
-            Intent::Open(id) => self.open_preset(&id),
-            Intent::Use(id) => self.use_item(&id),
+            Intent::Open(id) => {
+                self.spent = Some(id.clone());
+                self.open_preset(&id);
+            }
+            Intent::Use(id) => {
+                self.spent = Some(id.clone());
+                self.use_item(&id);
+            }
+            Intent::Blend(id) => {
+                self.panels.blend.mix_with(id);
+                workspace::show(&mut self.layout, Pane::Blend);
+            }
             Intent::Favourite(id) => {
                 if !self.favourites.remove(&id) {
                     self.favourites.insert(id);
@@ -560,6 +583,11 @@ impl Studio {
 
     /// Adds a library item after the selected block, or at the end of the look.
     fn use_item(&mut self, id: &str) {
+        self.run(&self.add_command(id), None);
+    }
+
+    /// Adding a library item: after the selected block, or at the end.
+    fn add_command(&self, id: &str) -> Command {
         let g = self.doc.graph();
         let (parent, index) = match project::locate(g, &self.sel.path).filter(|_| self.sel.more.is_empty()) {
             Some(p) => {
@@ -568,7 +596,7 @@ impl Studio {
             }
             None => (LOOK.to_owned(), None),
         };
-        self.run(&Command::BlockAdd { source: id.to_owned(), parent, index, pos: None }, None);
+        Command::BlockAdd { source: id.to_owned(), parent, index, pos: None }
     }
 
     fn point_at(&mut self, key: String) {
@@ -714,6 +742,9 @@ impl Studio {
                 }
                 None => self.notify(Tone::Info, tr("This look was started from scratch: go back on the timeline instead")),
             },
+            Action::NewControl if self.doc.is_blank() => {
+                self.notify(Tone::Info, tr("A control needs something to move: open a preset or add a block first"));
+            }
             Action::NewControl => self.ask(Ask::Control),
             Action::Vary => self.vary(),
             Action::Deselect => {
@@ -981,6 +1012,12 @@ impl eframe::App for Studio {
             pointing |= matches!(i, Intent::PointAt(_));
             self.apply(&ctx, i);
         }
+        if self.spent.is_some() {
+            match &self.peek {
+                Some(Peek::Item(id) | Peek::Adding(id)) if self.spent.as_ref() == Some(id) => self.peek = None,
+                _ => self.spent = None,
+            }
+        }
         if !pointing {
             self.pointed.clear();
             self.pointed_key = None;
@@ -1051,7 +1088,8 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
             if !self.live {
                 let mut i = from;
                 while i < out.len() {
-                    if matches!(out[i], Intent::Peek(Peek::Item(_) | Peek::Look(_))) { drop(out.remove(i)) } else { i += 1 }
+                    let try_on = matches!(out[i], Intent::Peek(Peek::Item(_) | Peek::Adding(_) | Peek::Look(_)));
+                    if try_on { drop(out.remove(i)) } else { i += 1 }
                 }
             }
         });

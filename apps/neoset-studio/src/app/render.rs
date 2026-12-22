@@ -44,6 +44,7 @@ enum Scene {
     },
     Peek {
         rev: u64,
+        at: Path,
         peek: Peek,
     },
     Before {
@@ -237,7 +238,9 @@ impl Studio {
                 }
             } else {
                 let rev = if matches!(p, Peek::Item(_)) { self.doc.library_rev() } else { self.doc.look_rev() };
-                let want = Want { scene: Scene::Peek { rev, peek: p.clone() }, picture: fp, quality };
+                // Where a new block would go depends on what is selected.
+                let at = if matches!(p, Peek::Adding(_)) { self.sel.path.clone() } else { Path::new() };
+                let want = Want { scene: Scene::Peek { rev, at, peek: p.clone() }, picture: fp, quality };
                 if let Some((_, tex)) = self.render.peeks.iter().find(|(w, _)| *w == want) {
                     self.panels.picture.peek = Some((tex.clone(), self.peek_caption(&p)));
                 } else if rested < REST {
@@ -295,6 +298,11 @@ impl Studio {
         Some(match p {
             Peek::Original => return None,
             Peek::Item(id) => (Arc::clone(self.doc.library()), id.clone(), None),
+            Peek::Adding(id) => {
+                let mut g = self.doc.graph().clone();
+                self.add_command(id).apply(&mut g).ok()?;
+                (Arc::new(g), OUT.to_owned(), None)
+            }
             Peek::Version(v) => (Arc::new(self.doc.version_graph(*v)?), OUT.to_owned(), None),
             Peek::Without(path) => (Arc::new(project::toggled(look, path)), OUT.to_owned(), None),
             Peek::Look(s) => (Arc::clone(&s.look), OUT.to_owned(), None),
@@ -307,6 +315,7 @@ impl Studio {
         match p {
             Peek::Original => String::new(),
             Peek::Item(id) => g.node(id).map(|n| tr(&n.name).to_owned()).unwrap_or_default(),
+            Peek::Adding(id) => g.node(id).map(|n| trf("With {name} added", &[("name", tr(&n.name))])).unwrap_or_default(),
             Peek::Version(v) => self.doc.history.get(*v).map(crate::history::Version::title).unwrap_or_default(),
             Peek::Without(path) => {
                 let on = project::locate(g, path).is_some_and(|x| x.edge.enabled);

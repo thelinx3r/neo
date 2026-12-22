@@ -1,7 +1,7 @@
 //! What opens over the views: the start screen, finding anything, adding a block, saving a
 //! preset, making a control, and the few small questions.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
@@ -240,7 +240,7 @@ impl Studio {
                 }
                 widgets::scrim(&p, full, 0.55);
                 let wide = (full.width() - 96.0).min(1500.0);
-                let columns = if wide > 1000.0 { 5 } else { 4 };
+                let columns = 5;
                 let gap = 14.0;
                 let rows = ids.len().div_ceil(columns);
                 let w = (wide - gap * (columns - 1) as f32) / columns as f32;
@@ -266,49 +266,56 @@ impl Studio {
                 p.text(top.min + vec2(1.0, 96.0), Align2::LEFT_TOP, line, FontId::proportional(14.0), t.text_dim);
                 let close = Rect::from_center_size(pos2(full.right() - 28.0, full.top() + 28.0), Vec2::splat(28.0));
                 done |= icons::button_at(ui, ui.scope_id().with("close"), Icon::Close, close, tr("Close"), Weight::Normal).clicked();
-                let tile = vec2(92.0, 62.0);
+                // Beside the words, or smaller above them in a narrow window.
+                let beside = wide > 1060.0;
+                let (tile, y) = if beside { (vec2(92.0, 62.0), top.top() + 50.0) } else { (vec2(62.0, 42.0), top.top() - 4.0) };
                 let mut x = top.right() - (tile.x + 8.0) * 5.0 + 8.0;
-                let y = top.top() + 50.0;
-                if x > top.left() + 560.0 {
+                if beside {
                     p.text(pos2(x, y - 12.0), Align2::LEFT_CENTER, tr("On this picture"), FontId::proportional(12.0), t.text_dim);
-                    for s in Sample::PHOTOS {
-                        let r = Rect::from_min_size(pos2(x, y), tile);
-                        let resp = ui.interact(r, ui.scope_id().with(("sample", s)), Sense::click());
-                        let label = trf("Show the looks on the {name} photo", &[("name", tr(s.label()))]);
-                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sample == Some(s), &label));
-                        widgets::thumb(ui, self.samples.get(s), r, 7, false);
-                        let line = match (sample == Some(s), resp.hovered()) {
-                            (true, _) => Stroke::new(2.5, t.accent),
-                            (_, true) => Stroke::new(1.5, Color32::WHITE),
-                            _ => Stroke::new(1.0, theme::fade(Color32::WHITE, 0.12)),
-                        };
-                        p.rect_stroke(r, 7.0, line, StrokeKind::Outside);
-                        if resp.on_hover_text(&label).clicked() {
-                            out.push(Intent::Act(Action::Sample(s)));
-                        }
-                        x += tile.x + 8.0;
-                    }
+                }
+                for s in Sample::PHOTOS {
                     let r = Rect::from_min_size(pos2(x, y), tile);
-                    let resp = ui.interact(r, ui.scope_id().with("yours"), Sense::click());
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Show the looks on your own picture")));
-                    let own = sample.is_none();
-                    if own && let Some(tex) = &self.panels.picture.original {
-                        widgets::cover(&p, tex, r, 7, Color32::WHITE);
-                        p.rect_stroke(r, 7.0, Stroke::new(2.5, t.accent), StrokeKind::Outside);
-                    } else {
-                        p.rect_filled(r, 7.0, theme::fade(t.accent, if resp.hovered() { 0.45 } else { 0.25 }));
-                        p.rect_stroke(r, 7.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
-                        icons::paint(
-                            &p,
-                            Icon::Plus,
-                            Rect::from_center_size(r.center() - vec2(0.0, 9.0), Vec2::splat(18.0)),
-                            Color32::WHITE,
-                        );
-                        p.text(r.center() + vec2(0.0, 13.0), Align2::CENTER_CENTER, tr("Yours…"), theme::semibold(12.0), Color32::WHITE);
+                    let resp = ui.interact(r, ui.scope_id().with(("sample", s)), Sense::click());
+                    let label = trf("Show the looks on the {name} photo", &[("name", tr(s.label()))]);
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sample == Some(s), &label));
+                    widgets::thumb(ui, self.samples.get(s), r, 7, false);
+                    let line = match (sample == Some(s), resp.hovered()) {
+                        (true, _) => Stroke::new(2.5, t.accent),
+                        (_, true) => Stroke::new(1.5, Color32::WHITE),
+                        _ => Stroke::new(1.0, theme::fade(Color32::WHITE, 0.12)),
+                    };
+                    p.rect_stroke(r, 7.0, line, StrokeKind::Outside);
+                    if resp.on_hover_text(&label).clicked() {
+                        out.push(Intent::Act(Action::Sample(s)));
                     }
-                    if resp.on_hover_text(tr("Open a picture of your own, or drop one on the window")).clicked() {
-                        out.push(Intent::Act(Action::OpenImage));
-                    }
+                    x += tile.x + 8.0;
+                }
+                let r = Rect::from_min_size(pos2(x, y), tile);
+                let resp = ui.interact(r, ui.scope_id().with("yours"), Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Show the looks on your own picture")));
+                let own = sample.is_none();
+                if own && let Some(tex) = &self.panels.picture.original {
+                    widgets::cover(&p, tex, r, 7, Color32::WHITE);
+                    p.rect_stroke(r, 7.0, Stroke::new(2.5, t.accent), StrokeKind::Outside);
+                } else {
+                    p.rect_filled(r, 7.0, theme::fade(t.accent, if resp.hovered() { 0.45 } else { 0.25 }));
+                    p.rect_stroke(r, 7.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
+                    icons::paint(
+                        &p,
+                        Icon::Plus,
+                        Rect::from_center_size(r.center() - vec2(0.0, tile.y * 0.15), Vec2::splat(tile.y * 0.29)),
+                        Color32::WHITE,
+                    );
+                    p.text(
+                        r.center() + vec2(0.0, tile.y * 0.21),
+                        Align2::CENTER_CENTER,
+                        tr("Yours…"),
+                        theme::semibold(tile.y * 0.194),
+                        Color32::WHITE,
+                    );
+                }
+                if resp.on_hover_text(tr("Open a picture of your own, or drop one on the window")).clicked() {
+                    out.push(Intent::Act(Action::OpenImage));
                 }
 
                 // The cards.
@@ -410,6 +417,8 @@ impl Studio {
         let q = p.query.trim().to_lowercase();
         let view = view!(self);
         let mut items: Vec<(Option<NodeId>, String, String, Intent)> = Vec::new();
+        // What has nothing to work on right now stays findable, at the end and greyed.
+        let can = |i: &Intent| !matches!(i, Intent::Act(a) if !self.can(*a));
         let actions = Action::ALL.iter().filter(|a| **a != Action::CommandPalette).filter(|a| {
             let i = a.info();
             q.is_empty() || q.split_whitespace().all(|w| tr(i.label).to_lowercase().contains(w) || tr(i.help).to_lowercase().contains(w))
@@ -434,6 +443,7 @@ impl Studio {
             let i = a.info();
             (None, tr(i.label).to_owned(), i.shortcut.map(|s| ctx.format_shortcut(&s)).unwrap_or_default(), Intent::Act(*a))
         }));
+        items[first_action..].sort_by_key(|(_, _, _, i)| !can(i));
         // Something named exactly as typed is what was meant.
         if let Some(i) = items.iter().skip(first_action).position(|(_, l, _, _)| l.to_lowercase().starts_with(&q)).filter(|_| q.len() > 2) {
             let hit = items.remove(first_action + i);
@@ -476,7 +486,14 @@ impl Studio {
                     let note_w = widgets::fit_text(ui, note, FontId::proportional(11.0), t.text_faint, 160.0);
                     let nx = r.right() - note_w.size().x - 10.0;
                     ui.painter().galley(pos2(nx, r.center().y - note_w.size().y / 2.0), note_w, t.text_faint);
-                    widgets::text_at(ui, pos2(x, r.center().y), label, FontId::proportional(13.0), t.text, nx - x - 8.0);
+                    widgets::text_at(
+                        ui,
+                        pos2(x, r.center().y),
+                        label,
+                        FontId::proportional(13.0),
+                        if can(intent) { t.text } else { t.text_faint },
+                        nx - x - 8.0,
+                    );
                     if chosen && (down || up) {
                         resp.scroll_to_me(None);
                     }
@@ -677,6 +694,8 @@ impl Studio {
                 ui,
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
+                    // An effect passes some settings on to its raw tool under the same name: once is enough.
+                    let mut listed: BTreeSet<String> = BTreeSet::new();
                     for path in project::places(view.graph(), LOOK) {
                         let Some(p) = view.place(&path) else { continue };
                         let block = view.title(&path);
@@ -690,6 +709,10 @@ impl Studio {
                         rows.extend(
                             p.node.settings().iter().filter(|s| !s.key.starts_with(VIA)).map(|s| (Some(s.key.as_str()), tr(&s.name))),
                         );
+                        if !inner {
+                            listed.clear();
+                        }
+                        rows.retain(|(_, n)| listed.insert((*n).to_owned()));
                         rows.retain(|(_, n)| {
                             q.split_whitespace().all(|w| block.to_lowercase().contains(w) || n.to_lowercase().contains(w))
                         });
