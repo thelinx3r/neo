@@ -28,17 +28,16 @@ use crate::panels::picture::PictureState;
 use crate::panels::steps::StepsState;
 use crate::panels::timeline::TimelineState;
 use crate::panels::{self, Against, Ask, Facts, Intent, Path, Peek, Selection, Stage, Thumbs, View};
-use crate::prefs::Prefs;
+use crate::prefs::{Home, Prefs};
+use crate::samples::{self, Sample};
 use crate::theme::{self, tokens};
+use crate::widgets;
 use crate::workspace::{self, Layout, Pane, Workspace};
 
 pub use files::{read_picture, write_picture};
 
 /// The PhotoCraft plug-in every exported filter is made from (built by `scripts/build-plugin.sh`).
 pub const PLUGIN_TEMPLATE: &[u8] = include_bytes!("../../../../plugins/photocraft-neoset/dist/neoset.wasm");
-
-/// Size of the built-in pictures.
-const SAMPLE: [usize; 2] = [1800, 1125];
 
 /// How the studio starts (from the command line).
 #[derive(Clone, Debug, Default)]
@@ -60,6 +59,8 @@ pub struct Options {
     pub screenshot: Option<PathBuf>,
     /// The interface brightness for this run (otherwise the saved one).
     pub brightness: Option<theme::Brightness>,
+    /// Where the person's settings, library and last look are.
+    pub home: Home,
 }
 
 /// What a notice is about.
@@ -112,6 +113,7 @@ pub struct Studio {
 
     prefs: Prefs,
     prefs_changed: bool,
+    home: Home,
     favourites: BTreeSet<String>,
     workspace: Workspace,
     layout: Layout,
@@ -121,8 +123,11 @@ pub struct Studio {
     picture_file: Option<PathBuf>,
     render: render::Render,
     thumbs: Thumbs,
+    samples: samples::Previews,
     impact: HashMap<Path, f32>,
     peek: Option<Peek>,
+    /// The library item just used: pointing at it shows the look, until the pointer moves on.
+    spent: Option<NodeId>,
 
     panels: Panels,
     dialogs: dialogs::Dialogs,
@@ -166,11 +171,11 @@ use view;
 impl Studio {
     pub fn new(ctx: &egui::Context, opts: Options) -> Self {
         theme::install_fonts(ctx);
-        let prefs = Prefs::load();
+        let prefs = Prefs::load(&opts.home);
         theme::apply(ctx, opts.brightness.unwrap_or_else(|| prefs.brightness()));
         let mut library = panels::stock().clone();
         let mut problems = Vec::new();
-        if let Err(e) = files::load_own(&mut library) {
+        if let Err(e) = files::load_own(&mut library, &opts.home) {
             problems.push(e);
         }
         let doc = Document::new(library);
@@ -181,7 +186,7 @@ impl Studio {
             .filter(|l| opts.workspace.is_none() && workspace::is_sound(l))
             .cloned()
             .unwrap_or_else(|| workspace.layout());
-        let picture = Arc::new(neofx::sample::scene(SAMPLE[0], SAMPLE[1]));
+        let picture = Arc::new(Image::filled(4, 4, [0.0, 0.0, 0.0, 1.0]));
         let mut s = Self {
             library_facts: (doc.library_rev(), Facts::of(doc.library())),
             look_facts: (doc.look_rev(), Facts::of(doc.look())),
@@ -197,14 +202,17 @@ impl Studio {
             favourites: prefs.favourites.iter().cloned().collect(),
             prefs,
             prefs_changed: false,
+            home: opts.home,
             workspace,
             layout,
             render: render::Render::new(ctx),
             picture,
             picture_file: None,
             thumbs: Thumbs::new(),
+            samples: samples::Previews::default(),
             impact: HashMap::new(),
             peek: None,
+            spent: None,
             panels: Panels::default(),
             dialogs: dialogs::Dialogs::default(),
             notices: Vec::new(),
@@ -215,7 +223,7 @@ impl Studio {
             screenshot_requested: false,
             screenshot_done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         };
-        s.set_picture(neofx::sample::scene(SAMPLE[0], SAMPLE[1]), tr("Sample scene").to_owned(), None);
+        s.open_sample(Sample::Hornbill);
         for p in problems {
             s.notify(Tone::Problem, p);
         }
@@ -486,6 +494,7 @@ impl Studio {
                 self.saver.touch_session();
             }
             Intent::ShowPane(p) => workspace::show(&mut self.layout, p),
+            Intent::DockPane(p, at) => workspace::dock(&mut self.layout, p, at),
             Intent::HidePane(p) => {
                 workspace::hide(&mut self.layout, p);
                 if self.layout.main_surface().is_empty() {
@@ -499,8 +508,14 @@ impl Studio {
                 }
                 Err(e) => self.notify(Tone::Problem, sentence(&e.to_string())),
             },
-            Intent::Open(id) => self.open_preset(&id),
-            Intent::Use(id) => self.use_item(&id),
+            Intent::Open(id) => {
+                self.spent = Some(id.clone());
+                self.open_preset(&id);
+            }
+            Intent::Use(id) => {
+                self.spent = Some(id.clone());
+                self.use_item(&id);
+            }
             Intent::Favourite(id) => {
                 if !self.favourites.remove(&id) {
                     self.favourites.insert(id);
@@ -528,11 +543,18 @@ impl Studio {
 
     /// Opens a library item as the look. The look before it stays on the timeline.
     fn open_preset(&mut self, id: &str) {
-        self.run(&Command::LookOpen { id: id.to_owned() }, None);
+        if self.run(&Command::LookOpen { id: id.to_owned() }, None).is_some() {
+            self.panels.picture.wipe();
+        }
     }
 
     /// Adds a library item after the selected block, or at the end of the look.
     fn use_item(&mut self, id: &str) {
+        self.run(&self.add_command(id), None);
+    }
+
+    /// Adding a library item: after the selected block, or at the end.
+    fn add_command(&self, id: &str) -> Command {
         let g = self.doc.graph();
         let (parent, index) = match project::locate(g, &self.sel.path).filter(|_| self.sel.more.is_empty()) {
             Some(p) => {
@@ -541,7 +563,7 @@ impl Studio {
             }
             None => (LOOK.to_owned(), None),
         };
-        self.run(&Command::BlockAdd { source: id.to_owned(), parent, index, pos: None }, None);
+        Command::BlockAdd { source: id.to_owned(), parent, index, pos: None }
     }
 
     fn point_at(&mut self, key: String) {
@@ -582,8 +604,7 @@ impl Studio {
             Action::SavePreset => self.ask(Ask::Save(Path::new())),
             Action::UpdatePreset => self.update_preset(),
             Action::OpenImage => self.pick_picture(),
-            Action::SampleScene => self.set_picture(neofx::sample::scene(SAMPLE[0], SAMPLE[1]), tr("Sample scene").to_owned(), None),
-            Action::SampleChart => self.set_picture(neofx::sample::chart(SAMPLE[0], SAMPLE[1]), tr("Test chart").to_owned(), None),
+            Action::Sample(s) => self.open_sample(s),
             Action::ExportPng => self.export_picture(ctx),
             Action::ExportBundle => self.export_bundle(),
             Action::ExportPlugin => self.export_plugin(ctx),
@@ -688,6 +709,9 @@ impl Studio {
                 }
                 None => self.notify(Tone::Info, tr("This look was started from scratch: go back on the timeline instead")),
             },
+            Action::NewControl if self.doc.is_blank() => {
+                self.notify(Tone::Info, tr("A control needs something to move: open a preset or add a block first"));
+            }
             Action::NewControl => self.ask(Ask::Control),
             Action::Vary => self.vary(),
             Action::Deselect => {
@@ -865,7 +889,8 @@ impl Studio {
         if self.dialogs.is_open() {
             return;
         }
-        let typing = ctx.egui_wants_keyboard_input();
+        // Only a text field takes the keys: undo must work right after moving a slider.
+        let typing = ctx.text_edit_focused();
         let popup = egui::Popup::is_any_open(ctx);
         let mut fired = Vec::new();
         // egui matches a shortcut without Shift to a press with Shift too, so the longer
@@ -903,10 +928,32 @@ impl Studio {
         let mut tabs = Tabs { view, panels: &mut self.panels, busy, live: self.prefs.live_hover, out };
         egui_dock::DockArea::new(&mut self.layout)
             .style(style)
+            .show_close_buttons(false)
             .show_leaf_close_all_buttons(false)
             .show_leaf_collapse_buttons(false)
-            .show_add_buttons(false)
+            .show_add_buttons(true)
+            .show_add_popup(true)
             .show_inside(ui, &mut tabs);
+        name_dividers(ui, &self.layout);
+    }
+}
+
+/// Names the dividers between views for screen readers, which the dock leaves out.
+fn name_dividers(ui: &egui::Ui, layout: &Layout) {
+    let middle = |n: &egui_dock::Node<Pane>| match n {
+        egui_dock::Node::Horizontal(s) => Some(egui::pos2(s.rect.left() + s.rect.width() * s.fraction, s.rect.center().y)),
+        egui_dock::Node::Vertical(s) => Some(egui::pos2(s.rect.center().x, s.rect.top() + s.rect.height() * s.fraction)),
+        _ => None,
+    };
+    let middles: Vec<egui::Pos2> = layout.main_surface().iter().filter_map(middle).collect();
+    let ids: Vec<egui::Id> = ui.ctx().viewport(|v| {
+        let of_layer = v.this_pass.widgets.get_layer(ui.layer_id());
+        let is_divider =
+            |w: &&egui::WidgetRect| w.rect.width().min(w.rect.height()) < 10.0 && middles.iter().any(|m| m.distance(w.rect.center()) < 2.0);
+        of_layer.filter(is_divider).map(|w| w.id).collect()
+    });
+    for id in ids {
+        ui.ctx().accesskit_node_builder(id, |n| n.set_label(tr("Drag to make a view larger or smaller")));
     }
 }
 
@@ -931,6 +978,12 @@ impl eframe::App for Studio {
         for i in out {
             pointing |= matches!(i, Intent::PointAt(_));
             self.apply(&ctx, i);
+        }
+        if self.spent.is_some() {
+            match &self.peek {
+                Some(Peek::Item(id) | Peek::Adding(id)) if self.spent.as_ref() == Some(id) => self.peek = None,
+                _ => self.spent = None,
+            }
         }
         if !pointing {
             self.pointed.clear();
@@ -999,7 +1052,7 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
             if !self.live {
                 let mut i = from;
                 while i < out.len() {
-                    if matches!(out[i], Intent::Peek(Peek::Item(_))) { drop(out.remove(i)) } else { i += 1 }
+                    if matches!(out[i], Intent::Peek(Peek::Item(_) | Peek::Adding(_))) { drop(out.remove(i)) } else { i += 1 }
                 }
             }
         });
@@ -1009,8 +1062,24 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
         response.clone().on_hover_text(tr(tab.explain()));
     }
 
-    fn context_menu(&mut self, ui: &mut egui::Ui, _tab: &mut Pane, _path: egui_dock::NodePath) {
+    /// The plus at the end of a row of tabs: every view, to bring it here.
+    fn add_popup(&mut self, ui: &mut egui::Ui, path: egui_dock::NodePath) {
+        ui.set_min_width(230.0);
+        ui.label(egui::RichText::new(tr("Bring a view here")).small().color(tokens().text_dim));
+        for p in Pane::ALL {
+            if widgets::menu_line(ui, None, tr(p.label()), "", true).on_hover_text(tr(p.explain())).clicked() {
+                self.out.push(Intent::DockPane(p, path));
+                ui.close();
+            }
+        }
+    }
+
+    fn context_menu(&mut self, ui: &mut egui::Ui, tab: &mut Pane, _path: egui_dock::NodePath) {
         ui.label(egui::RichText::new(tr("Drag a tab to move its view")).small().color(tokens().text_dim));
+        if ui.button(trf("Close {view}", &[("view", tr(tab.label()))])).clicked() {
+            self.out.push(Intent::HidePane(*tab));
+            ui.close();
+        }
         if ui.button(tr(Action::ResetWorkspace.info().label)).clicked() {
             self.out.push(Intent::Act(Action::ResetWorkspace));
             ui.close();

@@ -20,6 +20,8 @@ pub struct ControlsState {
     /// The new control is scrolled to and marked.
     pub reveal: Option<String>,
     query: String,
+    /// The preset the list was last shown for: another one starts at the top.
+    shown: Option<String>,
 }
 
 /// More controls than this get a search field.
@@ -52,7 +54,13 @@ pub fn show(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, out: &mut Vec<
         st.query.clear();
     }
     let q = st.query.trim().to_lowercase();
-    egui::ScrollArea::vertical().id_salt("controls").auto_shrink([false; 2]).show(ui, |ui| {
+    let mut scroll = egui::ScrollArea::vertical().id_salt("controls").auto_shrink([false; 2]);
+    let from = view.doc.origin().map(|o| o.id.clone());
+    if st.shown != from {
+        st.shown = from;
+        scroll = scroll.vertical_scroll_offset(0.0);
+    }
+    scroll.show(ui, |ui| {
         if q.is_empty() {
             overall(ui, view, out);
         }
@@ -115,31 +123,38 @@ fn header(ui: &mut Ui, view: &View<'_>, out: &mut Vec<Intent>) {
             }
         });
     });
+    let changed = view.doc.is_changed();
+    let mine = view.doc.preset();
+    let from = match view.doc.origin() {
+        _ if mine.is_some() && changed => tr("Changed since you saved it").to_owned(),
+        Some(o) if mine.is_some_and(|m| m.id != o.id) => trf("Yours, made from {name}", &[("name", tr(&o.name))]),
+        Some(o) if changed => trf("Made from {name}", &[("name", tr(&o.name))]),
+        Some(_) => tr("Change anything: the preset itself stays as it is").to_owned(),
+        None if blank => tr("Nothing in it yet").to_owned(),
+        None => tr("Made from scratch").to_owned(),
+    };
+    // Always the same height: a slider must not move away from under the hand that first drags it.
     ui.horizontal(|ui| {
-        ui.add_space(4.0);
-        let from = match view.doc.origin() {
-            Some(o) if view.doc.is_changed() => trf("from {name}, changed", &[("name", tr(&o.name))]),
-            Some(o) => trf("from {name}", &[("name", tr(&o.name))]),
-            None if blank => tr("empty").to_owned(),
-            None => tr("made from scratch").to_owned(),
-        };
-        ui.add(egui::Label::new(RichText::new(from).size(11.0).color(t.text_dim)).truncate());
-    });
-    ui.add_space(2.0);
-    if !blank {
-        ui.horizontal(|ui| {
-            if widgets::pill(ui, tr("Save as Preset…")).on_hover_text(tr(Action::SavePreset.info().help)).clicked() {
-                out.push(Intent::Act(Action::SavePreset));
+        ui.set_min_height(24.0);
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if !blank && changed {
+                let save = if mine.is_some() { tr("Save as New…") } else { tr("Save as Preset…") };
+                if widgets::pill(ui, save).on_hover_text(tr(Action::SavePreset.info().help)).clicked() {
+                    out.push(Intent::Act(Action::SavePreset));
+                }
+                if let Some(mine) = mine {
+                    let tip = trf("Keep these changes in your preset “{name}”", &[("name", &mine.name)]);
+                    if widgets::pill(ui, tr("Update")).on_hover_text(tip).clicked() {
+                        out.push(Intent::Act(Action::UpdatePreset));
+                    }
+                }
             }
-            if let Some(mine) = view.doc.preset()
-                && view.doc.is_changed()
-                && widgets::pill(ui, tr("Update")).on_hover_text(trf("Save the changes into “{name}”", &[("name", &mine.name)])).clicked()
-            {
-                out.push(Intent::Act(Action::UpdatePreset));
-            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(from).size(11.0).color(t.text_dim)).truncate());
+            });
         });
-        ui.add_space(4.0);
-    }
+    });
     ui.separator();
 }
 

@@ -1,1 +1,555 @@
-//! Placeholder while the new interface settles.
+//! The studio driven the way a person drives it: through its widgets and shortcuts, found by
+//! their accessible names (what a screen reader announces).
+
+#![expect(clippy::expect_used, reason = "a test that cannot go on should say why; clippy only knows this inside #[test] functions")]
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, vec2};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use neodag::project::{self, LOOK};
+use neodag::{EdgeId, Value};
+use neoset_studio::panels::Peek;
+use neoset_studio::prefs::Home;
+use neoset_studio::theme::Brightness;
+use neoset_studio::workspace::{self, Pane, Workspace};
+use neoset_studio::{Options, Studio};
+
+type Window = Harness<'static, Studio>;
+
+fn studio(opts: Options) -> Window {
+    // Nothing the person saved may change what the tests see, and the tests must not change it.
+    let home = if opts.home == Home::Usual { Home::Nowhere } else { opts.home };
+    let opts = Options { brightness: opts.brightness.or(Some(Brightness::MediumGray)), home, ..opts };
+    let mut h =
+        Harness::builder().with_size([1600.0, 1000.0]).with_step_dt(1.0 / 60.0).build_eframe(move |cc| Studio::new(&cc.egui_ctx, opts));
+    h.run_steps(4);
+    h
+}
+
+/// The studio with a preset open.
+fn with(preset: &str, workspace: Workspace) -> Window {
+    studio(Options { open: Some(preset.into()), workspace: Some(workspace), ..Options::default() })
+}
+
+const CTRL: egui::Modifiers = egui::Modifiers::COMMAND;
+const CTRL_SHIFT: egui::Modifiers = egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND };
+
+fn press(h: &mut Window, m: egui::Modifiers, key: egui::Key) {
+    h.key_press_modifiers(m, key);
+    h.run_steps(3);
+}
+
+fn write(h: &mut Window, text: &str) {
+    h.event(egui::Event::Text(text.into()));
+    h.run_steps(3);
+}
+
+fn click(h: &mut Window, name: &str) {
+    h.get_by_role_and_label(Role::Button, name).click();
+    h.run_steps(4);
+}
+
+fn point_at(h: &mut Window, at: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(3);
+}
+
+/// Presses at `from`, moves to `to` in small steps and lets go, as a hand drags.
+fn drag(h: &mut Window, from: egui::Pos2, to: egui::Pos2) {
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(egui::Event::PointerMoved(from));
+    h.run_steps(1);
+    h.event(button(from, true));
+    h.run_steps(1);
+    for k in 1..=12 {
+        h.event(egui::Event::PointerMoved(from.lerp(to, k as f32 / 12.0)));
+        h.run_steps(1);
+    }
+    h.event(button(to, false));
+    h.run_steps(3);
+}
+
+fn rect(h: &Window, role: Role, name: &str) -> egui::Rect {
+    h.get_by_role_and_label(role, name).rect()
+}
+
+/// Where something drawn at `r` on a canvas that zooms is in the window.
+fn on_canvas(h: &Window, r: egui::Rect) -> egui::Rect {
+    let layers: Vec<egui::LayerId> = h.ctx.memory(|m| m.layer_ids().collect());
+    let zoom = layers.into_iter().find_map(|l| h.ctx.layer_transform_to_global(l)).expect("a canvas");
+    zoom * r
+}
+
+fn click_at(h: &mut Window, pos: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(pos));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    h.run_steps(2);
+}
+
+fn wait(h: &mut Window, what: &str, done: impl Fn(&Studio) -> bool) {
+    let start = Instant::now();
+    while !done(h.state()) {
+        assert!(start.elapsed() < Duration::from_secs(30), "waited too long: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+        h.run_steps(1);
+    }
+}
+
+/// The names of the look's outermost blocks, in order.
+fn blocks(s: &Studio) -> Vec<String> {
+    let look = s.graph().node(LOOK).expect("a look");
+    look.inputs().iter().map(|e| project::block_name(e, s.graph().node(&e.source).expect("a block")).to_owned()).collect()
+}
+
+/// Every value a person can see of every block of the look, but for the block at `except`.
+fn values(s: &Studio, except: &[EdgeId]) -> Vec<(Vec<EdgeId>, Option<String>, Value)> {
+    let g = s.graph();
+    let mut all = Vec::new();
+    for path in project::places(g, LOOK).into_iter().filter(|p| p != except) {
+        let place = project::locate(g, &path).expect("a place");
+        let keys = std::iter::once(None).chain(place.node.settings().iter().map(|p| Some(p.key.clone())).filter(|k| !is_wiring(k)));
+        for key in keys {
+            if let Some(v) = project::value_at(g, &path, key.as_deref()) {
+                all.push((path.clone(), key, v));
+            }
+        }
+    }
+    all
+}
+
+/// Settings that only hand a control's value on to the blocks inside a group.
+fn is_wiring(key: &Option<String>) -> bool {
+    key.as_ref().is_some_and(|k| k.starts_with(project::VIA))
+}
+
+/// A folder of the test's own, gone afterwards.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("neoset-studio-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        Self(dir)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Presets
+
+#[test]
+fn one_click_opens_a_preset_as_a_copy_of_its_own() {
+    let mut h = studio(Options { welcome: Some(false), ..Options::default() });
+    assert!(h.state().document().is_blank());
+    let library = h.state().document().library_rev();
+    click(&mut h, "Cyber Neon");
+    let s = h.state();
+    assert_eq!(s.document().look_name(), "Cyber Neon");
+    assert_eq!(s.document().origin().map(|n| n.id.as_str()), Some("l.cyber_neon"));
+    assert!(!blocks(s).is_empty());
+    assert_eq!(s.document().library_rev(), library, "opening changes nothing in the library");
+}
+
+#[test]
+fn the_start_screen_opens_a_preset_or_an_empty_look() {
+    let mut h = studio(Options::default());
+    click(&mut h, "Start with Live Wire");
+    assert_eq!(h.state().document().look_name(), "Live Wire");
+    assert!(h.query_by_label("What will your picture become?").is_none(), "the start screen has done its job");
+
+    let mut h = studio(Options::default());
+    click(&mut h, "Start from Scratch");
+    assert!(h.state().document().is_blank());
+    assert!(h.query_by_label("What will your picture become?").is_none());
+}
+
+#[test]
+fn a_look_saved_as_a_preset_shows_where_it_comes_from() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let stock = h.state().document().library().node("l.cyber_neon").cloned();
+    let at = rect(&h, Role::Slider, "Contours").center();
+    drag(&mut h, at, at - vec2(60.0, 0.0));
+    assert!(h.state().document().is_changed());
+    // One in the menu bar, one beside the controls: the same action.
+    h.get_all_by_role_and_label(Role::Button, "Save as Preset…").next().expect("a button").click();
+    h.run_steps(4);
+    write(&mut h, "Pink Wires");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    let s = h.state();
+    let mine = s.document().library().nodes().find(|n| n.name == "Pink Wires").expect("in the library");
+    assert_eq!(mine.based_on.as_deref(), Some("l.cyber_neon"));
+    assert_eq!(s.document().library().node("l.cyber_neon").cloned(), stock, "the preset it came from is as it was");
+    assert_eq!(s.document().look_name(), "Pink Wires");
+    assert!(!s.document().is_changed());
+    h.get_by_role_and_label(Role::Button, "Pink Wires");
+}
+
+#[test]
+fn a_change_to_a_saved_preset_can_go_back_into_it() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    press(&mut h, CTRL, egui::Key::K);
+    write(&mut h, "save as preset");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    write(&mut h, "Mine");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    let id = h.state().document().preset().expect("saved").id.clone();
+    let at = rect(&h, Role::Slider, "Contours").center();
+    drag(&mut h, at, at - vec2(60.0, 0.0));
+    let before = h.state().document().library().node(&id).cloned();
+    click(&mut h, "Update");
+    let s = h.state();
+    assert_ne!(s.document().library().node(&id).cloned(), before);
+    assert!(!s.document().is_changed());
+    assert_eq!(s.document().preset().map(|n| n.id.clone()), Some(id));
+}
+
+// ------------------------------------------------------------------------------------------------
+// One block at a time
+
+#[test]
+fn a_click_selects_one_block_and_brings_its_settings_forward() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    assert!(workspace::is_in_front(h.state().layout(), Pane::Controls));
+    for name in blocks(h.state()) {
+        click(&mut h, &format!("Step: {name}"));
+        let s = h.state();
+        assert_eq!(s.selection().all().len(), 1, "{name}: one block, not several");
+        assert_eq!(project::locate(s.graph(), s.selected()).map(|p| p.name().to_owned()), Some(name));
+        assert!(workspace::is_in_front(s.layout(), Pane::Inspector));
+    }
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+    assert!(h.state().selection().all().is_empty());
+    assert!(workspace::is_in_front(h.state().layout(), Pane::Controls), "back to the controls");
+}
+
+#[test]
+fn every_node_on_the_canvas_can_be_selected_alone() {
+    let mut h = with("l.cyber_neon", Workspace::Build);
+    let places = project::places(h.state().graph(), LOOK);
+    let nodes: Vec<egui::Pos2> =
+        h.get_all_by_role(Role::Button).filter(|n| is(n, "Node: ")).map(|n| on_canvas(&h, n.rect()).center_top()).collect();
+    assert!(nodes.len() > blocks(h.state()).len(), "the blocks inside groups are on the canvas too");
+    let mut seen = std::collections::BTreeSet::new();
+    for at in nodes {
+        click_at(&mut h, at + vec2(0.0, 10.0));
+        assert_eq!(h.state().selection().all().len(), 1);
+        assert!(places.contains(&h.state().selected().to_vec()));
+        assert!(seen.insert(h.state().selected().to_vec()), "another block than before");
+    }
+}
+
+fn is<'a>(n: &impl NodeT<'a>, start: &str) -> bool {
+    n.accesskit_node().label().is_some_and(|l| l.starts_with(start))
+}
+
+#[test]
+fn moving_a_setting_of_one_block_leaves_all_others_alone() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    click(&mut h, "Step: Neon Night");
+    let path = h.state().selected().to_vec();
+    let before = values(h.state(), &path);
+    let at = rect(&h, Role::Slider, "Strength").right_center() - vec2(8.0, 0.0);
+    drag(&mut h, at, at - vec2(90.0, 0.0));
+    let now = project::value_at(h.state().graph(), &path, None).and_then(|v| v.as_f64()).expect("a strength");
+    assert!(now < 0.9, "the drag moved it: {now}");
+    assert_eq!(values(h.state(), &path), before);
+}
+
+#[test]
+fn the_eye_shows_the_picture_without_a_block_and_switches_it_off_and_on() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let on = |h: &Window| project::locate(h.state().graph(), &first(h)).map(|p| p.edge.enabled);
+    let eye = "Point: the picture without Neon Night. Click: switch it off";
+    let at = rect(&h, Role::Button, eye).center();
+    // The block itself does nothing to the picture; its eye does, for as long as it is pointed at.
+    let step = rect(&h, Role::Button, "Step: Neon Night");
+    point_at(&mut h, step.center());
+    assert_eq!(h.state().peek(), None);
+    point_at(&mut h, at);
+    assert_eq!(h.state().peek(), Some(&Peek::Without(first(&h))));
+    point_at(&mut h, step.center());
+    assert_eq!(h.state().peek(), None);
+    assert_eq!(on(&h), Some(true), "looking changes nothing");
+    click(&mut h, eye);
+    assert_eq!(on(&h), Some(false));
+    click(&mut h, "Neon Night is off. Point: the picture with it. Click: switch it on");
+    assert_eq!(on(&h), Some(true));
+}
+
+/// The path of the look's first block.
+fn first(h: &Window) -> Vec<EdgeId> {
+    vec![h.state().graph().node(LOOK).expect("a look").inputs()[0].id]
+}
+
+#[test]
+fn the_light_shows_what_a_block_changes_and_can_stay_lit() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let light = "Point: light up what Neon Night changes. Click: keep it lit";
+    let at = rect(&h, Role::Button, light).center();
+    point_at(&mut h, at);
+    assert_eq!(h.state().peek(), Some(&Peek::Lit(first(&h))));
+    let step = rect(&h, Role::Button, "Step: Neon Night").center();
+    point_at(&mut h, step);
+    assert_eq!(h.state().peek(), None);
+}
+
+#[test]
+fn every_block_says_how_much_it_matters() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    wait(&mut h, "the strength bars", |s| project::places(s.graph(), LOOK).iter().all(|p| s.impact().contains_key(p)));
+    let all: Vec<f32> = h.state().impact().values().copied().collect();
+    assert!(all.iter().all(|k| (0.0..=1.0).contains(k)));
+    assert!(all.iter().any(|k| *k > 0.2), "some block carries the look: {all:?}");
+}
+
+// ------------------------------------------------------------------------------------------------
+// Controls
+
+#[test]
+fn a_control_moves_the_picture_in_one_step_that_undo_takes_back() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let steps = h.state().document().history.len();
+    let before = values(h.state(), &[]);
+    let at = rect(&h, Role::Slider, "Neon").center();
+    drag(&mut h, at, at - vec2(80.0, 0.0));
+    let after = values(h.state(), &[]);
+    assert_ne!(after, before);
+    assert_eq!(h.state().document().history.len(), steps + 1, "a whole drag is one step");
+    press(&mut h, CTRL, egui::Key::Z);
+    assert_eq!(values(h.state(), &[]), before);
+    // With Shift it is the other way, not the same again.
+    press(&mut h, CTRL_SHIFT, egui::Key::Z);
+    assert_eq!(values(h.state(), &[]), after);
+}
+
+#[test]
+fn a_slider_stays_under_the_hand_that_first_moves_it() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let before = rect(&h, Role::Slider, "Neon");
+    drag(&mut h, before.center(), before.center() - vec2(40.0, 0.0));
+    assert!(h.state().document().is_changed());
+    assert_eq!(rect(&h, Role::Slider, "Neon"), before);
+}
+
+#[test]
+fn any_setting_becomes_a_control_with_a_click_on_its_diamond() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let count = |h: &Window| h.state().graph().node(LOOK).map_or(0, |n| n.settings().len());
+    let before = count(&h);
+    click(&mut h, "Open Neon Night: 2 steps inside");
+    click(&mut h, "Step: Fine Scanlines");
+    let values_before = values(h.state(), &[]);
+    let free = h.get_all_by_role(Role::Button).find(|n| is(n, "Make a control of “")).expect("a free setting");
+    free.click();
+    h.run_steps(4);
+    click(&mut h, "Make a new control of this");
+    assert_eq!(count(&h), before + 1);
+    assert_eq!(values(h.state(), &[]), values_before, "it starts where the setting was");
+}
+
+#[test]
+fn double_clicking_a_slider_puts_it_back() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let before = values(h.state(), &[]);
+    let at = rect(&h, Role::Slider, "Neon").center();
+    drag(&mut h, at, at - vec2(80.0, 0.0));
+    assert_ne!(values(h.state(), &[]), before);
+    for pressed in [true, false, true, false] {
+        let modifiers = egui::Modifiers::NONE;
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers });
+        h.run_steps(1);
+    }
+    h.run_steps(3);
+    assert_eq!(values(h.state(), &[]), before);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Building
+
+#[test]
+fn a_look_grows_from_nothing_by_adding_blocks() {
+    let mut h = studio(Options { welcome: Some(false), workspace: Some(Workspace::Build), ..Options::default() });
+    for (typed, name) in [("newsprint dots", "Newsprint Dots"), ("dark vignette", "Dark Vignette")] {
+        h.get_all_by_label_contains("Add a Block…").next().expect("a button").click();
+        h.run_steps(4);
+        write(&mut h, typed);
+        press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+        assert_eq!(blocks(h.state()).last().map(String::as_str), Some(name));
+    }
+    assert_eq!(blocks(h.state()).len(), 2);
+    press(&mut h, CTRL, egui::Key::Z);
+    assert_eq!(blocks(h.state()).len(), 1);
+}
+
+#[test]
+fn pointing_at_a_library_item_shows_what_a_click_would_do() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let preset = rect(&h, Role::Button, "Detective Noir").center();
+    point_at(&mut h, preset);
+    assert_eq!(h.state().peek(), Some(&Peek::Item("l.detective_noir".into())), "a preset takes the place of the look");
+    h.get_by_role_and_label(Role::RadioButton, "Effects").click();
+    h.run_steps(4);
+    let effect = rect(&h, Role::Button, "Airy Highlights").center();
+    point_at(&mut h, effect);
+    assert!(matches!(h.state().peek(), Some(Peek::Adding(_))), "an effect joins the look");
+    // Once it is in, the picture shows the look itself, until the pointer goes to another item.
+    let before = blocks(h.state()).len();
+    click_at(&mut h, effect);
+    assert_eq!(blocks(h.state()).len(), before + 1);
+    assert_eq!(h.state().peek(), None);
+    let next = rect(&h, Role::Button, "Brighten").center();
+    point_at(&mut h, next);
+    assert!(matches!(h.state().peek(), Some(Peek::Adding(_))));
+}
+
+#[test]
+fn a_library_item_dragged_into_the_steps_lands_where_it_is_dropped() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let before = blocks(h.state());
+    let from = rect(&h, Role::Button, "Detective Noir").center();
+    let to = rect(&h, Role::Button, &format!("Step: {}", before[1])).center_top() + vec2(0.0, 3.0);
+    drag(&mut h, from, to);
+    assert_eq!(blocks(h.state()), [before[0].as_str(), "Detective Noir", before[1].as_str()]);
+}
+
+#[test]
+fn steps_change_places_when_dragged() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let before = blocks(h.state());
+    let from = rect(&h, Role::Button, &format!("Step: {}", before[1])).left_center() + vec2(12.0, 0.0);
+    let to = rect(&h, Role::Button, &format!("Step: {}", before[0])).center_top() + vec2(0.0, 3.0);
+    drag(&mut h, from, to);
+    assert_eq!(blocks(h.state()), [before[1].as_str(), before[0].as_str()]);
+}
+
+#[test]
+fn a_wire_pulled_to_another_input_connects_the_block_there() {
+    let mut h = with("l.cyber_neon", Workspace::Build);
+    let inside = |h: &Window, i: usize| {
+        h.state().graph().node(LOOK).and_then(|n| h.state().graph().node(&n.inputs()[i].source)).map(|n| n.inputs().len())
+    };
+    let (night, tubes) = (inside(&h, 0), inside(&h, 1));
+    let from = on_canvas(&h, rect(&h, Role::Button, "Connect Fine Scanlines")).center();
+    let to = on_canvas(&h, rect(&h, Role::Button, "Add a block to Neon Tubes")).left_center();
+    drag(&mut h, from, to);
+    assert_eq!(inside(&h, 0), night.map(|n| n - 1));
+    assert_eq!(inside(&h, 1), tubes.map(|n| n + 1));
+}
+
+#[test]
+fn a_deleted_block_comes_back_with_undo() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let before = blocks(h.state());
+    click(&mut h, &format!("Step: {}", before[0]));
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Delete);
+    assert_eq!(blocks(h.state()), before[1..]);
+    press(&mut h, CTRL, egui::Key::Z);
+    assert_eq!(blocks(h.state()), before);
+}
+
+// ------------------------------------------------------------------------------------------------
+// The timeline
+
+#[test]
+fn any_version_on_the_timeline_is_a_click_away() {
+    let mut h = studio(Options { open: Some("l.cyber_neon".into()), show: vec![Pane::Timeline], ..Options::default() });
+    let start = values(h.state(), &[]);
+    let at = rect(&h, Role::Slider, "Neon").center();
+    drag(&mut h, at, at - vec2(80.0, 0.0));
+    click(&mut h, "Version: Opened Cyber Neon");
+    assert_eq!(values(h.state(), &[]), start);
+    let versions = h.state().document().history.len();
+    // Going another way from here keeps the way not taken.
+    let at = rect(&h, Role::Slider, "Contours").center();
+    drag(&mut h, at, at - vec2(80.0, 0.0));
+    assert_eq!(h.state().document().history.len(), versions + 1);
+}
+
+// ------------------------------------------------------------------------------------------------
+// The window
+
+#[test]
+fn views_can_be_closed_brought_back_and_put_in_order_again() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let shown = |h: &Window| Pane::ALL.into_iter().filter(|p| workspace::is_shown(h.state().layout(), *p)).collect::<Vec<_>>();
+    let at_first = shown(&h);
+    assert!(!at_first.contains(&Pane::Nodes));
+    press(&mut h, CTRL, egui::Key::Num7);
+    assert!(workspace::is_in_front(h.state().layout(), Pane::Nodes));
+    assert!(workspace::is_rearranged(Workspace::Simple, h.state().layout()));
+    press(&mut h, CTRL, egui::Key::K);
+    write(&mut h, "reset this workspace");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    assert_eq!(shown(&h), at_first);
+    assert!(!workspace::is_rearranged(Workspace::Simple, h.state().layout()));
+}
+
+#[test]
+fn everything_is_found_by_typing() {
+    let mut h = studio(Options { welcome: Some(false), ..Options::default() });
+    press(&mut h, CTRL, egui::Key::K);
+    write(&mut h, "detective noir");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    assert_eq!(h.state().document().look_name(), "Detective Noir");
+}
+
+#[test]
+fn an_item_picked_on_the_map_shows_in_the_inspector() {
+    let mut h = with("l.cyber_neon", Workspace::Overview);
+    let look = h.state().document().look_rev();
+    let at = on_canvas(&h, rect(&h, Role::Button, "On the map: Detective Noir")).center();
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection().item.as_deref(), Some("l.detective_noir"));
+    assert_eq!(h.state().document().look_rev(), look, "looking at the library does not touch the look");
+}
+
+// ------------------------------------------------------------------------------------------------
+// Keeping things
+
+#[test]
+fn a_project_opens_with_its_look_and_its_whole_timeline() {
+    let folder = Folder::new("project");
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let at = rect(&h, Role::Slider, "Neon").center();
+    drag(&mut h, at, at - vec2(80.0, 0.0));
+    let file = folder.0.join("cat.neoset");
+    std::fs::write(&file, h.state().document().to_project(None)).expect("written");
+    let again = studio(Options { file: Some(file), ..Options::default() });
+    // The blocks get new numbers; everything else is the same.
+    let all = |h: &Window| values(h.state(), &[]).into_iter().map(|(_, key, v)| (key, v)).collect::<Vec<_>>();
+    assert_eq!(all(&again), all(&h));
+    assert_eq!(again.state().document().history.len(), h.state().document().history.len());
+}
+
+#[test]
+fn own_presets_and_the_last_look_are_there_the_next_time() {
+    let folder = Folder::new("home");
+    let opts = || Options { home: Home::Folder(folder.0.clone()), ..Options::default() };
+    let mut h = studio(Options { open: Some("l.vapor_dream".into()), ..opts() });
+    press(&mut h, CTRL, egui::Key::K);
+    write(&mut h, "save as preset");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    write(&mut h, "Seaside");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    let done = folder.0.join("last-session.neoset");
+    wait(&mut h, "the autosave", |_| done.exists() && folder.0.join("library.neodag.json").exists());
+    drop(h);
+
+    let mut h = studio(opts());
+    assert!(h.state().document().library().nodes().any(|n| n.name == "Seaside"));
+    click(&mut h, "Carry On Where You Left Off");
+    assert_eq!(h.state().document().look_name(), "Seaside");
+}

@@ -15,9 +15,11 @@ use crate::shelves::{self, Sort};
 use crate::theme::{self, tokens};
 use crate::widgets;
 
-const NODE: Vec2 = vec2(176.0, 46.0);
-const COLUMN: f32 = 214.0;
-const ROW: f32 = 54.0;
+/// A node: its picture, and its name below.
+const NODE: Vec2 = vec2(132.0, 114.0);
+const PICTURE: f32 = 88.0;
+const COLUMN: f32 = 172.0;
+const ROW: f32 = 126.0;
 
 /// What stands next to what.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,6 +94,8 @@ pub struct MapState {
     pub arrange: Arrange,
     /// Only this item, what it is made of and what uses it.
     pub focus: Option<NodeId>,
+    /// Since when the pointer has been on this item.
+    resting: Option<(NodeId, f64)>,
     key: Option<Key>,
     at: BTreeMap<NodeId, Pos2>,
     /// The heads of the columns.
@@ -122,6 +126,7 @@ impl Default for MapState {
             whose: Whose::default(),
             arrange: Arrange::default(),
             focus: None,
+            resting: None,
             key: None,
             at: BTreeMap::new(),
             heads: Vec::new(),
@@ -206,12 +211,19 @@ fn sorted(view: &View<'_>, arrange: Arrange, nodes: &mut [&Node]) {
 }
 
 /// Basics on the left, presets on the right: every wire runs from a part to what it is part of.
-fn arrange(st: &mut MapState, view: &View<'_>) {
+fn arrange(st: &mut MapState, view: &View<'_>, aspect: f32) {
     let nodes = chosen(st, view);
     st.at.clear();
     st.heads.clear();
-    // Few things stand in short columns, many in tall ones, for a map about as wide as it is high.
-    let rows = ((nodes.len() as f32 * COLUMN / ROW * 0.62).sqrt().ceil() as usize).clamp(6, 40);
+    // As many rows as make the map as wide, for its height, as the view it stands in.
+    let counts: Vec<usize> =
+        Sort::ALL.iter().map(|s| nodes.iter().filter(|n| super::sort_of(view, &n.id) == *s).count()).filter(|n| *n > 0).collect();
+    let shape = |rows: usize| {
+        let columns: usize = counts.iter().map(|n| n.div_ceil(rows)).sum();
+        let wide = columns as f32 * COLUMN + counts.len() as f32 * 90.0;
+        wide / (rows as f32 * ROW + 160.0)
+    };
+    let rows = (3..=60).min_by(|a, b| f32::total_cmp(&(shape(*a) / aspect).ln().abs(), &(shape(*b) / aspect).ln().abs())).unwrap_or(12);
     let mut x = 0.0;
     for sort in [Sort::Basic, Sort::Effect, Sort::Block, Sort::Preset] {
         let mut mine: Vec<&Node> = nodes.iter().copied().filter(|n| super::sort_of(view, &n.id) == sort).collect();
@@ -219,7 +231,7 @@ fn arrange(st: &mut MapState, view: &View<'_>) {
             continue;
         }
         sorted(view, st.arrange, &mut mine);
-        st.heads.push((pos2(x, -56.0), sort, mine.len()));
+        st.heads.push((pos2(x, -18.0), sort, mine.len()));
         for chunk in mine.chunks(rows) {
             for (i, n) in chunk.iter().enumerate() {
                 let auto = pos2(x, i as f32 * ROW);
@@ -247,7 +259,8 @@ pub fn show(ui: &mut Ui, st: &mut MapState, view: &View<'_>, out: &mut Vec<Inten
     if st.key.as_ref() != Some(&key) {
         // A change to an item must not throw the view around; a change of what is shown fits it.
         st.fit |= st.key.as_ref().is_none_or(|k| Key { rev: key.rev, ..key_like(k) } != key);
-        arrange(st, view);
+        let room = ui.available_size();
+        arrange(st, view, room.x / room.y.max(1.0));
         st.key = Some(key);
     }
     if st.at.is_empty() {
@@ -380,7 +393,7 @@ fn wires(ui: &mut Ui, st: &mut MapState, view: &View<'_>, out: &mut Vec<Intent>)
     let t = tokens();
     if std::mem::take(&mut st.fit) || st.scene.size() == Vec2::ZERO {
         let b = st.at.values().fold(Rect::NOTHING, |b, p| b.union(Rect::from_min_size(*p, NODE)));
-        st.scene = Rect::from_min_max(b.min - vec2(30.0, 84.0), b.max + Vec2::splat(30.0));
+        st.scene = Rect::from_min_max(b.min - vec2(40.0, 120.0), b.max + Vec2::splat(40.0));
     }
     // The wires of the item pointed at stand out, else those of the selected one.
     let mut hot: Option<NodeId> = None;
@@ -395,15 +408,26 @@ fn wires(ui: &mut Ui, st: &mut MapState, view: &View<'_>, out: &mut Vec<Intent>)
                 hot =
                     st.at.iter().find(|(_, p)| clip.contains(at) && Rect::from_min_size(**p, NODE).contains(at)).map(|(id, _)| id.clone());
             }
+            // Passing over things on the way must not make the whole map blink.
+            let now = ui.input(|i| i.time);
+            if hot.as_ref() != st.resting.as_ref().map(|(id, _)| id) {
+                st.resting = hot.clone().map(|id| (id, now));
+            }
+            if st.resting.as_ref().is_some_and(|(_, t)| now - t < 0.18) {
+                hot = None;
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+            }
             let of = hot.as_deref().or(view.sel.item.as_deref()).filter(|id| st.at.contains_key(*id));
             let line = of.map(|id| lineage(view, id));
             edges(ui, st, view, line.as_ref());
-            for (p, sort, n) in &st.heads {
-                ui.painter().text(*p, egui::Align2::LEFT_TOP, tr(sort.plural()), theme::semibold(22.0), t.text);
-                let what = trf("{n} items", &[("n", &n.to_string())]);
-                ui.painter().text(*p + vec2(0.0, 27.0), egui::Align2::LEFT_TOP, what, FontId::proportional(12.0), t.text_faint);
-            }
             let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |x| x.scaling);
+            // Titles stay readable from afar.
+            let size = (15.0 / zoom / 4.0).round().clamp(5.0, 20.0) * 4.0;
+            for (p, sort, n) in &st.heads {
+                let r = ui.painter().text(*p, egui::Align2::LEFT_BOTTOM, tr(sort.plural()), theme::semibold(size), t.text);
+                let at = r.right_bottom() + vec2(size * 0.5, -size * 0.12);
+                ui.painter().text(at, egui::Align2::LEFT_BOTTOM, n.to_string(), FontId::proportional(size * 0.75), t.text_faint);
+            }
             for (id, p) in &st.at {
                 let r = Rect::from_min_size(*p, NODE);
                 let faint = line.as_ref().is_some_and(|l| !l.contains(id));
@@ -432,17 +456,19 @@ fn wires(ui: &mut Ui, st: &mut MapState, view: &View<'_>, out: &mut Vec<Intent>)
 fn edges(ui: &Ui, st: &MapState, view: &View<'_>, line: Option<&BTreeSet<NodeId>>) {
     let clip = ui.clip_rect();
     let many = st.at.len() > 160;
+    // Lines stay visible from afar: never thinner than on the screen at full size.
+    let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling).clamp(0.05, 1.0);
     for lit in [false, true] {
         for (id, p) in &st.at {
             let Some(n) = view.node(id) else { continue };
-            let to = pos2(p.x, p.y + NODE.y / 2.0);
+            let to = pos2(p.x, p.y + PICTURE / 2.0);
             for e in n.inputs() {
                 let Some(s) = st.at.get(&e.source) else { continue };
                 let on = line.is_some_and(|l| l.contains(id) && l.contains(&e.source));
                 if on != lit {
                     continue;
                 }
-                let from = pos2(s.x + NODE.x, s.y + NODE.y / 2.0);
+                let from = pos2(s.x + NODE.x, s.y + PICTURE / 2.0);
                 if !clip.intersects(Rect::from_two_pos(from, to).expand(60.0)) {
                     continue;
                 }
@@ -458,7 +484,7 @@ fn edges(ui: &Ui, st: &MapState, view: &View<'_>, line: Option<&BTreeSet<NodeId>
                     [from, from + d, to - d, to],
                     false,
                     Color32::TRANSPARENT,
-                    Stroke::new(w, theme::fade(base, k)),
+                    Stroke::new(w / zoom, theme::fade(base, k)),
                 ));
             }
         }
@@ -477,42 +503,33 @@ fn item(ui: &mut Ui, view: &View<'_>, id: &NodeId, r: Rect, seen: bool, zoom: f3
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, trf("On the map: {name}", &[("name", name)])));
     if seen {
         let hot = resp.hovered();
-        let k = if faint { 0.25 } else { 1.0 };
+        let k = if faint { 0.22 } else { 1.0 };
         let p = ui.painter();
-        p.rect_filled(r, 7.0, theme::fade(if hot { t.hover } else { t.card }, if faint { 0.5 } else { 1.0 }));
-        let pic = Rect::from_min_size(r.min + vec2(4.0, 4.0), vec2(48.0, NODE.y - 8.0));
-        // Too small to see: not worth rendering yet.
-        let tex = if zoom > 0.32 { want_thumb(view, ThumbKey::Item(id.clone()), out) } else { view.thumb(&ThumbKey::Item(id.clone())) };
+        let color = view.library.color(id);
+        p.rect_filled(r, 9.0, theme::fade(if hot { t.hover } else { t.card }, if faint { 0.4 } else { 1.0 }));
+        let pic = Rect::from_min_size(r.min, vec2(NODE.x, PICTURE)).shrink(3.0);
+        // Specks are not worth rendering yet.
+        let key = ThumbKey::Item(id.clone());
+        let tex = if zoom > 0.1 { want_thumb(view, key, out) } else { view.thumb(&key) };
         match tex {
-            Some(tex) => widgets::cover(p, tex, pic, 4, Color32::from_white_alpha((255.0 * k) as u8)),
+            Some(tex) => widgets::cover(p, tex, pic, 7, Color32::from_white_alpha((255.0 * k) as u8)),
             None => {
-                p.rect_filled(pic, 4.0, theme::fade(view.library.color(id), 0.35 * k));
+                p.rect_filled(pic, 7.0, theme::fade(color, 0.3 * k));
             }
         }
-        p.circle_filled(pos2(pic.right() + 11.0, r.top() + 32.0), 3.0, theme::fade(view.library.color(id), k));
-        let x = pic.right() + 8.0;
-        if zoom > 0.22 {
-            widgets::text_at(ui, pos2(x, r.top() + 15.0), name, theme::semibold(12.0), theme::fade(t.text, k), r.right() - x - 6.0);
-            let kinds = view.library.category.get(id).copied().flatten().map(|c| tr(c.label()).to_owned()).unwrap_or_default();
-            let used = view.library.users_of(id).len();
-            let sub = if used > 0 { format!("{kinds} · {}", trf("used {n}×", &[("n", &used.to_string())])) } else { kinds };
-            widgets::text_at(
-                ui,
-                pos2(x + 8.0, r.top() + 32.0),
-                &sub,
-                FontId::proportional(10.0),
-                theme::fade(t.text_faint, k),
-                r.right() - x - 14.0,
-            );
+        p.circle_filled(pos2(r.left() + 11.0, r.bottom() - 13.0), 3.6, theme::fade(color, k));
+        if zoom > 0.4 {
+            let at = pos2(r.left() + 20.0, r.bottom() - 13.0);
+            widgets::text_at(ui, at, name, theme::semibold(12.0), theme::fade(t.text, k), r.right() - at.x - 5.0);
         }
         let line = if chosen {
-            Stroke::new(2.5, t.accent)
+            Stroke::new(3.0, t.accent)
         } else if hot {
-            Stroke::new(1.5, t.text)
+            Stroke::new(2.0, t.text)
         } else {
-            Stroke::new(1.0, theme::fade(t.field_border, k))
+            Stroke::new(1.0, theme::fade(t.field_border, k * 0.7))
         };
-        ui.painter().rect_stroke(r, 7.0, line, StrokeKind::Inside);
+        ui.painter().rect_stroke(r, 9.0, line, StrokeKind::Inside);
         if hot {
             out.push(Intent::Peek(super::Peek::Item(id.clone())));
         }
@@ -536,6 +553,9 @@ fn item(ui: &mut Ui, view: &View<'_>, id: &NodeId, r: Rect, seen: bool, zoom: f3
         if !n.description.is_empty() {
             ui.label(RichText::new(tr(&n.description)).color(t.text_dim));
         }
+        let kind = view.library.category.get(id).copied().flatten().map(|c| tr(c.label()).to_owned()).unwrap_or_default();
+        let used = trf("used {n}×", &[("n", &view.library.users_of(id).len().to_string())]);
+        ui.label(RichText::new(format!("{kind} · {used}")).small().color(t.text_dim));
         ui.label(
             RichText::new(tr("Click to look inside. Double-click to use it. Drag to arrange, or with Shift into your look."))
                 .small()

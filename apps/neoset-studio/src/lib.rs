@@ -17,6 +17,7 @@ pub mod jobs;
 pub mod masks;
 pub mod panels;
 pub mod prefs;
+pub mod samples;
 pub mod shelves;
 pub mod theme;
 pub mod widgets;
