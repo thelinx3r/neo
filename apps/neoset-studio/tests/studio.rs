@@ -356,7 +356,7 @@ fn a_control_moves_the_picture_in_one_step_that_undo_takes_back() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let steps = h.state().document().history.len();
     let before = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon colour").center();
+    let at = rect(&h, Role::Slider, "Neon color").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     let after = values(h.state(), &[]);
     assert_ne!(after, before);
@@ -371,10 +371,10 @@ fn a_control_moves_the_picture_in_one_step_that_undo_takes_back() {
 #[test]
 fn a_slider_stays_under_the_hand_that_first_moves_it() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
-    let before = rect(&h, Role::Slider, "Neon colour");
+    let before = rect(&h, Role::Slider, "Neon color");
     drag(&mut h, before.center(), before.center() - vec2(40.0, 0.0));
     assert!(h.state().document().is_changed());
-    assert_eq!(rect(&h, Role::Slider, "Neon colour"), before);
+    assert_eq!(rect(&h, Role::Slider, "Neon color"), before);
 }
 
 #[test]
@@ -398,7 +398,7 @@ fn any_setting_becomes_a_control_with_a_click_on_its_diamond() {
 fn double_clicking_a_slider_puts_it_back() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let before = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon colour").center();
+    let at = rect(&h, Role::Slider, "Neon color").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     assert_ne!(values(h.state(), &[]), before);
     for pressed in [true, false, true, false] {
@@ -521,7 +521,7 @@ fn a_deleted_block_comes_back_with_undo() {
 fn any_version_on_the_timeline_is_a_click_away() {
     let mut h = studio(Options { open: Some("l.cyber_neon".into()), show: vec![Pane::Timeline], ..Options::default() });
     let start = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon colour").center();
+    let at = rect(&h, Role::Slider, "Neon color").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     click(&mut h, "Version: Opened Cyber Neon");
     assert_eq!(values(h.state(), &[]), start);
@@ -703,7 +703,7 @@ fn a_project_keeps_what_was_painted() {
 fn a_project_opens_with_its_look_and_its_whole_timeline() {
     let folder = Folder::new("project");
     let mut h = with("l.cyber_neon", Workspace::Simple);
-    let at = rect(&h, Role::Slider, "Neon colour").center();
+    let at = rect(&h, Role::Slider, "Neon color").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     let file = folder.0.join("cat.neoset");
     std::fs::write(&file, h.state().document().to_project(None)).expect("written");

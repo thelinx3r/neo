@@ -3,6 +3,7 @@
 
 use eframe::egui::{self, RichText, Ui};
 use neodag::project::{self, LOOK};
+use neodag::search::folded;
 use neodag::{Command, Curve, ParamSpec, Value, controls};
 
 use super::{Ask, Intent, View, set_value};
@@ -53,7 +54,7 @@ pub fn show(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, out: &mut Vec<
     } else {
         st.query.clear();
     }
-    let q = st.query.trim().to_lowercase();
+    let q = folded(st.query.trim());
     let mut scroll = egui::ScrollArea::vertical().id_salt("controls").auto_shrink([false; 2]);
     let from = view.doc.origin().map(|o| o.id.clone());
     if st.shown != from {
@@ -70,7 +71,7 @@ pub fn show(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, out: &mut Vec<
         }
         let mut groups: Vec<(&str, Vec<&ParamSpec>)> = Vec::new();
         for m in look.settings() {
-            if !q.is_empty() && !m.name.to_lowercase().contains(&q) && !m.group.to_lowercase().contains(&q) {
+            if !q.is_empty() && !folded(&m.name).contains(&q) && !folded(&m.group).contains(&q) {
                 continue;
             }
             match groups.iter_mut().find(|(g, _)| *g == m.group) {
@@ -88,7 +89,7 @@ pub fn show(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, out: &mut Vec<
                 "" => (tr("Main"), "", true),
                 controls::BLOCKS => (tr("Blocks"), tr("part by part"), true),
                 controls::DETAIL => (tr("Detail"), tr("finer settings"), true),
-                controls::COLOURS => (tr("Colours"), "", true),
+                controls::COLOURS => (tr("Colors"), "", true),
                 other => (other, "", true),
             };
             if single || widgets::section(ui, title, note, open) {

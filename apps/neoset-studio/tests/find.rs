@@ -189,7 +189,7 @@ fn something_always_changes_in_the_variations() {
     let [a, _] = two();
     let mut h = studio(Some(&a), Workspace::Explore);
     wait_for_grid(&mut h, true);
-    for kind in ["settings", "colours", "effects", "mixes"] {
+    for kind in ["settings", "colors", "effects", "mixes"] {
         click(&mut h, kind);
     }
     let kinds = h.state().explore().trail().kinds.clone();

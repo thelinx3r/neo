@@ -21,7 +21,7 @@ nodes it uses. The stock library names its levels:
 |---|---|---|---|
 | 0 | Genesis | Basics | single operations |
 | 1 | Micro | Effects | one or a few operations with carefully chosen values (*Even Light*, *Soft Grain*) |
-| 2 | Component | Blocks | several of them working together (*Neon City Night*, *Painter's Colours*) |
+| 2 | Component | Blocks | several of them working together (*Neon City Night*, *Painter's Colors*) |
 | 3 and up | Look | Presets | a complete aesthetic (*Detective Noir*, *Silk Embroidery*), looks combined and tuned (*Neon Noir*, *LINXEN Signature*), and those blended again (*LINXEN Odyssey*) |
 
 What makes a stock node a preset is its family: the name of one of the **genres** the library's shelves
@@ -47,7 +47,7 @@ A path is one use of a node inside another. It carries:
 | `values` | values for the source's settings (a genesis node's parameters, or a composite's macros); a setting left out takes its default |
 | `opacity` | how strongly the result applies, 0–1 |
 | `blend` | how the result is composited over what is below: one of 18 modes (Normal, Multiply, Screen, Overlay, Soft Light, Hard Light, Color Dodge, Color Burn, Darken, Lighten, Difference, Exclusion, Add, Subtract, Hue, Saturation, Color, Luminosity) |
-| `mask` | optionally, where it applies: by brightness, colourfulness or distance from the centre, between two values with soft edges, optionally inverted |
+| `mask` | optionally, where it applies: by brightness, colorfulness or distance from the center, between two values with soft edges, optionally inverted |
 | `enabled` | on or off |
 | `label` | an optional note |
 
@@ -71,7 +71,7 @@ costs nothing.
 ## Macros and links
 
 A composite node can declare **macros**: its own settings (numbers, whole numbers, switches, choices or
-colours), which is what a path into it sets. Inside the node, any number a path carries, opacity
+colors), which is what a path into it sets. Inside the node, any number a path carries, opacity
 included, can be a **link** to a macro instead of a fixed value:
 
 ```json
@@ -98,7 +98,7 @@ defaults; any setting of any block can be given one, however deep it is.
 
 A **stack** is the block-stack view of how one node is built: the node as the top block, resting on the
 blocks of the nodes it uses, in path order, down to the genesis bricks. Block widths count the genesis
-bricks underneath, so every brick has the same width and every block sits centred on what it is made
+bricks underneath, so every brick has the same width and every block sits centered on what it is made
 of. A block used by other nodes too is marked as shared. `neoset stack NODE` prints one:
 
 ```
@@ -110,7 +110,7 @@ of. A block used by other nodes too is marked as shared. `neoset stack NODE` pri
 │  │  │  │  └─[L0] Auto Balance
 │  │  │  ├─[L0] Contrast
 │  │  │  ├─[L0] Monochrome  55%
-│  │  │  ├─[L0] Colour Ramp  86%
+│  │  │  ├─[L0] Color Ramp  86%
 │  │  │  └─[L0] Aura  75%  Soft Light
 │  │  └─[L1] Neon Tubing · chain  85%  Screen
 │  │     ├─[L0] Edges

@@ -1,13 +1,13 @@
 # Third-party material
 
 NeoSet's code is its own (MIT or Apache-2.0). These files in the repository come from others and keep
-their own licences.
+their own licenses.
 
 ## Fonts (`apps/neoset-studio/assets/fonts`)
 
 The studio uses the same typefaces as PhotoCraft, so the two look alike side by side.
 
-| Font | Files | Author | Licence |
+| Font | Files | Author | License |
 | --- | --- | --- | --- |
 | Inter 4.001 | `Inter-Regular.ttf`, `Inter-SemiBold.ttf` | The Inter Project Authors | SIL Open Font License 1.1, [`OFL-Inter.txt`](apps/neoset-studio/assets/fonts/OFL-Inter.txt) |
 | JetBrains Mono 2.305 | `JetBrainsMono-Regular.ttf` | The JetBrains Mono Project Authors | SIL Open Font License 1.1, [`OFL-JetBrainsMono.txt`](apps/neoset-studio/assets/fonts/OFL-JetBrainsMono.txt) |
@@ -41,12 +41,12 @@ ArtCraft Team and the PhotoCraft contributors, MIT OR Apache-2.0
 NeoSet does not contain these files. Someone who wants the precise finders downloads them in the app, from
 their author's own release page, and NeoSet checks that they arrived unchanged.
 
-| Finder | Model | Author | Licence |
+| Finder | Model | Author | License |
 | --- | --- | --- | --- |
 | Precise | [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) general, Swin-T (`BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx`, release v1) | Peng Zheng and others | MIT |
 | Finest | [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) general (`BiRefNet-general-epoch_244.onnx`, release v1) | Peng Zheng and others | MIT |
 
-The author releases the code and the trained models under the MIT licence and states that the models may be
+The author releases the code and the trained models under the MIT license and states that the models may be
 used commercially, "even though some of [the training datasets] are non-commercial / research-only"
 ([their reasons](https://github.com/ZhengPeng7/BiRefNet#commercial-use-of-the-released-weights)).
 

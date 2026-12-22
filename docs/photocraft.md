@@ -39,9 +39,9 @@ without a compiler.
 | `pc_abi_version() → 1` | 1 |
 | `pc_manifest()` | the manifest stored in the payload (computing it inside the sandbox would cost more than the 50 million instructions PhotoCraft allows for it, for the largest looks) |
 | `pc_alloc`, `pc_filter` | a band renderer: the bundled NeoDAG is read, the node rendered on the band with the exact kernels NeoSet uses, and the result written back |
-| `params` | the node's macros, in order: numbers, whole numbers, switches and choices (colour macros keep their default, as the ABI has no colour parameter); then **Effect Size**, which scales every length in the look; then the **dials of its building blocks** (below) |
+| `params` | the node's macros, in order: numbers, whole numbers, switches and choices (color macros keep their default, as the ABI has no color parameter); then **Effect Size**, which scales every length in the look; then the **dials of its building blocks** (below) |
 | `overlap` | the node's reach (how far its blurs, glows and displacements look), up to the ABI's 256 px |
-| colour modes | RGB, indexed, grayscale and duotone; alpha is kept |
+| color modes | RGB, indexed, grayscale and duotone; alpha is kept |
 
 Because every NeoSet kernel is band-safe, deterministic and scale-true, a plug-in renders a band exactly
 as that part of the whole picture would. Lengths in NeoSet are measured on the picture (a thousandth
@@ -65,10 +65,10 @@ leaves fixed on that block, three levels deep (“Neon Tubes Bloom Radius”), a
 
 - They are ordinary NeoDAG macros, linked one-to-one to the values the paths carried, so at their
   defaults the plug-in renders exactly the look as designed, and every check an export runs (reach,
-  instruction budget at the lowest and highest settings, colour-run fusion) sees them like any other
+  instruction budget at the lowest and highest settings, color-run fusion) sees them like any other
   setting.
 - A setting the look already drives from one of its own macros stays with that macro; switches,
-  choices and colours stay as designed (a link carries numbers, and the ABI has no colour field).
+  choices and colors stay as designed (a link carries numbers, and the ABI has no color field).
 - A dial whose blur or shift could reach further than half again the look's own reach (the band
   overlap every render pays for) is narrowed to a round number that keeps within it.
 - If, with every dial at its extreme, a look would exceed the instruction allowance, the export keeps
@@ -101,15 +101,15 @@ settings):
   tables of anything that does not change per pixel, and noise with the seed's share of its hash
   worked out once; together that made looks 2–4× cheaper without changing any picture by more than
   1/255 (the noise and the tables are bit for bit the same).
-- **Fused colour runs.** When a look is over the allowance, a run of two or more colour-only steps in
+- **Fused color runs.** When a look is over the allowance, a run of two or more color-only steps in
   its chain can be baked into one 33-point lookup table per run. This is used only when the result
   matches the exact render within one 8-bit level on every pixel of two test pictures (a sunlit scene
   and a sweep of every hue, shade and saturation), at the look's default, lowest and highest settings;
-  hue-selective steps are never fused, since a table cannot hold their sharp turn near grey.
+  hue-selective steps are never fused, since a table cannot hold their sharp turn near gray.
 - **372 of the 464 band-safe stock composites** run within 90% of the allowance at their designed
   settings, including 342 of the 390 micro settings and components; LINXEN Signature uses 78%.
 - The richest presets, most signatures, and nine operations do not fit: brushwork, smooth paint,
-  watercolour, fibre bleed, print wall, star glints, night sky, flow strokes and cracks, which paint
+  watercolor, fiber bleed, print wall, star glints, night sky, flow strokes and cracks, which paint
   stroke by stroke or follow each pixel along long paths. `export_checked` runs every new plug-in
   in the same interpreter at its default, lowest and highest settings before writing it, and refuses
   one that would run out, with a sentence that says so (“Neon Noir needs about 23 258 instructions per
@@ -135,7 +135,7 @@ Measured needs that would help every plug-in author, each proposed separately as
   per-plug-in fuel preference, so richer filters can run on large documents. Today 75 band-safe stock
   nodes, mostly the richest looks and signatures, are over budget only because they chain many
   operations.
-- **Colour parameters** (`"type": "color"`), which NeoSet macros and many other filters need.
+- **Color parameters** (`"type": "color"`), which NeoSet macros and many other filters need.
 - **Parameter groups and labels** (a `"group"` and a `"label"` per parameter), so a dialog with many
   settings can fold each building block's dials under its name.
 
@@ -148,8 +148,8 @@ The NeoSet crates are ready to become PhotoCraft crates:
 | Rust only, no `unsafe` | All crates forbid `unsafe` (the plug-in's four exports need `#[unsafe(no_mangle)]`, and only there). |
 | No panics outside tests | `unwrap`/`expect`/`panic!`/`todo!` denied by workspace lints. |
 | Every action is a command, panels dispatch commands, headless parity | Every NeoDAG change is a serialisable `neodag::Command` (`neoset.node.create`, `neoset.path.connect`, …); the studio's panels only emit them, and `neoset run` runs the same ones headless. They map one-to-one onto PhotoCraft engine commands. |
-| Theme tokens, English-keyed translations, accessibility | Studio colours and sizes are tokens, with the values of PhotoCraft's own Medium Gray and Dark palettes, type and spacing; strings go through `tr("English")`; custom widgets report roles and names, and the UI tests find them that way. |
-| Licences | Every dependency is MIT and/or Apache-2.0 and already in PhotoCraft's dependency tree (serde, serde_json, thiserror, rayon, image, wasmi, egui/eframe, rfd, egui_kittest). |
+| Theme tokens, English-keyed translations, accessibility | Studio colors and sizes are tokens, with the values of PhotoCraft's own Medium Gray and Dark palettes, type and spacing; strings go through `tr("English")`; custom widgets report roles and names, and the UI tests find them that way. |
+| Licenses | Every dependency is MIT and/or Apache-2.0 and already in PhotoCraft's dependency tree (serde, serde_json, thiserror, rayon, image, wasmi, egui/eframe, rfd, egui_kittest). |
 | Clean room, provenance | All operations, looks and the sample pictures are original: the sample scene and test chart are generated by code (`neofx::sample`). No trademarked names in nodes, tags or the vocabulary. |
 | Tests assert relations | Bands match the whole render; reduced previews match full renders; undo restores the graph; exports pass the host's checks. |
 | WebAssembly | `neodag` and `neofx` build for `wasm32-unknown-unknown` (the plug-in is the proof), so NeoSet works in PhotoCraft's web build too. |

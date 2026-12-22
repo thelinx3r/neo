@@ -133,7 +133,7 @@ pub(super) fn cover(d: f32) -> f32 {
 
 /// Whether to put a plain page around the cut-out.
 fn page(p: &Params) -> bool {
-    p.text("around") == "colour"
+    p.text("around") == "color"
 }
 
 /// Turns `colors` around the colour wheel so the first one suits the subject, keeping how they
@@ -142,7 +142,7 @@ pub(super) fn matched(img: &Image, p: &Params, colors: &mut [Rgb]) {
     let turn = match p.text("harmony") {
         "opposite" => 180.0,
         "matching" => 0.0,
-        "neighbour" => 40.0,
+        "neighbor" => 40.0,
         "triad" => 120.0,
         _ => return,
     };

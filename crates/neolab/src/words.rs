@@ -47,10 +47,10 @@ pub fn turned(spec: &ParamSpec, up: bool) -> String {
 /// What turning all hues by `degrees` does.
 pub fn hue(degrees: f64) -> &'static str {
     match degrees.abs() {
-        d if d < 45.0 => "Colours turned a little",
-        d if d < 80.0 => "Colours turned",
-        d if d < 140.0 => "Colours turned far",
-        _ => "Opposite colours",
+        d if d < 45.0 => "Colors turned a little",
+        d if d < 80.0 => "Colors turned",
+        d if d < 140.0 => "Colors turned far",
+        _ => "Opposite colors",
     }
 }
 
@@ -81,7 +81,7 @@ pub fn crossed(other: &str, at: At) -> String {
     }
 }
 
-const COLOURS: &str = "In the colours of";
+const COLOURS: &str = "In the colors of";
 
 /// What one effect does to the picture with these settings, as a sentence.
 pub fn effect(op: &str, v: &Params) -> String {
@@ -116,7 +116,7 @@ pub fn effect(op: &str, v: &Params) -> String {
             (false, true) => "Brings detail back into the bright parts.".into(),
             _ => "Evens out shadows and bright parts, area by area.".into(),
         },
-        "fade" => "Turns black into soft grey, like a faded print.".into(),
+        "fade" => "Turns black into soft gray, like a faded print.".into(),
         "clarity" => up("amount", "Makes surfaces and textures stand out.", "Smooths surfaces and textures."),
         "white_balance" => match (n("temperature"), n("tint")) {
             (t, g) if t.abs() >= g.abs() => {
@@ -124,33 +124,33 @@ pub fn effect(op: &str, v: &Params) -> String {
             }
             (_, g) => if g >= 0.0 { "Tints the light towards magenta." } else { "Tints the light towards green." }.into(),
         },
-        "saturation" | "vibrance" if n("amount") <= -0.95 => "Takes all the colour out.".into(),
-        "saturation" => up("amount", "Makes every colour stronger.", "Mutes every colour."),
-        "vibrance" => up("amount", "Wakes up the quiet colours.", "Mutes the quiet colours."),
-        "hue_shift" => "Turns every colour into another one.".into(),
+        "saturation" | "vibrance" if n("amount") <= -0.95 => "Takes all the color out.".into(),
+        "saturation" => up("amount", "Makes every color stronger.", "Mutes every color."),
+        "vibrance" => up("amount", "Wakes up the quiet colors.", "Mutes the quiet colors."),
+        "hue_shift" => "Turns every color into another one.".into(),
         "hue_band" => format!("Changes only the {}s.", hue_word(n("center"))),
         "split_tone" => match (n("shadow_amount") > 0.05, n("highlight_amount") > 0.05) {
             (true, false) => format!("Tints the shadows {}.", hue_word(n("shadow_hue"))),
             (false, true) => format!("Tints the bright parts {}.", hue_word(n("highlight_hue"))),
             _ => format!("Tints the shadows {} and the bright parts {}.", hue_word(n("shadow_hue")), hue_word(n("highlight_hue"))),
         },
-        "lift_gamma_gain" => "Colours the shadows, middle tones and bright parts separately.".into(),
-        "channel_mixer" => "Rebuilds every colour from a new mix of red, green and blue.".into(),
+        "lift_gamma_gain" => "Colors the shadows, middle tones and bright parts separately.".into(),
+        "channel_mixer" => "Rebuilds every color from a new mix of red, green and blue.".into(),
         "channel_curves" => "Bends red, green and blue apart, like film developed the wrong way.".into(),
-        "gradient_map" => "Repaints the picture in three colours: one for darks, one for middle tones, one for lights.".into(),
+        "gradient_map" => "Repaints the picture in three colors: one for darks, one for middle tones, one for lights.".into(),
         "duotone" => "Prints the picture in two inks.".into(),
         "monochrome" => "Turns the picture black and white.".into(),
         "colorize" => format!("Paints the whole picture {}.", hue_word(n("hue"))),
         "channel_swap" => "Swaps red, green and blue for each other.".into(),
-        "color_splash" => format!("Keeps the {}s and turns the rest grey.", hue_word(n("hue"))),
-        "ramp" if v.int("steps") > 0 => "Repaints the picture in a few flat colours, from dark to light.".into(),
-        "ramp" => "Repaints the picture in five colours that run from dark to light.".into(),
-        "palette_map" => "Allows only the few colours of an old computer.".into(),
+        "color_splash" => format!("Keeps the {}s and turns the rest gray.", hue_word(n("hue"))),
+        "ramp" if v.int("steps") > 0 => "Repaints the picture in a few flat colors, from dark to light.".into(),
+        "ramp" => "Repaints the picture in five colors that run from dark to light.".into(),
+        "palette_map" => "Allows only the few colors of an old computer.".into(),
         "invert" => "Turns the picture into its negative.".into(),
         "solarize" => "Flips the bright parts into darkness.".into(),
         "threshold" => "Leaves only pure black and pure white.".into(),
         "posterize" => "Cuts smooth shading into flat steps.".into(),
-        "dither" => "Mixes the shades from tiny dots of only a few colours.".into(),
+        "dither" => "Mixes the shades from tiny dots of only a few colors.".into(),
         "halftone" => match v.text("shape") {
             "line" => "Prints the picture with lines that swell in the dark parts.".into(),
             "square" => "Prints the picture with little squares that grow in the dark parts.".into(),
@@ -176,7 +176,7 @@ pub fn effect(op: &str, v: &Params) -> String {
         "crt_mask" => "Shows the picture through the red, green and blue dots of a tube screen.".into(),
         "hatching" => "Shades the picture with pen strokes, layer over layer.".into(),
         "stipple" => if is("style", "color") {
-            "Paints the picture with dots of pure colour."
+            "Paints the picture with dots of pure color."
         } else {
             "Draws the picture with ink dots, dense in the dark parts."
         }
@@ -198,11 +198,11 @@ pub fn effect(op: &str, v: &Params) -> String {
         },
         "textile" => match v.text("style") {
             "cross_stitch" => "Stitches the picture on cloth, cross by cross.".into(),
-            "knit" => "Knits the picture from coloured yarn.".into(),
+            "knit" => "Knits the picture from colored yarn.".into(),
             "canvas" => "Presses a canvas weave into the picture.".into(),
             _ => "Weaves the picture as a tapestry.".into(),
         },
-        "bleed" => format!("Lets fine fibres grow out of the {} parts.", if is("source", "light") { "bright" } else { "dark" }),
+        "bleed" => format!("Lets fine fibers grow out of the {} parts.", if is("source", "light") { "bright" } else { "dark" }),
         "paper_cut" => "Stacks the picture from layers of cut paper.".into(),
         "spot_inks" => "Prints the picture in two inks that do not quite line up.".into(),
         "ink_spread" => "Lets the ink soak into the paper and feather out.".into(),
@@ -242,7 +242,7 @@ pub fn effect(op: &str, v: &Params) -> String {
         "blur" => "Blurs the picture softly.".into(),
         "sharpen" => "Sharpens every edge.".into(),
         "vignette" => up("amount", "Lets the corners fade to white.", "Darkens the corners, so the middle stands out."),
-        "chromatic_aberration" => "Adds thin colour fringes towards the corners, like an old lens.".into(),
+        "chromatic_aberration" => "Adds thin color fringes towards the corners, like an old lens.".into(),
         "lens_distortion" => up("amount", "Bulges the picture like a wide lens.", "Bends the edges of the picture inwards."),
         "bloom" => "Makes the bright parts glow into what is around them.".into(),
         "halation" => "Draws a red glow around the bright edges, as film does.".into(),
@@ -264,22 +264,22 @@ pub fn effect(op: &str, v: &Params) -> String {
         "scanlines" => "Lays the dark lines of an old screen over the picture.".into(),
         "slice_shift" => "Cuts the picture into slices and slides some of them away.".into(),
         "block_glitch" => "Breaks blocks out of the picture, like a damaged video.".into(),
-        "bit_crush" => "Throws most of the colour information away and leaves raw bands.".into(),
-        "data_bend" => "Scrambles the colours in the raw data.".into(),
+        "bit_crush" => "Throws most of the color information away and leaves raw bands.".into(),
+        "data_bend" => "Scrambles the colors in the raw data.".into(),
         "jpeg_rot" => "Saves the picture so badly that blocks and smears appear.".into(),
         "interlace" => "Shifts every other line, like an old video frame.".into(),
-        "chroma_bleed" => "Lets the colours smear sideways, like on tape.".into(),
+        "chroma_bleed" => "Lets the colors smear sideways, like on tape.".into(),
         "tracking_noise" => "Runs bands of static across the picture, like a worn tape.".into(),
         "tile_slip" => "Slides tiles of the picture out of place.".into(),
         "echo" => "Repeats the picture in fading copies.".into(),
         "tone_displace" => "Drags every point by its own brightness, so the picture melts.".into(),
-        "interference" => "Turns the tones into rippling bands of rainbow colour.".into(),
+        "interference" => "Turns the tones into rippling bands of rainbow color.".into(),
         "grain" => "Adds the grain of film.".into(),
         "noise" => "Sprinkles digital noise over everything.".into(),
         "dust" => "Scatters dust and scratches, as on an old print.".into(),
-        "color_fill" => "Lays one flat colour over the picture.".into(),
-        "gradient_fill" => "Lays a wash of two colours over the picture.".into(),
-        "clouds" => "Lays soft clouds of colour over the picture.".into(),
+        "color_fill" => "Lays one flat color over the picture.".into(),
+        "gradient_fill" => "Lays a wash of two colors over the picture.".into(),
+        "clouds" => "Lays soft clouds of color over the picture.".into(),
         "stripes" => "Lays stripes over the picture.".into(),
         "tracker" => if is("style", "survey") {
             "Lays a survey grid with numbers over the picture."
@@ -357,7 +357,7 @@ mod tests {
         };
         assert_eq!(effect("exposure", &v("ev", 2.0)), "Brightens the whole picture a lot.");
         assert_eq!(effect("exposure", &v("ev", -0.3)), "Darkens the whole picture a little.");
-        assert_eq!(effect("saturation", &v("amount", -1.0)), "Takes all the colour out.");
+        assert_eq!(effect("saturation", &v("amount", -1.0)), "Takes all the color out.");
         assert_eq!(list(&["a".into(), "b".into(), "c".into()]), "a, b and c");
     }
 }

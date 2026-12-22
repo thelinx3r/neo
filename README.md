@@ -32,16 +32,16 @@ block inside it, three levels deep; a whole **plug-in pack** installs in one ste
 | | |
 |---|---|
 | **NeoDAG** (`crates/neodag`) | The graph: nodes, paths, macros and macro links, blend modes, masks, 40 commands (every change is one), looks as private copies with ready-made controls, validation, the file format, stacks. |
-| **Effects engine** (`crates/neofx`) | [Genesis operations](docs/genesis.md) in 10 families (light, colour, stylize, cut-out, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
+| **Effects engine** (`crates/neofx`) | [Genesis operations](docs/genesis.md) in 10 families (light, color, stylize, cut-out, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colorfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
 | **Stock NeoDAG** (`crates/neodag/stock`) | The presets, in genres, and the blocks and effects they are built from, all of them open to change. [Full list](docs/stock.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1): its macros, an *Effect Size* control and the dials of its building blocks in the filter's dialog; packs of every look for one-step install. [Integration](docs/photocraft.md). |
 | **NeoAgent** (`crates/neoagent`) | The assistant: wishes in, looks, controls and changes out, with Claude, Gemini or another service through your own key. [How it works](docs/neoagent.md). |
 | **NeoSet Studio** (`apps/neoset-studio`) | The editor: presets shown on your own picture, ready-made controls, steps, blocks and nodes side by side, a map of the whole NeoDAG, a timeline of every version, in a window you arrange yourself. |
 | **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, run command scripts, export plug-ins, generate the reference docs. |
 
-![Sixteen pictures: a photo of a hornbill, and the same photo through fifteen presets: Neon Noir, Watercolour Journal, Gallery Screen Print, Golden Seams, Silk Embroidery in its hoop, Swirling Night, Window Light, Torn Collage, Phoenix, Cosmic Veil, Halftone Pop, By Firelight, Darkroom Print, Pixel Quest and Liquid Metal](docs/images/looks.jpg)
+![Sixteen pictures: a photo of a hornbill, and the same photo through fifteen presets: Neon Noir, Watercolor Journal, Gallery Screen Print, Golden Seams, Silk Embroidery in its hoop, Swirling Night, Window Light, Torn Collage, Phoenix, Cosmic Veil, Halftone Pop, By Firelight, Darkroom Print, Pixel Quest and Liquid Metal](docs/images/looks.jpg)
 
-![Three photos, each with four presets: a cheetah as Galaxy Watercolour, Electric Duotone, Aura Portrait and Phoenix; flamingos as Watercolour Journal, Sunken Lagoon, Postage Stamp and Snapshot Wall; a peacock as Oil Masterpiece, Stained Glass, Mirror World and Expired Roll](docs/images/genres.jpg)
+![Three photos, each with four presets: a cheetah as Galaxy Watercolor, Electric Duotone, Aura Portrait and Phoenix; flamingos as Watercolor Journal, Sunken Lagoon, Postage Stamp and Snapshot Wall; a peacock as Oil Masterpiece, Stained Glass, Mirror World and Expired Roll](docs/images/genres.jpg)
 
 <sub>Every picture is one preset at its default settings, rendered by `neoset render`. The photos come with the studio: Smithsonian's National Zoo and Conservation Biology Institute, released under CC0.</sub>
 
@@ -118,11 +118,11 @@ Workspace* when you want the original order back. Six workspaces come ready:
 Three of them need no knowledge of effects at all:
 
 - **Explore** shows nine versions of your picture. Click the best one, and eight more grow around it: other
-  settings, colours or effects, or a mix with another preset, each with a few words about what is different.
+  settings, colors or effects, or a mix with another preset, each with a few words about what is different.
   One slider says how far they may go. The strip below leads back to every grid before.
 - **Blend** mixes two looks on a pad. The pad is your own picture, and every point of it is mixed the way the
   look will be when you drag the dot there: from the first look at the left to the second at the right, with
-  their colours swapped towards the top and the bottom. It starts at the best mix it finds.
+  their colors swapped towards the top and the bottom. It starts at the best mix it finds.
 - **Watch** plays the look like a film. Block by block sweeps over the picture, with a plain sentence about
   what it does and how much it changes. Stop anywhere, and that block is selected, ready to be changed.
 
@@ -188,10 +188,10 @@ scripts/build-plugin.sh --check   # rebuild the plug-in template and run it in P
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules the code follows.
 
-## Licence
+## License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option, like PhotoCraft.
 NeoSet, NeoDAG and LINXEN are names of the LINXEN project. The fonts and sample photos come
-from others under their own licences: see [ATTRIBUTION.md](ATTRIBUTION.md). PhotoCraft and ArtCraft are
+from others under their own licenses: see [ATTRIBUTION.md](ATTRIBUTION.md). PhotoCraft and ArtCraft are
 the names of their own authors' projects; NeoSet is an independent project, not affiliated with or
 endorsed by them.

@@ -1000,7 +1000,7 @@ mod tests {
             let p = with("brushwork", &[("medium", Value::Text(m.clone())), ("size", Value::Num(12.0))]);
             let out = brushwork(&img, &p, &ctx);
             let (a, b) = (mean(&img), mean(&out));
-            assert!((0..3).all(|k| (a[k] - b[k]).abs() < 0.2), "{m} repaints the picture in other colours: {a:?} {b:?}");
+            assert!((0..3).all(|k| (a[k] - b[k]).abs() < 0.2), "{m} repaints the picture in other colors: {a:?} {b:?}");
             assert!(out.data == brushwork(&img, &p, &ctx).data, "{m} paints the same picture twice");
             assert!(seen.iter().all(|s| s.data != out.data), "{m} looks like another medium");
             seen.push(out);

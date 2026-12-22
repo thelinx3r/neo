@@ -112,7 +112,7 @@ fn block(g: &Graph, path: &[EdgeId], depth: usize, lines: &mut usize, out: &mut 
     if let Some(m) = p.edge.mask {
         let by = match m.source {
             MaskSource::Luma => Some("brightness"),
-            MaskSource::Saturation => Some("colourfulness"),
+            MaskSource::Saturation => Some("colorfulness"),
             MaskSource::Radial => Some("distance"),
             MaskSource::Subject => None,
         };

@@ -5,7 +5,7 @@ packages, built for x86_64 and aarch64:
 
 | Package | Contents |
 |---|---|
-| `neoset` | the `neoset` command, the documentation, and the licences of every crate built into the binaries |
+| `neoset` | the `neoset` command, the documentation, and the licenses of every crate built into the binaries |
 | `neoset-studio` | NeoSet Studio, its desktop entry, icon and AppStream metadata; requires `neoset` |
 
 Users add the repository once and get updates with their system updates. The instructions are in the
@@ -18,7 +18,7 @@ main [README](../../README.md#install-on-linux) and on the repository's page,
 |---|---|
 | `neoset.spec` | the spec: builds both binaries from the source and vendored-crate tarballs, offline |
 | `make-sources.sh` | makes those tarballs and a spec with the version set, from the current commit |
-| `licenses.py` | the `License:` tags (checked in CI) and `LICENSE.dependencies` with every crate's licence files |
+| `licenses.py` | the `License:` tags (checked in CI) and `LICENSE.dependencies` with every crate's license files |
 | `smoke-test.sh` | installs the packages on a distribution and runs both programs (CI) |
 | `neoset.repo.in` | the dnf/zypper repository file, published with the repository |
 | `RPM-GPG-KEY-neoset` | the public key the packages and the repository metadata are signed with |

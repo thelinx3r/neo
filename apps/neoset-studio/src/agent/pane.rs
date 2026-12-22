@@ -119,13 +119,10 @@ fn composer(ui: &mut Ui, st: &mut AgentState, view: &View<'_>, out: &mut Vec<Int
                         let (r, resp) = ui.allocate_exact_size(vec2(34.0, 22.0), Sense::hover());
                         widgets::cover(ui.painter(), pic.tex(ui.ctx()), r, 4, Color32::WHITE);
                         art::ring(ui.painter(), r, 4.0, 1.0, 0.1, 1.0);
-                        resp.on_hover_text(trf(
-                            "In the style of {name}: its colours, light and mood, not what is in it",
-                            &[("name", name)],
-                        ));
+                        resp.on_hover_text(trf("In the style of {name}: its colors, light and mood, not what is in it", &[("name", name)]));
                     }
                     None => {
-                        let tip = tr("Give it a picture whose colours, light and mood you like");
+                        let tip = tr("Give it a picture whose colors, light and mood you like");
                         if icons::worded(ui, Icon::Picture, tr("Like this picture"), tip, false).clicked() {
                             out.push(Intent::Agent(Act::PickReference));
                         }

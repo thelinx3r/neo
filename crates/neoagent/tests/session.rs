@@ -127,7 +127,7 @@ fn a_wish_becomes_a_change_with_dials() {
             {"do": "add", "use": "m.brighten", "as": "sun"},
             {"do": "set", "block": format!("#{edges}"), "opacity": 0.4, "why": "Lets the sky open up"}],
         "panel": {"title": "Late summer", "dials": [
-            {"name": "Sun", "low": "Grey", "high": "Golden", "start": 0.6, "moves": [{"block": "sun", "setting": "amount", "from": 0, "to": 1}]},
+            {"name": "Sun", "low": "Gray", "high": "Golden", "start": 0.6, "moves": [{"block": "sun", "setting": "amount", "from": 0, "to": 1}]},
             {"name": "Haze", "start": 0.3, "moves": [{"block": format!("#{edges}"), "setting": "opacity", "from": 0, "to": 1}]}]}});
     let mut s = Session::default();
     let wish = Wish::Change { text: "make it feel like late summer".into(), block: None };

@@ -40,8 +40,8 @@ BuildRequires:  desktop-file-utils
 NeoSet builds photo looks the way a graphic artist thinks about them: small,
 precise adjustments combined into components, components into looks, looks
 into signature styles. That hierarchy is NeoDAG, a graph that starts at
-genesis operations and holds hundreds of stock looks, from film grades to neon
-contours, pencil drawings, halftone prints, tiny planets and signal damage.
+genesis operations and holds a hundred finished looks and hundreds of parts,
+from neon and painting to print, film, collage and night skies.
 
 This package is the neoset command: render any look onto a picture, see how a
 look is built, script the NeoDAG, and export any look as a PhotoCraft filter
@@ -75,7 +75,9 @@ NeoSet Studio puts a library of bold looks on your own picture. Pick a preset
 and adjust it with ready-made controls, take it apart into steps, building
 blocks and connected nodes, or start from scratch by drag and drop. Every look
 you open is your own copy, a timeline keeps every version of it, and you can
-save it as a new preset. The views can be arranged any way you like.
+save it as a new preset. Explore a look by picture, blend two of them, put
+effects on the subject or only behind it, or say what you want in words with
+your own key for an AI service.
 
 %prep
 %autosetup -n %{name}-%{version} -a 1

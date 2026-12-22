@@ -213,7 +213,7 @@ fn colour_only_operations_ignore_position() {
         let k = kernel(op).expect("kernel");
         let a = k(&img, &p, &Ctx::full(&img));
         let b = k(&shifted, &p, &Ctx { origin: [37, 11], ..Ctx::full(&shifted) });
-        assert!(a.data.iter().rev().zip(&b.data).all(|(x, y)| x == y), "{op} depends on more than the pixel's colour");
+        assert!(a.data.iter().rev().zip(&b.data).all(|(x, y)| x == y), "{op} depends on more than the pixel's color");
     }
 }
 
@@ -378,5 +378,5 @@ fn blocks_after_a_move_work_on_the_subject_where_it_now_is() {
     let img = Arc::new(boxed(120, 80, 10..26, 8..28));
     let out = Renderer::default().render(&g, "t.moved", &Params::default(), &img, &Ctx::look(&img)).expect("render");
     let p = out.at(52, 40);
-    assert!((p[0] - p[2]).abs() < 0.02, "the moved subject is grey: {p:?}");
+    assert!((p[0] - p[2]).abs() < 0.02, "the moved subject is gray: {p:?}");
 }

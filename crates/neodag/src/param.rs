@@ -318,7 +318,7 @@ impl<'de> serde::de::Visitor<'de> for ValueVisitor {
     type Value = Value;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("a switch, a number, text or a colour [r, g, b]")
+        f.write_str("a switch, a number, text or a color [r, g, b]")
     }
     fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Value, E> {
         Ok(Value::Bool(v))
@@ -371,7 +371,7 @@ impl Value {
             Value::Bool(_) => "a switch",
             Value::Num(_) => "a number",
             Value::Text(_) => "text",
-            Value::Color(_) => "a colour",
+            Value::Color(_) => "a color",
         }
     }
 
