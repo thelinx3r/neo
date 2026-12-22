@@ -1633,6 +1633,24 @@ fn cutout() -> Vec<GenesisSpec> {
     use Category::Cutout as C;
     vec![
         GenesisSpec::new(
+            "place_subject",
+            "Place the Subject",
+            C,
+            "Moves the subject about: larger, elsewhere, turned or mirrored. By itself it can fill the frame with a subject that is small in the picture. Every block after it works on the subject where it now stands.",
+            "place move position resize scale size enlarge centre center fill frame crop zoom turn rotate mirror flip compose layout subject",
+            vec![
+                P::number("fill", "Fill the frame", 0.0, 1.0, 1.0).help("From where the subject is in the photo to as large as fits, in the middle"),
+                px(P::number("room", "Room around", 0.0, 400.0, 70.0)).help("Kept free around the subject when it fills the frame"),
+                P::number("size", "Size", 0.25, 4.0, 1.0).log(),
+                P::number("x", "Move across", -1.0, 1.0, 0.0),
+                P::number("y", "Move down", -1.0, 1.0, 0.0),
+                deg(P::number("turn", "Turn", -180.0, 180.0, 0.0)),
+                P::boolean("mirror", "Mirror", false),
+                P::choice("what", "Move", &["subject", "whole picture"]).help("The subject alone, or the picture with it"),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
             "backdrop",
             "New Background",
             C,

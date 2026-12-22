@@ -68,7 +68,7 @@ impl Sort {
 }
 
 /// A stock preset stands on the shelf of its genre.
-const GENRES: [(&str, &str); 9] = neodag::stock::GENRES;
+const GENRES: [(&str, &str); 10] = neodag::stock::GENRES;
 
 /// The person's own presets.
 pub const OWN: &str = "Yours";
