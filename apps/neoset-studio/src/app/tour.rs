@@ -60,8 +60,8 @@ const STOPS: [Stop; 6] = [
     Stop {
         at: Spot::Workspaces,
         title: "More ways to work",
-        text: "Explore finds a look by picking pictures, Blend mixes two looks, Build connects blocks by hand, Watch plays your look like a film, and Overview is a map of everything there is. Any view can be dragged to another place.",
-        task: "Have a look at Explore",
+        text: "Explore grows nine pictures around the one you click. Blend mixes two looks. Build shows nodes and blocks to drag and connect, Watch plays the look back, and Overview is a map of everything.",
+        task: "Have a look at one of them",
     },
     Stop {
         at: Spot::Keep,
