@@ -660,6 +660,8 @@ impl Session {
             _ if matches!(r.wish, Wish::Directions(_)) => Kind::Directions,
             _ => Kind::Alternatives,
         };
+        // Directions lie far apart; versions of one block may differ by little.
+        let least = if kind == Kind::Directions { 0.035 } else { 0.012 };
         let list = v.get("options").and_then(Json::as_array).ok_or("\"options\" must be a list of 2 or 3")?;
         let mut choices: Vec<Choice> = Vec::new();
         let mut pictures: Vec<(String, Arc<Image>)> = Vec::new();
@@ -672,7 +674,7 @@ impl Session {
             if d.readings.is_broken() {
                 return Err(format!("the draft {name:?} has next to nothing left of the picture; fix it first"));
             }
-            if let Some((other, _)) = pictures.iter().find(|(_, p)| measure::apart(p, &d.image) < 0.035) {
+            if let Some((other, _)) = pictures.iter().find(|(_, p)| measure::apart(p, &d.image) < least) {
                 return Err(format!("the drafts {other:?} and {name:?} look nearly the same; make them clearly different, then show them"));
             }
             pictures.push((name.clone(), Arc::clone(&d.image)));

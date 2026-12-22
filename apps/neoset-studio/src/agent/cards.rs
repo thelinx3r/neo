@@ -102,7 +102,7 @@ pub fn body(ui: &mut Ui, st: &mut AgentState, e: &mut Entry, view: &View<'_>, sm
         }
         Body::Change(m) => {
             change(ui, e.id, m, view, small, out);
-            if m.on {
+            if m.on && m.here {
                 next.clone_from(&m.card.next);
             }
         }
@@ -122,10 +122,10 @@ pub fn body(ui: &mut Ui, st: &mut AgentState, e: &mut Entry, view: &View<'_>, sm
             icons::paint(
                 ui.painter(),
                 Icon::Star,
-                Rect::from_center_size(ui.cursor().left_top() + vec2(7.0, 9.0), Vec2::splat(11.0)),
-                t.text_faint,
+                Rect::from_center_size(ui.cursor().left_top() + vec2(7.0, ui.available_height() * 0.5), Vec2::splat(12.0)),
+                t.text_dim,
             );
-            ui.add_space(14.0);
+            ui.add_space(18.0);
             let r = ui.add(egui::Label::new(RichText::new(trf("Noted: {what}", &[("what", l)])).size(11.0).color(t.text_dim)).truncate());
             r.on_hover_text(tr("NeoAgent remembers this on your computer. See or clear it in its settings."));
         });
@@ -151,7 +151,7 @@ fn closed(ui: &mut Ui, st: &mut AgentState, e: &mut Entry, out: &mut Vec<Intent>
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
     let (title, pic, on) = match &e.body {
         Body::Options(c) => (options_title(c), c.pics.get(c.taken.unwrap_or(0)).cloned(), true),
-        Body::Change(m) => (m.card.title.clone(), Some(Rc::clone(&m.pic)), m.on),
+        Body::Change(m) => (m.card.title.clone(), Some(Rc::clone(&m.pic)), m.on && m.here),
         Body::Answer(a) => (a.text.clone(), None, true),
         Body::Problem(_) => (e.want.said(), None, false),
     };
@@ -163,7 +163,7 @@ fn closed(ui: &mut Ui, st: &mut AgentState, e: &mut Entry, out: &mut Vec<Intent>
         None => art::star(ui, pr.center(), 7.0, false),
     }
     let mut right = r.right() - 8.0;
-    if matches!(&e.body, Body::Change(m) if m.on) {
+    if matches!(&e.body, Body::Change(m) if m.on && m.here) {
         let b = Rect::from_center_size(pos2(right - 11.0, r.center().y), Vec2::splat(22.0));
         let tip = trf("Take back “{name}” and nothing else", &[("name", &title)]);
         if icons::button_at(ui, resp.id.with("undo"), Icon::Undo, b, &tip, Weight::Normal).clicked() {
@@ -176,6 +176,7 @@ fn closed(ui: &mut Ui, st: &mut AgentState, e: &mut Entry, out: &mut Vec<Intent>
             || trf("{n} to choose from", &[("n", &c.pics.len().to_string())]),
             |i| trf("You chose {name}", &[("name", &c.card.choices[i].title)]),
         ),
+        Body::Change(m) if !m.here => tr("On an earlier look").to_owned(),
         Body::Change(m) if !m.on => tr("Taken back").to_owned(),
         Body::Change(_) => tr("On your picture").to_owned(),
         Body::Answer(_) => e.want.said(),
@@ -251,7 +252,7 @@ fn options(ui: &mut Ui, st: &mut AgentState, id: u64, c: &Choosing, small: bool,
         }
         ui.add_enabled_ui(!st.is_busy(), |ui| {
             let e = st.entry_want(id);
-            if let Some(want) = e
+            if let Some(want) = e.filter(|_| c.card.kind != Kind::Question)
                 && widgets::pill(ui, tr("Three More")).on_hover_text(tr("Three quite different ones")).clicked()
             {
                 out.push(Intent::Agent(Act::Ask(want)));
@@ -285,7 +286,9 @@ fn change(ui: &mut Ui, id: u64, m: &mut Made, view: &View<'_>, small: bool, out:
         let w = ui.available_width() - 74.0;
         ui.allocate_ui(vec2(w, 20.0), |ui| title(ui, &m.card.title));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            if m.on {
+            if !m.here {
+                // The timeline leads back to it.
+            } else if m.on {
                 let tip = tr("Take back this change alone: what you did after it stays");
                 if widgets::pill(ui, tr("Undo")).on_hover_text(tip).clicked() {
                     out.push(Intent::Agent(Act::Undo(id)));
@@ -298,16 +301,25 @@ fn change(ui: &mut Ui, id: u64, m: &mut Made, view: &View<'_>, small: bool, out:
     if !m.card.why.is_empty() {
         dim(ui, &m.card.why);
     }
+    if !m.here {
+        compare(ui, &m.was, &m.pic, 140.0);
+        let text = tr("This was on an earlier look. It is still there on the timeline.");
+        ui.add(egui::Label::new(RichText::new(text).size(11.5).color(t.text_faint)).wrap());
+        return;
+    }
     if !m.on {
         ui.label(RichText::new(tr("Taken back: your picture is as it was without it.")).size(11.5).color(t.text_faint));
         return;
     }
-    if !small {
-        compare(ui, &m.was, &m.pic, 150.0);
+    // Controls made for the wish come first; without any, how much of it to keep.
+    if let Some(p) = &m.card.panel {
+        panel(ui, id, p, view, out);
     }
-    match &m.card.panel {
-        Some(p) => panel(ui, id, p, view, out),
-        None => amount(ui, id, m, out),
+    if !small {
+        compare(ui, &m.was, &m.pic, 140.0);
+    }
+    if m.card.panel.is_none() {
+        amount(ui, id, m, out);
     }
     rows(ui, m, view, out);
 }
@@ -329,8 +341,12 @@ fn amount(ui: &mut Ui, id: u64, m: &Made, out: &mut Vec<Intent>) {
 /// What moved and why.
 fn rows(ui: &mut Ui, m: &Made, view: &View<'_>, out: &mut Vec<Intent>) {
     let t = tokens();
-    // The controls of a panel are on the card already.
-    let ours = |d: &&Difference| m.card.panel.is_none() || !matches!(d.what, What::ControlAdded(_));
+    // The controls of a panel are on the card already, and a new look is told by its blocks.
+    let ours = |d: &&Difference| match d.what {
+        _ if m.card.fresh => d.what == What::Added,
+        What::ControlAdded(_) => m.card.panel.is_none(),
+        _ => true,
+    };
     let all: Vec<&Difference> = m.card.moved.iter().filter(ours).collect();
     if all.is_empty() {
         return;
@@ -341,7 +357,15 @@ fn rows(ui: &mut Ui, m: &Made, view: &View<'_>, out: &mut Vec<Intent>) {
     ui.spacing_mut().item_spacing.y = 2.0;
     let mut said: Vec<EdgeId> = Vec::new();
     for d in all.iter().take(ROWS) {
-        let w = moved(d);
+        let mut w = moved(d);
+        if m.card.fresh {
+            w.what.clear();
+        }
+        if let [group @ .., _] = d.path.as_slice()
+            && let Some(p) = view.place(group).filter(|p| !group.is_empty() && !view.is_single(p.node))
+        {
+            w.what = trf("{what}, in {group}", &[("what", &w.what), ("group", tr(p.name()))]);
+        }
         let why = d.path.last().filter(|e| !said.contains(e)).and_then(|e| m.card.reasons.get(e)).map(String::as_str).unwrap_or_default();
         said.extend(d.path.last());
         row(ui, &w, why, view, out);

@@ -9,6 +9,7 @@ use neoagent::cards::{Card, Change, Version};
 use neoagent::connect::Provider;
 use neoagent::model::{Failure, Model};
 use neoagent::session::Wish;
+use neodag::project::LOOK;
 use neodag::{Command, Node, merge};
 
 use super::{Studio, Tone, dialogs, files, view};
@@ -207,8 +208,20 @@ impl Studio {
         let base = card.before.clone();
         let wanted = card.after.nodes();
         // What the person did meanwhile stays, unless this is a look of its own.
-        let nodes =
-            if card.fresh || now.same(&base) { wanted } else { merge::merge(&base.nodes(), &now.nodes(), &wanted).unwrap_or(wanted) };
+        let nodes = if card.fresh {
+            // A look of its own goes by the name it was shown under.
+            let named = |mut n: Node| {
+                if n.id == LOOK {
+                    n.name.clone_from(&card.title);
+                }
+                n
+            };
+            wanted.into_iter().map(named).collect()
+        } else if now.same(&base) {
+            wanted
+        } else {
+            merge::merge(&base.nodes(), &now.nodes(), &wanted).unwrap_or(wanted)
+        };
         let why = if card.why.is_empty() { want.said() } else { card.why.clone() };
         if let Err(e) = self.doc.adopt(nodes, &card.title, &why) {
             self.notify(Tone::Problem, super::sentence(&e.to_string()));
@@ -219,14 +232,16 @@ impl Studio {
             workspace::show(&mut self.layout, Pane::Agent);
         }
         self.after_change();
+        card.after = Version(self.doc.snapshot());
         if !now.same(&base) {
             card.before = now;
+            card.moved = neodag::diff::differences(&card.before.0, &card.after.0);
         }
-        card.after = Version(self.doc.snapshot());
         let made = Made {
             was: Pic::new(Arc::clone(&card.was)),
             pic: Pic::new(Arc::clone(&card.image)),
             on: true,
+            here: true,
             amount: 1.0,
             last: card.after.clone(),
             card,
@@ -253,7 +268,7 @@ impl Studio {
     fn switch_change(&mut self, id: u64, on: bool) {
         let now = Version(self.doc.snapshot());
         let Some(Body::Change(m)) = self.panels.agent.entry(id).map(|e| &e.body) else { return };
-        if m.on == on {
+        if m.on == on || !m.here {
             return;
         }
         let title = m.card.title.clone();
@@ -282,6 +297,9 @@ impl Studio {
     fn set_amount(&mut self, id: u64, k: f64) {
         let now = Version(self.doc.snapshot());
         let Some(Body::Change(m)) = self.panels.agent.entry(id).map(|e| &e.body) else { return };
+        if !m.on || !m.here {
+            return;
+        }
         let Ok(part) = merge::between(&m.card.before.nodes(), &m.card.after.nodes(), k) else { return };
         let nodes = if now.same(&m.last) {
             part.clone()

@@ -84,6 +84,8 @@ pub struct PictureState {
     pub detail: bool,
     /// Where the view and the picture in it were last drawn.
     pub shown: Option<(Rect, Rect)>,
+    /// Something else is shown over the picture, so it gives no hints.
+    pub covered: bool,
 }
 
 impl PictureState {
@@ -138,6 +140,7 @@ impl Default for PictureState {
             center: pos2(0.5, 0.5),
             detail: false,
             shown: None,
+            covered: false,
         }
     }
 }
@@ -218,7 +221,7 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
             widgets::caption(&p, vis.left_top() + vec2(10.0, 10.0), Align2::LEFT_TOP, &text);
         }
     }
-    if view.doc.is_blank() && st.peek.is_none() {
+    if view.doc.is_blank() && st.peek.is_none() && !st.covered {
         let text = tr("Pick a preset from the Library, or drag effects here to build a look of your own");
         widgets::caption(&p, vis.center_bottom() - vec2(0.0, 14.0), Align2::CENTER_BOTTOM, text);
     }

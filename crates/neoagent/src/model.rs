@@ -111,10 +111,24 @@ pub enum Failure {
     Other(String),
 }
 
+/// The replies a [`Scripted`] model has still to give. More can be added while it is in use.
+#[derive(Clone, Debug, Default)]
+pub struct Script(std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<Reply>>>);
+
+impl Script {
+    pub fn add(&self, replies: impl IntoIterator<Item = Reply>) {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend(replies);
+    }
+
+    fn next(&self) -> Option<Reply> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pop_front()
+    }
+}
+
 /// A model that says what it was told to, one reply after another: for tests and demonstrations.
 #[derive(Debug, Default)]
 pub struct Scripted {
-    replies: std::collections::VecDeque<Reply>,
+    pub script: Script,
     /// Everything it was sent since the last restart.
     pub sent: Vec<Item>,
     /// How often a conversation was begun.
@@ -125,7 +139,9 @@ pub struct Scripted {
 
 impl Scripted {
     pub fn new(replies: impl IntoIterator<Item = Reply>) -> Self {
-        Self { replies: replies.into_iter().collect(), ..Self::default() }
+        let new = Self::default();
+        new.script.add(replies);
+        new
     }
 
     /// A reply that calls tools.
@@ -142,7 +158,7 @@ impl Scripted {
 impl Model for Scripted {
     fn send(&mut self, items: Vec<Item>, hear: Ear<'_>) -> Result<Reply, Failure> {
         self.sent.extend(items);
-        let r = self.replies.pop_front().ok_or(Failure::NoAnswer)?;
+        let r = self.script.next().ok_or(Failure::NoAnswer)?;
         let until = std::time::Instant::now() + self.pace;
         while std::time::Instant::now() < until {
             if !hear(Heard::Still) {

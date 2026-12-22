@@ -362,8 +362,7 @@ impl Studio {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
         let elapsed = self.started.elapsed();
-        let settled =
-            self.render.is_settled() && self.panels.agent.is_settled() && !self.dialogs.is_moving() && elapsed > Duration::from_secs(3);
+        let settled = self.is_settled() && elapsed > Duration::from_secs(3);
         if !(settled || elapsed > Duration::from_secs(150)) || self.screenshot_requested {
             return;
         }

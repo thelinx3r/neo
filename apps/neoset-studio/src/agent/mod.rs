@@ -245,6 +245,8 @@ pub struct Made {
     pub was: Rc<Pic>,
     pub pic: Rc<Pic>,
     pub on: bool,
+    /// Made to the look that is there now, not to one that was there before it.
+    pub here: bool,
     pub amount: f64,
     /// The look right after it last touched it.
     pub last: Version,
@@ -581,6 +583,7 @@ impl AgentState {
     /// The look is now as NeoAgent left it.
     pub fn knows(&mut self, graph: Arc<Graph>) {
         self.known = Some(Version(graph));
+        self.tell_apart();
     }
 
     // ----------------------------------------------------------------------------------------
@@ -704,6 +707,11 @@ impl AgentState {
         self.entries.iter_mut().find(|e| e.id == id)
     }
 
+    /// Whether it shows something over the whole picture view.
+    pub fn covers(&self) -> bool {
+        self.on_stage().is_some() || self.run.as_ref().is_some_and(|r| !r.want.popup && r.want.is_choice())
+    }
+
     /// The pictures standing on the stage.
     pub fn on_stage(&self) -> Option<(u64, &Choosing)> {
         let e = self.entry(self.stage?)?;
@@ -754,8 +762,26 @@ impl AgentState {
                 m.on = true;
             }
         }
-        if self.known.as_ref().is_some_and(|k| !k.same(&now)) {
-            self.edits += 1;
+        if self.known.as_ref().is_none_or(|k| !k.same(&now)) {
+            self.edits += usize::from(self.known.is_some());
+            self.known = Some(now);
+        }
+        self.tell_apart();
+    }
+
+    /// Finds out which changes were made to the look that is there now: they share blocks with it,
+    /// and no new look was put on after them.
+    fn tell_apart(&mut self) {
+        let blocks = |v: &Version| -> Vec<EdgeId> {
+            v.0.node(neodag::project::LOOK).map(|n| n.inputs().iter().map(|e| e.id).collect()).unwrap_or_default()
+        };
+        let Some(now) = self.known.as_ref().map(blocks) else { return };
+        let mut covered = false;
+        for e in &mut self.entries {
+            let Body::Change(m) = &mut e.body else { continue };
+            let left = blocks(if m.on { &m.last } else { &m.card.before });
+            m.here = !covered && (left.is_empty() || left.iter().any(|b| now.contains(b)));
+            covered |= m.here && m.on && m.card.fresh;
         }
     }
 }

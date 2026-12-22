@@ -8,6 +8,8 @@ use eframe::egui::{self, Align2, Color32, FontId, Key, Pos2, Rect, RichText, Sen
 
 use super::cards::options_title;
 use super::{Act, AgentState, Pic, Run, Want, art};
+use neoagent::cards::Kind;
+
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
 use crate::panels::Intent;
@@ -95,6 +97,7 @@ fn choose(ui: &mut Ui, st: &mut AgentState, area: Rect, out: &mut Vec<Intent>) {
     let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 30.0), inner.max);
     let room = Rect::from_min_max(pos2(inner.left(), head.bottom() + 12.0), pos2(inner.right(), foot.top() - 12.0));
     let aspect = c.pics.first().map_or(1.5, |p| p.aspect());
+    let (n, question) = (c.pics.len(), c.card.kind == Kind::Question);
     let keys = [Key::Num1, Key::Num2, Key::Num3];
     let typing = ui.ctx().text_edit_focused();
     for (i, (pic, text)) in arrange(room, c.pics.len(), aspect).into_iter().enumerate() {
@@ -131,7 +134,7 @@ fn choose(ui: &mut Ui, st: &mut AgentState, area: Rect, out: &mut Vec<Intent>) {
             out.push(Intent::Agent(Act::Take(id, i)));
         }
     }
-    let more = st.entry_want(id);
+    let more = st.entry_want(id).filter(|_| !question);
     let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(foot).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let ui = &mut bar;
     if let Some(want) = more
@@ -144,7 +147,8 @@ fn choose(ui: &mut Ui, st: &mut AgentState, area: Rect, out: &mut Vec<Intent>) {
         close = true;
     }
     ui.add_space(6.0);
-    let tip = tr("Move across a picture to see your photo as it is now. Press 1, 2 or 3 to choose.");
+    let keys = if n < 3 { tr("Press 1 or 2 to choose.") } else { tr("Press 1, 2 or 3 to choose.") };
+    let tip = format!("{} {keys}", tr("Move across a picture to see your photo as it is now."));
     ui.add(egui::Label::new(RichText::new(tip).size(11.5).color(t.text_faint)).truncate());
     let x = Rect::from_center_size(head.right_center() - vec2(12.0, 0.0), Vec2::splat(26.0));
     let esc = !typing && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
@@ -198,7 +202,9 @@ fn working(ui: &mut Ui, st: &mut AgentState, area: Rect, out: &mut Vec<Intent>) 
         slots(ui, run, photo.as_ref(), room, aspect);
         ticker(ui, run, Rect::from_min_max(pos2(inner.left(), inner.bottom() - strip + 14.0), inner.max), out);
     } else {
-        let h = 122.0f32.min(area.height());
+        // Taller once there are pictures to show.
+        let more = ui.ctx().animate_bool_with_time(ui.scope_id().with("agent-strip"), !run.tried.is_empty(), 0.25);
+        let h = (52.0 + 70.0 * more).min(area.height());
         let r = Rect::from_min_max(pos2(area.left(), area.bottom() - h), area.max);
         ui.interact(r, ui.scope_id().with("agent-curtain"), Sense::click_and_drag());
         ui.painter_at(area).rect_filled(r, 0.0, theme::fade(theme::shade(tokens().canvas, 0.5), 0.93));

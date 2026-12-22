@@ -265,6 +265,11 @@ impl Studio {
         self.doc.graph()
     }
 
+    /// Whether every picture is drawn and nothing moves.
+    pub fn is_settled(&self) -> bool {
+        self.render.is_settled() && self.panels.agent.is_settled() && !self.dialogs.is_moving()
+    }
+
     pub fn document(&self) -> &Document {
         &self.doc
     }
@@ -1037,6 +1042,7 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
             match tab {
                 Pane::Library => panels::library::show(ui, &mut self.panels.library, view, out),
                 Pane::Picture => {
+                    self.panels.picture.covered = self.panels.agent.covers();
                     panels::picture::show(ui, &mut self.panels.picture, view, self.busy, out);
                     if let Some((area, img)) = self.panels.picture.shown {
                         neo::stage::show(ui, &mut self.panels.agent, area, img, out);

@@ -84,7 +84,7 @@ pub fn show(ctx: &egui::Context, st: &mut AgentState, view: &View<'_>, out: &mut
                     let mut e = st.entries.remove(i);
                     st.drawn = Some((id, e.want.clone()));
                     let most = (screen.height() * 0.6).max(200.0);
-                    egui::ScrollArea::vertical().max_height(most).auto_shrink([false, true]).show(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(most).min_scrolled_height(most).auto_shrink([false, true]).show(ui, |ui| {
                         cards::body(ui, st, &mut e, view, true, out);
                     });
                     st.drawn = None;

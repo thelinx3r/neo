@@ -356,6 +356,9 @@ fn one(g: &mut Graph, s: &Step, names: &mut Names) -> Result<Vec<EdgeId>, String
     match s.action {
         Action::Add => {
             let item = library_item(g, &need(&s.item, "use")?)?;
+            if s.before.is_none() && s.after.is_none() && s.inside.is_none() && s.blend.is_none() {
+                on_the_result(g)?;
+            }
             let (parent, index) = target(g, s, names, None)?;
             let out = run(g, Command::BlockAdd { source: item, parent: parent.clone(), index, pos: None })?;
             let id = out.edge.ok_or("the block could not be added")?;
@@ -420,6 +423,16 @@ fn one(g: &mut Graph, s: &Step, names: &mut Names) -> Result<Vec<EdgeId>, String
             Ok(vec![edge])
         }
     }
+}
+
+/// Makes room for a block that works on what the look makes. In a look whose blocks all work on
+/// the photo and are laid over each other, a new block would cover them: they become a group.
+fn on_the_result(g: &mut Graph) -> Result<(), String> {
+    let Some(look) = g.node(LOOK).filter(|n| n.mode() == Mode::Mix && n.inputs().len() > 1) else { return Ok(()) };
+    let (name, edges) = (look.name.clone(), look.inputs().iter().map(|e| e.id).collect());
+    run(g, Command::BlockGroup { parent: LOOK.into(), edges, name: Some(name), mode: Mode::Mix })?;
+    let sequence = Command::BlockSet { path: Vec::new(), name: None, blend: None, mask: None, enabled: None, mode: Some(Mode::Chain) };
+    run(g, sequence).map(|_| ())
 }
 
 /// The block a handle means, with the node and path that hold it.
@@ -548,6 +561,20 @@ mod tests {
         assert_eq!((sun.edge.blend, sun.strength, sun.values.num("amount")), (BlendMode::SoftLight, 0.8, 0.7));
         assert!(sun.edge.mask.is_some());
         assert_eq!(why.get(&names["sun"]).map(String::as_str), Some("Opens the face"));
+    }
+
+    #[test]
+    fn a_block_added_to_blocks_side_by_side_goes_on_their_result() {
+        let mut g = opened("l.cyber_neon");
+        let first = g.node(LOOK).expect("look").inputs()[0].id;
+        try_steps(&mut g, &json!([{"do": "add", "use": "m.grain_fine"}, {"do": "add", "use": "m.vignette"}])).expect("apply");
+        assert_eq!(order(&g), ["Cyber Neon", "Fine Grain", "Dark Vignette"]);
+        assert_eq!(g.node(LOOK).expect("look").mode(), Mode::Chain);
+        assert_eq!(find(&g, &Names::new(), &format!("#{first}")).expect("still there").len(), 2);
+        // Asked to blend, it stays beside them.
+        let mut g = opened("l.cyber_neon");
+        try_steps(&mut g, &json!([{"do": "add", "use": "m.glow", "blend": "screen"}])).expect("apply");
+        assert_eq!(order(&g), ["Neon Night", "Neon Tubes", "Glow"]);
     }
 
     #[test]
