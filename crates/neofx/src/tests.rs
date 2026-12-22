@@ -339,8 +339,14 @@ fn what_the_picture_cuts_off_stays_at_its_edge() {
     // Someone cut off by the foot of the picture, someone cut off at both sides.
     let (_, e) = placed(&boxed(120, 80, 20..44, 40..80), &[]);
     assert!(e.y1 >= 79.0 && e.height() > 50.0, "{e:?}");
+    let (_, e) = placed(&boxed(120, 80, 20..44, 40..80), &[("size", Value::Num(0.6))]);
+    assert!(e.y1 >= 79.0 && e.height() < 50.0, "also when made smaller by hand: {e:?}");
     let (_, e) = placed(&boxed(120, 80, 0..120, 30..60), &[]);
     assert!(e.x0 <= 0.0 && e.x1 >= 120.0, "{e:?}");
+    let close = boxed(120, 80, 0..120, 0..80);
+    let hole = |i: usize| f32::from(u8::from((i % 120).abs_diff(90) > 6 || (i / 120).abs_diff(12) > 6));
+    let close = close.with_subject(Some(Arc::new(Matte::new(120, 80, (0..120 * 80).map(hole).collect()))));
+    assert_eq!(placed(&close, &[]).0.data, close.data, "a close-up is not cropped any further");
 }
 
 #[test]

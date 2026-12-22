@@ -45,7 +45,7 @@ impl Cut {
 
 /// Closes holes smaller than a fiftieth of the subject and drops loose bits smaller than a
 /// two-hundredth.
-fn tidy(m: &Matte) -> Matte {
+pub(super) fn tidy(m: &Matte) -> Matte {
     let (w, h) = (m.width, m.height);
     let total = m.data.iter().filter(|a| **a >= 0.5).count();
     let mut data = m.data.clone();

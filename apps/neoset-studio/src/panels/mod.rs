@@ -11,6 +11,7 @@ pub mod library;
 pub mod map;
 pub mod nodes;
 pub mod picture;
+pub mod placing;
 pub mod steps;
 pub mod subject;
 pub mod timeline;

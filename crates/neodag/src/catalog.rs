@@ -1636,7 +1636,7 @@ fn cutout() -> Vec<GenesisSpec> {
             "place_subject",
             "Place the Subject",
             C,
-            "Moves the subject about: larger, elsewhere, turned or mirrored. By itself it can fill the frame with a subject that is small in the picture. Every block after it works on the subject where it now stands.",
+            "Lets the subject fill the frame, or puts it where you like: larger, elsewhere, turned or mirrored. The blocks after it work on it there.",
             "place move position resize scale size enlarge centre center fill frame crop zoom turn rotate mirror flip compose layout subject",
             vec![
                 P::number("fill", "Fill the frame", 0.0, 1.0, 1.0).help("From where the subject is in the photo to as large as fits, in the middle"),

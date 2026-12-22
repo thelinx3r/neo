@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::cutout::{Cut, over};
+use super::cutout::{Cut, over, tidy};
 use crate::color::mix;
 use crate::image::{Ctx, Image};
 use crate::matte::{Extent, Matte, background_colors, bilinear};
@@ -12,12 +12,6 @@ use neodag::Params;
 
 /// How far the subject may be enlarged by itself: beyond this it would show how few pixels it has.
 const LARGEST: f32 = 3.0;
-
-/// Where a subject goes to fill the frame: how much larger, and where the centre of its box ends up.
-struct Fit {
-    scale: f32,
-    centre: [f32; 2],
-}
 
 /// Fits the span `a..b` of a side `full` long, with `room` around it. `cut` says whether the picture
 /// cuts the subject off at the start and at the end of the side.
@@ -42,15 +36,64 @@ fn settle(a: f32, b: f32, long: f32, full: f32, cut: (bool, bool)) -> f32 {
     }
 }
 
-fn fit(e: &Extent, w: f32, h: f32, room: f32) -> Fit {
-    let near = w.min(h) * 0.012;
-    let (across, down) = ((e.x0 <= near, e.x1 >= w - near), (e.y0 <= near, e.y1 >= h - near));
-    // A subject that runs through the picture would come apart from its edges if it got smaller.
-    let least = if across == (true, true) || down == (true, true) { 1.0 } else { 0.8 };
-    let scale = span(e.x0, e.x1, w, room, across).min(span(e.y0, e.y1, h, room, down)).clamp(least, LARGEST);
-    let centre =
-        [settle(e.x0, e.x1, e.width() * scale, w, across), settle(e.y0, e.y1, e.height() * scale, h, down)];
-    Fit { scale, centre }
+/// Where a subject stands once it is placed, in pixels of the picture: what the kernel draws, and
+/// what a frame to drag on the picture shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placement {
+    /// The middle of the subject's box, which it is turned about.
+    pub centre: [f32; 2],
+    /// Half the box's width and height, before it is turned.
+    pub half: [f32; 2],
+    /// The point that stays where it is when the size changes: the middle, or the edge at which the
+    /// picture cuts the subject off.
+    pub pivot: [f32; 2],
+    /// How much larger the subject is than in the photo.
+    pub scale: f32,
+    /// Degrees, clockwise.
+    pub turn: f32,
+}
+
+impl Placement {
+    /// Where the settings `p` of a "Place the Subject" put a subject that is at `e` (see
+    /// [`subject_box`]) in a picture of `w × h` pixels.
+    pub fn new(e: &Extent, w: usize, h: usize, p: &Params, ctx: &Ctx) -> Self {
+        let (w, h) = (w as f32, h as f32);
+        let room = ctx.px(p.num("room"));
+        let near = w.min(h) * 0.012;
+        let (across, down) = ((e.x0 <= near, e.x1 >= w - near), (e.y0 <= near, e.y1 >= h - near));
+        // A subject that runs through the picture would come apart from its edges if it got smaller.
+        // One that runs through it both ways is a close-up already.
+        let through = (across == (true, true), down == (true, true));
+        let fit = match through {
+            (true, true) => 1.0,
+            _ => span(e.x0, e.x1, w, room, across)
+                .min(span(e.y0, e.y1, h, room, down))
+                .clamp(if through.0 || through.1 { 1.0 } else { 0.8 }, LARGEST),
+        };
+        // Straight from one place to the other: an edge that starts and ends at the picture's stays
+        // there all the way.
+        let fill = p.f("fill");
+        let (near, size) = (mix(1.0, fit, fill), p.f("size"));
+        let side = |a: f32, b: f32, full: f32, cut: (bool, bool), by: f32| {
+            let long = (b - a) * near;
+            let middle = mix((a + b) * 0.5, settle(a, b, (b - a) * fit, full, cut), fill);
+            let (pivot, back) = match cut {
+                (true, false) => (middle - long * 0.5, 0.5),
+                (false, true) => (middle + long * 0.5, -0.5),
+                _ => (middle, 0.0),
+            };
+            let moved = by * full * 0.5;
+            (pivot + long * size * back + moved, long * size * 0.5, pivot + moved)
+        };
+        let x = side(e.x0, e.x1, w, across, p.f("x"));
+        let y = side(e.y0, e.y1, h, down, p.f("y"));
+        Self { centre: [x.0, y.0], half: [x.1, y.1], pivot: [x.2, y.2], scale: near * size, turn: p.f("turn") }
+    }
+}
+
+/// The box around a subject, without the stray specks a matte may have; `None` when there is none.
+pub fn subject_box(m: &Matte) -> Option<Extent> {
+    if m.is_flat() { None } else { tidy(m).extent() }
 }
 
 /// Smooth weights for the four pixels around a position (Catmull-Rom): sharper than bilinear, which
@@ -87,18 +130,12 @@ fn mirrored(v: f32, full: f32) -> f32 {
 
 pub fn place_subject(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let Some(cut) = Cut::of(img) else { return img.clone() };
-    let Some(ext) = cut.outline().extent() else { return img.clone() };
+    let Some(ext) = subject_box(&cut.matte) else { return img.clone() };
     let (w, h) = (cut.w, cut.h);
     let (fw, fh) = (w as f32, h as f32);
     let from = [(ext.x0 + ext.x1) * 0.5, (ext.y0 + ext.y1) * 0.5];
-    let to = fit(&ext, fw, fh, ctx.px(p.num("room")));
-    // Straight from one place to the other: an edge that starts and ends at the picture's stays there
-    // all the way.
-    let fill = p.f("fill");
-    let scale = mix(1.0, to.scale, fill) * p.f("size");
-    let centre =
-        [mix(from[0], to.centre[0], fill) + p.f("x") * fw * 0.5, mix(from[1], to.centre[1], fill) + p.f("y") * fh * 0.5];
-    let (sn, cs) = p.f("turn").to_radians().sin_cos();
+    let Placement { centre, scale, turn, .. } = Placement::new(&ext, w, h, p, ctx);
+    let (sn, cs) = turn.to_radians().sin_cos();
     let side = if p.flag("mirror") { -1.0 } else { 1.0 };
     let still = (scale - 1.0).abs() < 1e-4 && (centre[0] - from[0]).hypot(centre[1] - from[1]) < 0.01;
     if still && sn.abs() < 1e-5 && cs > 0.0 && side > 0.0 {
