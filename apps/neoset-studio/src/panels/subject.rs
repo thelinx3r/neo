@@ -494,7 +494,7 @@ pub fn finders(ui: &mut Ui, view: &View<'_>, out: &mut Vec<Intent>) {
     let rows = [
         (Method::Instant, tr("Built in. About a second. Good where the subject stands out clearly.")),
         (Method::Precise, tr("Sees people, animals and things, with hair, fur and thin parts. A few seconds for each picture.")),
-        (Method::Finest, tr("The same with the finest edges. Slow, and needs about 8 GB of free memory.")),
+        (Method::Finest, tr("The same with the finest edges. Slow, and needs about 5 GB of free memory.")),
     ];
     for (m, about) in rows {
         let ready = m.ready();

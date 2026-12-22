@@ -502,7 +502,7 @@ fn main() -> eframe::Result {
     let opts = Options {
         picture,
         home: Home::Nowhere,
-        brightness: Some(Brightness::MediumGray),
+        brightness: Some(Brightness::Dark),
         show: vec![Pane::Agent],
         welcome: Some(false),
         ..Options::default()

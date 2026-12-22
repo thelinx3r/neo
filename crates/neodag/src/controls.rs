@@ -320,10 +320,15 @@ fn called(p: &project::Place<'_>, block: &str, s: &ParamSpec) -> String {
     plain.unwrap_or_else(|| if is_amount(s) { how_much(p, block) } else { joined(block, &s.name) })
 }
 
-/// "Stripes" and "Period" make "Stripes period"; "Compression Rot" already says "Rot".
+/// "Stripes" and "Period" make "Stripes period"; "Compression Rot" already says "Rot", and
+/// "Painter's Colors" are about color.
 fn joined(block: &str, setting: &str) -> String {
     let what = setting.to_lowercase();
-    if block.to_lowercase().split_whitespace().any(|w| w == what) { block.to_owned() } else { format!("{block} {what}") }
+    if block.to_lowercase().split_whitespace().any(|w| w == what || w.strip_suffix('s') == Some(&what)) {
+        block.to_owned()
+    } else {
+        format!("{block} {what}")
+    }
 }
 
 struct Finder<'a> {
