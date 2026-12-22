@@ -428,6 +428,18 @@ fn a_look_grows_from_nothing_by_adding_blocks() {
 }
 
 #[test]
+fn a_search_says_what_it_finds_among_the_other_kinds() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    choose(&mut h, "search the library");
+    h.event(egui::Event::Text("sticker".into()));
+    h.run_steps(4);
+    // Nothing here is called that, and the way to what is stands right there.
+    assert!(h.query_by_label("Sticker Outline").is_none());
+    click(&mut h, "2 in Basics");
+    let _ = h.get_by_role_and_label(Role::Button, "Sticker Outline");
+}
+
+#[test]
 fn pointing_at_a_library_item_shows_what_a_click_would_do() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     scroll_to(&mut h, "Detective Noir");
