@@ -99,7 +99,7 @@ const HERO: [&str; 10] = [
     "l.swirling_night",
     "l.hero_entrance",
     "l.torn_collage",
-    "s.phoenix",
+    "l.boulevard_sunset",
     "l.sticker_pop",
 ];
 /// On the start screen each look sweeps over the picture, one card after the other.

@@ -553,8 +553,12 @@ fn item(ui: &mut Ui, view: &View<'_>, id: &NodeId, r: Rect, seen: bool, zoom: f3
         if !n.description.is_empty() {
             ui.label(RichText::new(tr(&n.description)).color(t.text_dim));
         }
-        let kind = view.library.category.get(id).copied().flatten().map(|c| tr(c.label()).to_owned()).unwrap_or_default();
-        let used = trf("used {n}×", &[("n", &view.library.users_of(id).len().to_string())]);
+        let kind = tr(crate::shelves::shelf(n, view.library));
+        let used = match view.library.users_of(id).len() {
+            0 => tr("not part of another look").to_owned(),
+            1 => tr("part of one other").to_owned(),
+            n => trf("part of {n} others", &[("n", &n.to_string())]),
+        };
         ui.label(RichText::new(format!("{kind} · {used}")).small().color(t.text_dim));
         ui.label(
             RichText::new(tr("Click to look inside. Double-click to use it. Drag to arrange, or with Shift into your look."))

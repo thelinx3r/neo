@@ -19,10 +19,26 @@ pub fn plain(option: &str) -> String {
     option.replace(['_', '-'], " ")
 }
 
+/// `text` with its first letter in upper case.
+fn sentence(text: &str) -> String {
+    let mut c = text.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 /// What turning the control `spec` up or down does.
 pub fn turned(spec: &ParamSpec, up: bool) -> String {
     let name = inside(&spec.name);
-    let last = name.rsplit(' ').next().unwrap_or_default();
+    if let Some(said) = phrase(&name, up) {
+        return said;
+    }
+    let name = name.strip_prefix("number of ").unwrap_or(&name);
+    // What there is more or less of stands before the first of these: "haze in the lights" is haze.
+    let head = [" of ", " in ", " from ", " at ", " on ", " between ", " around ", " behind "]
+        .iter()
+        .filter_map(|p| name.find(p))
+        .min()
+        .map_or(name, |i| &name[..i]);
+    let last = head.rsplit(' ').next().unwrap_or_default();
     let either = |more: &str, less: &str| format!("{} {name}", if up { more } else { less });
     if spec.unit_of() == Unit::Degrees || matches!(last, "angle" | "turn" | "rotation" | "direction" | "hue" | "tint" | "phase" | "shift") {
         return format!("Other {name}");
@@ -30,7 +46,11 @@ pub fn turned(spec: &ParamSpec, up: bool) -> String {
     if matches!(last, "temperature" | "warmth") {
         return if up { "Warmer".into() } else { "Cooler".into() };
     }
-    if matches!(spec.kind, ParamKind::Int { .. }) || (last.ends_with('s') && !last.ends_with("ss") && last != "contrast") {
+    // Several, but nobody counts them.
+    if matches!(last, "colors" | "tones" | "blacks" | "shadows" | "highlights" | "corners" | "edges") {
+        return either("Stronger", "Weaker");
+    }
+    if matches!(spec.kind, ParamKind::Int { .. }) || (last.ends_with('s') && !last.ends_with("ss") && last != "lens") {
         return either("More", "Fewer");
     }
     let measure =
@@ -38,10 +58,40 @@ pub fn turned(spec: &ParamSpec, up: bool) -> String {
     if measure.contains(&last) {
         return either("Larger", "Smaller");
     }
-    if matches!(last, "balance" | "midpoint" | "threshold" | "level" | "pivot" | "position" | "centre" | "center") {
+    if matches!(last, "balance" | "midpoint" | "threshold" | "level" | "pivot" | "position" | "center") {
         return either("Higher", "Lower");
     }
     either("More", "Less")
+}
+
+/// The same for controls whose name is not a thing there can be more or less of.
+fn phrase(name: &str, up: bool) -> Option<String> {
+    let far = if up { "farther" } else { "less far" };
+    if let Some(what) = name.strip_prefix("where ") {
+        return Some(sentence(&format!("{} in other places", what.strip_prefix("it ").unwrap_or(what))));
+    }
+    if let Some(what) = name.strip_prefix("how far it ") {
+        return Some(sentence(&format!("{what} {far}")));
+    }
+    if let Some(what) = name.strip_prefix("how far ").or_else(|| name.starts_with("into ").then_some(name)) {
+        return Some(sentence(&format!("{far} {what}")));
+    }
+    if let Some(what) = [" left or right", " up or down", " sideways"].iter().find_map(|s| name.strip_suffix(s)) {
+        return Some(sentence(&format!("{what} moved")));
+    }
+    if let Some(what) = name.strip_prefix("its ") {
+        return Some(format!("Other {what}"));
+    }
+    let (more, less) = match name {
+        "fill the frame" => ("Closer", "Farther away"),
+        "dabs follow shapes" => ("Dabs follow shapes more", "Dabs follow shapes less"),
+        "darker around it" => ("Darker around it", "Lighter around it"),
+        "smooth sticker edge" => ("Smoother sticker edge", "Rougher sticker edge"),
+        "rough tear" => ("Rougher tear", "Smoother tear"),
+        "round window corners" => ("Rounder window corners", "Sharper window corners"),
+        _ => return None,
+    };
+    Some(if up { more } else { less }.into())
 }
 
 /// What turning all hues by `degrees` does.
@@ -287,6 +337,116 @@ pub fn effect(op: &str, v: &Params) -> String {
             "Marks the busiest spots with boxes and labels."
         }
         .into(),
+        "middle_tone" => "Moves the middle tones to where you want them; black and white stay.".into(),
+        "auto_tone" => "Finds the darkest, middle and lightest tones and sets them where they belong.".into(),
+        "film_response" => "Answers light the way film does: soft in the darks and brights, with deep, rich colors.".into(),
+        "smooth_paint" => "Melts the texture into clean dabs of paint, with crisp contours.".into(),
+        "line_art" => "Draws the picture in ink: a tapering line along every contour, and solid black shadows.".into(),
+        "brushwork" => format!(
+            "Paints the picture stroke by stroke {}, broad strokes first and finer ones where there is detail.",
+            match v.text("medium") {
+                "knife" => "with a palette knife",
+                "gouache" => "in gouache",
+                "pastel" => "in soft pastel",
+                "pencil" => "in colored pencil",
+                "thread" => "in embroidery thread",
+                _ => "in oil",
+            }
+        ),
+        "watercolour" => "Paints in transparent washes that pool, bleed and dry with dark edges on white paper.".into(),
+        "print_wall" => "Pins the picture up as a wall of overlapping instant prints.".into(),
+        "torn_strips" => "Tears the picture into strips and lays them back a little out of place.".into(),
+        "wet_ground" => "Lays a wet street below the scene that mirrors it, broken by ripples.".into(),
+        "light_rays" => "Sends shafts of light through the haze.".into(),
+        "cast_light" => match v.text("kind") {
+            "blinds" => "Lets the light in through the slats of a blind.",
+            "palm" => "Lets the light in through palm fronds.",
+            "leaves" => "Lets the light fall through leaves.",
+            "water" => "Lays the light of rippling water over the picture.",
+            _ => "Lets the light in through the panes of a window.",
+        }
+        .into(),
+        "place_subject" => {
+            if n("fill") > 0.05 { "Brings the subject close, so it fills the frame." } else { "Puts the subject where you want it." }.into()
+        }
+        "backdrop" => format!(
+            "Puts the subject in front of {}.",
+            match v.text("style") {
+                "gradient" => "a background that runs from one color to another",
+                "spotlight" => "a wall lit by a spotlight",
+                "sun rays" => "bright rays in two colors",
+                "dots" => "a wall of dots",
+                "grid" => "a grid",
+                "stripes" => "stripes",
+                "blurred" => "its own surroundings, softly blurred",
+                _ => "a plain studio wall",
+            }
+        ),
+        "shape_behind" => format!(
+            "Sets {} behind the subject.",
+            match v.text("shape") {
+                "ring" => "a big ring",
+                "arch" => "an arch",
+                "square" => "a big square",
+                "diamond" => "a diamond",
+                "burst" => "a burst with points",
+                "blob" => "a soft blob",
+                "retro sun" => "a big striped sun",
+                _ => "a big circle",
+            }
+        ),
+        "pop_out" => "Puts the picture in a smaller window and lets the subject step out of it.".into(),
+        "portrait_blur" => "Blurs what is behind the subject, like a fast portrait lens.".into(),
+        "sticker" => "Cuts the subject out as a sticker with a smooth border and a soft shadow.".into(),
+        "torn_edge" => "Tears the subject out by hand, with a rough white paper edge.".into(),
+        "doodle" => format!(
+            "Draws {} around the subject by hand.",
+            match v.text("style") {
+                "rays" => "little rays",
+                "loops" => "loops",
+                "zigzag" => "a zigzag",
+                "dashes" => "dashes",
+                "sparkles" => "sparkles",
+                _ if n("lines") > 1.0 => "loose outlines",
+                _ => "a loose outline",
+            }
+        ),
+        "glow_behind" => if n("neon") > 0.0 {
+            "Bends a glowing neon tube around the subject."
+        } else {
+            "Lights the subject from behind, with a soft halo."
+        }
+        .into(),
+        "contour_rings" => "Repeats the subject's outline outwards in bands of color.".into(),
+        "repeats" => format!(
+            "Lines up {} behind the subject.",
+            match v.text("fill") {
+                "photo" => "copies of the photo",
+                "outline" => "outlines",
+                _ => "flat copies in color",
+            }
+        ),
+        "cast_shadow" => match v.text("style") {
+            "long" => "Gives the subject a long, flat poster shadow.",
+            "floor" => "Lays the subject's shadow on the floor.",
+            _ => "Throws the subject's soft shadow on the wall behind.",
+        }
+        .into(),
+        "rim_light" => "Runs colored light along the subject's edges, as if lamps stood behind it.".into(),
+        "date_stamp" => "Burns a glowing date into the corner, like a compact camera.".into(),
+        "particles" => match v.text("kind") {
+            "rain" => "Lets it rain between the camera and the scene.",
+            "petals" => "Lets petals drift through the picture.",
+            "embers" => "Lets glowing sparks rise through the picture.",
+            "dust" => "Lets fine dust float in the light.",
+            "sparkles" => "Scatters sparkles through the air.",
+            "bokeh" => "Floats soft discs of light in front of the scene.",
+            _ => "Lets it snow between the camera and the scene.",
+        }
+        .into(),
+        "night_sky" => "Fills the sky with stars and drifting clouds of color.".into(),
+        "aura" => "Bathes the picture in soft pools of four colors.".into(),
+        "prism_light" => "Throws a band of rainbow light across the picture.".into(),
         _ => String::new(),
     };
     if said.is_empty() { catalog().get(op).map(|s| s.description.clone()).unwrap_or_default() } else { said }
@@ -328,6 +488,11 @@ mod tests {
         assert_eq!(turned(&n("Cell size"), true), "Larger cell size");
         assert_eq!(turned(&n("Scanlines"), false), "Fewer scanlines");
         assert_eq!(turned(&n("Screen angle"), true), "Other screen angle");
+        assert_eq!(turned(&n("Haze in the lights"), false), "Less haze in the lights");
+        assert_eq!(turned(&n("Dark corners"), true), "Stronger dark corners");
+        assert_eq!(turned(&n("Number of inks"), false), "Fewer inks");
+        assert_eq!(turned(&n("Where it glows"), true), "Glows in other places");
+        assert_eq!(turned(&n("Sun up or down"), false), "Sun moved");
     }
 
     #[test]
