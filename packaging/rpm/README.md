@@ -67,7 +67,7 @@ gpg --armor --export-secret-keys     # the value of the RPM_SIGNING_KEY secret
 
 ```sh
 cargo install cargo-vendor-filterer --locked
-packaging/rpm/make-sources.sh 0.1.0 dist
+packaging/rpm/make-sources.sh 0.2.0 dist
 mkdir -p ~/rpmbuild/SOURCES && cp dist/*.tar.xz ~/rpmbuild/SOURCES/
 rpmbuild -ba dist/neoset.spec                       # with the distribution's Rust (1.95 or newer)
 rpmbuild -ba --without system_rust dist/neoset.spec # with the Rust in PATH (rustup)

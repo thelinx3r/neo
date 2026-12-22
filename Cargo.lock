@@ -2380,7 +2380,7 @@ dependencies = [
 
 [[package]]
 name = "neoagent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anthropic",
  "base64",
@@ -2397,7 +2397,7 @@ dependencies = [
 
 [[package]]
 name = "neodag"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2406,7 +2406,7 @@ dependencies = [
 
 [[package]]
 name = "neofx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "neodag",
@@ -2415,7 +2415,7 @@ dependencies = [
 
 [[package]]
 name = "neolab"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "neodag",
  "neofx",
@@ -2424,7 +2424,7 @@ dependencies = [
 
 [[package]]
 name = "neoset-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "neodag",
  "neofx",
@@ -2435,7 +2435,7 @@ dependencies = [
 
 [[package]]
 name = "neoset-studio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "egui",
@@ -2456,7 +2456,7 @@ dependencies = [
 
 [[package]]
 name = "neosubject"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "neodag",
  "neofx",
@@ -3027,7 +3027,7 @@ dependencies = [
 
 [[package]]
 name = "photocraft-neoset"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "neodag",
  "neofx",
