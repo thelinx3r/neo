@@ -479,8 +479,6 @@ fn permission() -> Vec<Step> {
         Say(Box::new(directions)),
         Click("Without the Photo"),
         Away,
-        Settle,
-        Shot("21-directions-for-a-photo-of-your-own"),
     ]
 }
 

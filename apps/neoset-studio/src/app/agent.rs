@@ -9,7 +9,7 @@ use neoagent::cards::{Card, Change, Version};
 use neoagent::connect::Provider;
 use neoagent::model::{Failure, Model};
 use neoagent::session::Wish;
-use neodag::project::LOOK;
+use neodag::project::{self, LOOK};
 use neodag::{Command, Node, merge};
 
 use super::{Studio, Tone, dialogs, files, view};
@@ -208,8 +208,9 @@ impl Studio {
         let base = card.before.clone();
         let wanted = card.after.nodes();
         // What the person did meanwhile stays, unless this is a look of its own.
-        let nodes = if card.fresh {
-            // A look of its own goes by the name it was shown under.
+        let first = base.0.node(LOOK).is_none_or(|n| n.inputs().is_empty()) && now.same(&base);
+        let nodes = if card.fresh || first {
+            // A new look goes by the name it was shown under.
             let named = |mut n: Node| {
                 if n.id == LOOK {
                     n.name.clone_from(&card.title);
@@ -272,8 +273,9 @@ impl Studio {
             return;
         }
         let title = m.card.title.clone();
+        let last = if on { m.last.clone() } else { with_dials(m, &now) };
         // Taking back goes from the look as it left it to the look before; putting on, the other way.
-        let (from, to) = if on { (&m.card.before, &m.last) } else { (&m.last, &m.card.before) };
+        let (from, to) = if on { (&m.card.before, &last) } else { (&last, &m.card.before) };
         let nodes = if now.same(from) { Ok(to.nodes()) } else { merge::merge(&from.nodes(), &now.nodes(), &to.nodes()) };
         let nodes = match nodes {
             Ok(n) => n,
@@ -287,8 +289,9 @@ impl Studio {
             return;
         }
         if let Some(Body::Change(m)) = self.panels.agent.entry_mut(id).map(|e| &mut e.body) {
-            m.on = on;
+            (m.on, m.last) = (on, last);
         }
+        self.panels.agent.knows(self.doc.snapshot());
         self.panels.agent.build = None;
         self.panels.agent.tell(if on { format!("put \"{title}\" on again") } else { format!("took back \"{title}\"") });
     }
@@ -396,4 +399,17 @@ impl Studio {
             a.consent = None;
         }
     }
+}
+
+/// The look as the change left it, with the controls it made where they stand in `now`.
+fn with_dials(m: &Made, now: &Version) -> Version {
+    let mut g = (*m.last.0).clone();
+    for d in m.card.panel.iter().flat_map(|p| &p.dials) {
+        let setting = Some(d.key.clone());
+        if let Some(value) = project::value_at(&now.0, &[], setting.as_deref()) {
+            // A control that is gone by now has no place to go to.
+            let _ = Command::BlockValue { path: Vec::new(), setting, value: Some(value) }.apply(&mut g);
+        }
+    }
+    Version(Arc::new(g))
 }
