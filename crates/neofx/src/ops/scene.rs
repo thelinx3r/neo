@@ -515,6 +515,7 @@ fn within(start: f32, step: f32, reach: f32) -> (f32, f32) {
 fn flecks(img: &Image, p: &Params, ctx: &Ctx, kind: Drift, [sa, ca]: [f32; 2]) -> Vec<Fleck> {
     let amount = p.f("amount").clamp(0.0, 1.0);
     let size = ctx.px(p.num("size")).max(0.6);
+    let grow = p.f("grow").clamp(0.3, 4.0);
     let depth = p.f("depth").clamp(0.0, 1.0);
     let bright = p.f("brightness").clamp(0.0, 2.0);
     let (first, second) = (p.color("color"), p.color("color_2"));
@@ -553,7 +554,8 @@ fn flecks(img: &Image, p: &Params, ctx: &Ctx, kind: Drift, [sa, ca]: [f32; 2]) -
             Drift::Rain => [s * long, s],
             Drift::Embers => [s * 5.0, s * 2.0],
             _ => [s * 3.9 + 1.5; 2],
-        };
+        }
+        .map(|v| v * grow.max(1.0));
         let cells = |lo: f32, hi: f32, far: f32, cell: f32| ((lo - far) / cell).floor() as i64..=((hi + far) / cell).floor() as i64;
         for cv in cells(v0, v1, far[1], cell) {
             // Each lane of rain starts somewhere else.
@@ -563,7 +565,7 @@ fn flecks(img: &Image, p: &Params, ctx: &Ctx, kind: Drift, [sa, ca]: [f32; 2]) -
                 if r(1) > amount * mix(1.0, 0.55, near) {
                     continue;
                 }
-                let radius = s * (0.35 + 0.65 * r(4));
+                let radius = s * (0.35 + 0.65 * r(4)) * grow;
                 let color = mix3(first, second, r(5));
                 let mut f = Fleck {
                     u: (cu as f32 + r(2) + shift) * cell * long,
@@ -581,7 +583,7 @@ fn flecks(img: &Image, p: &Params, ctx: &Ctx, kind: Drift, [sa, ca]: [f32; 2]) -
                 match kind {
                     Drift::Rain => {
                         f.turn[0] = s * long * (0.35 + 0.5 * r(7));
-                        f.narrow = s * (0.10 + 0.22 * near);
+                        f.narrow = s * (0.10 + 0.22 * near) * grow;
                         f.reach = [f.turn[0], f.narrow];
                     }
                     Drift::Petals => {
@@ -691,9 +693,10 @@ impl Fleck {
 /// A night sky: stars of every brightness, thicker along a glowing band, over drifting clouds of
 /// colour.
 pub fn night_sky(img: &Image, p: &Params, ctx: &Ctx) -> Image {
-    let stars = p.f("stars").clamp(0.0, 1.0);
+    let stars = p.f("stars").clamp(0.0, 2.0);
     let size = ctx.px(p.num("size")).max(0.4);
-    let glow = p.f("nebula").clamp(0.0, 1.5);
+    let shine = p.f("shine").clamp(0.3, 4.0);
+    let glow = p.f("nebula").clamp(0.0, 3.0);
     let (sa, ca) = p.f("angle").to_radians().sin_cos();
     let (deep, a, b) = (p.color("sky"), p.color("cloud_1").map(to_linear), p.color("cloud_2").map(to_linear));
     let seed = p.int("seed") as u64 ^ ctx.seed;
@@ -729,7 +732,7 @@ pub fn night_sky(img: &Image, p: &Params, ctx: &Ctx) -> Image {
                     }
                     let (sx, sy) = (((gx + i) as f32 + r(2)) * cell, ((gy + j) as f32 + r(3)) * cell);
                     let d2 = (ax - sx).powi(2) + (ay - sy).powi(2);
-                    let rad = size * [0.42f32, 0.7, 1.15][layer as usize] * (0.6 + 0.6 * r(4));
+                    let rad = size * [0.42f32, 0.7, 1.15][layer as usize] * (0.6 + 0.6 * r(4)) * shine;
                     let k = fast::exp(-d2 / (rad * rad)) * [0.5f32, 1.2, 3.5][layer as usize] * (0.3 + 0.9 * r(5));
                     let halo = if layer == 2 { fast::exp(-d2.sqrt() / (rad * 1.9)) * 0.22 } else { 0.0 };
                     if k + halo > 0.002 {

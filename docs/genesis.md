@@ -683,6 +683,7 @@ Paints the picture stroke by stroke: broad strokes first and finer ones where th
 | Follow forms | `follow` | 0.8 … 40 px | 8 | Low traces every detail, high sweeps around big shapes |
 | Calm angle | `angle` | 0 … 180° | 40 | Stroke direction where the picture is flat |
 | Bare paper | `bare` | 0 … 1 | 0 | Leaves the lightest areas unpainted |
+| Pressure | `pressure` | 0 … 1 | 0.5 | Pastel and pencil: light only marks the paper's tooth, hard fills it |
 | Paper or cloth | `ground` | color | 0.95, 0.93, 0.88 | Shows between strokes of pastel, pencil and thread |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
@@ -702,6 +703,7 @@ Paints in transparent washes on white paper: colors pool and dry with dark edges
 | Thinness | `light` | 0 … 1 | 0.45 | Thinner paint, with more white paper showing |
 | Loose margin | `margin` | 0 … 0.3% | 0 | How far the painting stops short of the sheet's edges |
 | Splatter | `splatter` | 0 … 1 | 0 |  |
+| Splatter size | `splatter_size` | 0.3 … 4 (log) | 1 |  |
 | Paper | `paper` | color | 0.99, 0.98, 0.94 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
@@ -766,7 +768,7 @@ Prints the picture on paper: its color, tooth, fibers and creases, lit from one 
 | Stock | `stock` | cold_press, smooth, newsprint, kraft, rough | cold_press |  |
 | Paper color | `tone` | color | 0.96, 0.94, 0.89 |  |
 | Texture | `texture` | 0 … 1 | 0.5 |  |
-| Fibers | `fibres` | 0 … 1 | 0.4 |  |
+| Fibers | `fibres` | 0 … 3 | 0.4 |  |
 | Creases | `creases` | 0 … 1 | 0 |  |
 | Scale | `scale` | 0.5 … 8 px (log) | 1.5 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
@@ -1821,6 +1823,7 @@ Things falling or floating between the camera and the scene: snow, rain, petals,
 | Amount | `amount` | 0 … 1 | 0.4 |  |
 | Size | `size` | 0.6 … 120 px (log) | 12 |  |
 | Direction | `angle` | 0 … 360° | 100 |  |
+| Growth | `grow` | 0.3 … 4 (log) | 1 | Makes each one larger where it is, without spreading them out |
 | Depth | `depth` | 0 … 1 | 0.6 | How much larger and softer near ones are |
 | Brightness | `brightness` | 0 … 2 | 1 |  |
 | Color | `color` | color | 1.00, 1.00, 1.00 |  |
@@ -1835,9 +1838,10 @@ Stars of every brightness, thickest along a glowing band, over drifting clouds o
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Stars | `stars` | 0 … 1 | 0.5 |  |
+| Stars | `stars` | 0 … 2 | 0.5 |  |
 | Star size | `size` | 0.4 … 12 px (log) | 2.4 |  |
-| Nebula | `nebula` | 0 … 1.5 | 0.8 |  |
+| Star glow | `shine` | 0.3 … 4 (log) | 1 | Makes every star larger where it stands |
+| Nebula | `nebula` | 0 … 3 | 0.8 |  |
 | Angle | `angle` | 0 … 180° | 35 |  |
 | Sky | `sky` | color | 0.02, 0.03, 0.09 |  |
 | First cloud | `cloud_1` | color | 0.55, 0.18, 0.62 |  |

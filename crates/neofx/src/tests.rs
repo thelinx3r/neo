@@ -174,32 +174,49 @@ fn macros_reach_into_the_look() {
 }
 
 #[test]
-fn every_look_stays_a_picture_with_each_control_at_its_ends() {
+fn every_look_answers_its_controls_and_stays_a_picture_at_their_ends() {
     // Whatever one control is set to, what the picture shows can still be made out: some of its
-    // light and dark is left, and it has not gone black or white.
+    // light and dark is left, and it has not gone black or white. And whoever moves a control from
+    // one end to the other sees it: a control that hardly does anything looks broken.
     // The subject is as large as in most photos: a cut-out on a plain page is mostly page.
     let g = neodag::stock::graph().expect("stock");
-    let disc = |i: usize| f32::from(u8::from(((i % 120) as f32 - 60.0).hypot((i / 120) as f32 - 42.0) < 30.0));
-    let img = Arc::new(sample::scene(120, 80).with_subject(Some(Arc::new(Matte::new(120, 80, (0..120 * 80).map(disc).collect())))));
-    let ctx = Ctx::look(&img);
+    let (w, h) = (180, 120);
+    let disc = |i: usize| f32::from(u8::from(((i % w) as f32 - 90.0).hypot((i / w) as f32 - 63.0) < 45.0));
+    let img = Arc::new(sample::scene(w, h).with_subject(Some(Arc::new(Matte::new(w, h, (0..w * h).map(disc).collect())))));
+    // With the look shrunk to fit so small a picture, and up close, where its finest lines and dots show.
+    let views = [Ctx::look(&img), Ctx::full(&img)];
     let mut r = Renderer::default();
-    let mut lost = Vec::new();
+    let (mut lost, mut timid) = (Vec::new(), Vec::new());
     for n in g.nodes().filter(|n| neodag::stock::is_preset(n)) {
         for m in n.settings() {
-            for end in [0.0, 1.0] {
+            let mut at = |end: f64, ctx: &Ctx| {
                 let mut p = Params::default();
                 p.set(&m.key, Value::Num(m.from_unit(end).unwrap_or(end)));
-                let out = r.render(&g, &n.id, &p, &img, &ctx).expect("render");
+                r.render(&g, &n.id, &p, &img, ctx).expect("render")
+            };
+            let ends = views.each_ref().map(|ctx| [at(0.0, ctx), at(1.0, ctx)]);
+            for (end, out) in ["lowest", "highest"].iter().zip(&ends[0]) {
                 let l: Vec<f32> = out.data.iter().map(|c| crate::color::luma(*c)).collect();
                 let mean = l.iter().sum::<f32>() / l.len() as f32;
                 let spread = (l.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / l.len() as f32).sqrt();
                 if !(0.06..=0.92).contains(&mean) || spread < 0.05 {
-                    lost.push(format!("{} with {} at {end}: mean {mean:.2}, spread {spread:.2}", n.id, m.key));
+                    lost.push(format!("{} with {} at its {end}: mean {mean:.2}, spread {spread:.2}", n.id, m.key));
                 }
+            }
+            // Either all of the picture changes a little, or a small part of it (a few drawn stars) a lot.
+            let seen = ends.iter().any(|[lo, hi]| {
+                let by: Vec<f32> =
+                    lo.data.iter().zip(&hi.data).map(|(a, b)| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>() / 3.0).collect();
+                let share = |v: f32| v / by.len() as f32;
+                share(by.iter().sum()) > 0.006 || share(by.iter().filter(|v| **v > 0.2).count() as f32) > 0.008
+            });
+            if !seen {
+                timid.push(format!("{} hardly shows {}", n.id, m.key));
             }
         }
     }
     assert!(lost.is_empty(), "{}", lost.join("\n"));
+    assert!(timid.is_empty(), "{}", timid.join("\n"));
 }
 
 #[test]
