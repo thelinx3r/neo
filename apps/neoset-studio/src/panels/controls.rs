@@ -25,6 +25,9 @@ pub struct ControlsState {
     shown: Option<String>,
 }
 
+/// The menu of a control has fields to type in: a click inside must not close it.
+const STAY: egui::PopupCloseBehavior = egui::PopupCloseBehavior::CloseOnClickOutside;
+
 /// More controls than this get a search field.
 const MANY: usize = 14;
 
@@ -200,10 +203,10 @@ fn control(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, m: &ParamSpec, 
         st.reveal = None;
     }
     if let Some(marker) = r.marker {
-        egui::Popup::menu(&marker).show(|ui| menu(ui, st, view, m, out));
+        egui::Popup::menu(&marker).close_behavior(STAY).show(|ui| menu(ui, st, view, m, out));
     }
     if let Some(label) = r.label {
-        label.context_menu(|ui| menu(ui, st, view, m, out));
+        egui::Popup::context_menu(&label).close_behavior(STAY).show(|ui| menu(ui, st, view, m, out));
     }
     if st.open.as_deref() == Some(&m.key) {
         egui::Frame::new().fill(t.field).corner_radius(t.radius).inner_margin(8.0).show(ui, |ui| workings(ui, st, view, m, out));
@@ -242,7 +245,8 @@ fn menu(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, m: &ParamSpec, out
         out.push(set(None, None, down));
         ui.close();
     }
-    ui.menu_button(format!("      {}", tr("Put in section")), |ui| {
+    widgets::menu_more(ui, tr("Put in section"), |ui| {
+        widgets::menu_room(ui);
         let mut names: Vec<&str> = Vec::new();
         for x in look.settings() {
             if !names.contains(&x.group.as_str()) {
@@ -257,11 +261,14 @@ fn menu(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, m: &ParamSpec, out
             }
         }
         ui.separator();
-        ui.label(RichText::new(tr("New section:")).small().color(tokens().text_dim));
-        if let Some(name) = widgets::name_field(ui, ("section", key), "", tr("Its name"), egui::FontId::proportional(12.0), 150.0) {
-            out.push(set(None, Some(name), None));
-            ui.close();
-        }
+        // It has a box here: without one, an empty field looks like a line that does nothing.
+        egui::Frame::new().fill(tokens().field).corner_radius(tokens().radius).inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+            let hint = tr("Name a new section");
+            if let Some(name) = widgets::name_field(ui, ("section", key), "", hint, egui::FontId::proportional(12.0), 150.0) {
+                out.push(set(None, Some(name), None));
+                ui.close();
+            }
+        });
     });
     ui.separator();
     if widgets::menu_line(ui, Some(Icon::Trash), tr("Remove this control"), "", true)

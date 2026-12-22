@@ -99,3 +99,17 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// eframe does without them silently: everything builds and looks right, but pasting and links
+    /// do nothing. Version 0.2.0 was released like that. `tests/window.sh` pastes for real.
+    #[test]
+    fn the_window_can_copy_paste_and_open_web_pages() {
+        let manifest = include_str!("../Cargo.toml");
+        let eframe = manifest.lines().find(|l| l.starts_with("eframe = ")).unwrap_or_default();
+        for feature in ["\"clipboard\"", "\"links\""] {
+            assert!(eframe.contains(feature), "eframe needs its {feature} feature");
+        }
+    }
+}

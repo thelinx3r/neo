@@ -19,7 +19,7 @@ use neoset_studio::panels::subject::Known;
 use neoset_studio::prefs::Home;
 use neoset_studio::theme::Brightness;
 use neoset_studio::workspace::{self, Pane, Workspace};
-use neoset_studio::{Options, Studio};
+use neoset_studio::{FileQuestion, Options, Studio};
 
 type Window = Harness<'static, Studio>;
 
@@ -317,10 +317,182 @@ fn the_eye_shows_the_picture_without_a_block_and_switches_it_off_and_on() {
     point_at(&mut h, step.center());
     assert_eq!(h.state().peek(), None);
     assert_eq!(on(&h), Some(true), "looking changes nothing");
-    click(&mut h, eye);
+    // A click counts at once: the pointer still rests on the eye, and the block must not come back.
+    point_at(&mut h, at);
+    click_at(&mut h, at);
     assert_eq!(on(&h), Some(false));
-    click(&mut h, "Neon Scene is off. Point: the picture with it. Click: switch it on");
+    assert_eq!(h.state().peek(), None, "off, and shown as off");
+    point_at(&mut h, step.center());
+    point_at(&mut h, at);
+    assert_eq!(h.state().peek(), None, "what is off is hidden already");
+    click_at(&mut h, at);
     assert_eq!(on(&h), Some(true));
+    assert_eq!(h.state().peek(), None, "on, and shown as on");
+    point_at(&mut h, step.center());
+    point_at(&mut h, at);
+    assert_eq!(h.state().peek(), Some(&Peek::Without(first(&h))), "pointing at it again hides it again");
+}
+
+fn right_click(h: &mut Window, pos: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(pos));
+    h.run_steps(1);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+}
+
+#[test]
+fn the_studio_runs_on_while_a_file_window_is_open() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let dir = std::env::temp_dir().join(format!("neoset-file-window-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let file = dir.join("look.neoset");
+    // The person takes a while to choose.
+    let (choose, chosen) = std::sync::mpsc::channel::<Option<std::path::PathBuf>>();
+    let chosen = std::sync::Mutex::new(chosen);
+    h.state_mut().answer_files_with(move |what| {
+        assert_eq!(what, FileQuestion::Save);
+        chosen.lock().expect("one question at a time").recv().ok().flatten()
+    });
+    press(&mut h, CTRL, egui::Key::S);
+    let before = values(h.state(), &[]);
+    let at = rect(&h, Role::Slider, "Neon color").center();
+    drag(&mut h, at, at - vec2(80.0, 0.0));
+    assert_ne!(values(h.state(), &[]), before, "the sliders still move");
+    assert!(!file.exists());
+    choose.send(Some(file.clone())).expect("the question is still open");
+    wait(&mut h, "the project to be saved", |s| s.document().path.is_some());
+    assert!(file.exists());
+    // Saving once more needs no question; closing the window without a choice changes nothing.
+    std::fs::remove_file(&file).expect("the project");
+    press(&mut h, CTRL, egui::Key::S);
+    assert!(file.exists());
+    press(&mut h, CTRL_SHIFT, egui::Key::S);
+    choose.send(None).expect("the question is open");
+    h.run_steps(4);
+    assert_eq!(h.state().document().path.as_ref(), Some(&file));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_control_gets_another_name_and_section_from_its_menu() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    let menu = "Change the control “Neon contours”";
+    click(&mut h, menu);
+    // The name at the top of the menu: a click into it starts to edit, and the menu stays.
+    let name = h.get_all_by_role(Role::TextInput).find(|n| n.accesskit_node().value().as_deref() == Some("Neon contours"));
+    let at = name.expect("the name in the menu").rect().center();
+    click_at(&mut h, at);
+    press(&mut h, CTRL, egui::Key::A);
+    write(&mut h, "Wires");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    let find = |h: &Window, name: &str| h.state().graph().node(LOOK).and_then(|n| n.settings().iter().find(|s| s.name == name)).cloned();
+    assert!(find(&h, "Wires").is_some());
+    click(&mut h, "Change the control “Wires”");
+    click(&mut h, "Put in section");
+    let field = h.get_all_by_role(Role::TextInput).last().expect("a field for a new section").rect().center();
+    click_at(&mut h, field);
+    write(&mut h, "Mine");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    assert_eq!(find(&h, "Wires").map(|s| s.group), Some("Mine".into()));
+}
+
+#[test]
+fn a_right_click_in_a_field_copies_cuts_and_selects() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    press(&mut h, CTRL, egui::Key::F);
+    write(&mut h, "warm film");
+    press(&mut h, CTRL, egui::Key::A);
+    let field = h.get_all_by_role(Role::TextInput).find(|n| n.accesskit_node().value().as_deref() == Some("warm film"));
+    let at = field.expect("the search field").rect().left_center() + vec2(40.0, 0.0);
+    let copied = |h: &mut Window, line: &str| {
+        h.get_by_role_and_label(Role::Button, line).click();
+        let mut text = None;
+        for _ in 0..4 {
+            h.run_steps(1);
+            text = text.or(h.output().platform_output.commands.iter().find_map(|c| match c {
+                egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            }));
+        }
+        text
+    };
+    let is_there = |h: &Window, text: &str| h.get_all_by_role(Role::TextInput).any(|n| n.accesskit_node().value().as_deref() == Some(text));
+    right_click(&mut h, at);
+    assert_eq!(copied(&mut h, "Copy").as_deref(), Some("warm film"), "the right click kept the selection");
+    assert!(is_there(&h, "warm film"));
+    right_click(&mut h, at);
+    assert_eq!(copied(&mut h, "Cut").as_deref(), Some("warm film"));
+    assert!(!is_there(&h, "warm film"));
+    h.event(egui::Event::Paste("neon".into()));
+    h.run_steps(3);
+    assert!(is_there(&h, "neon"), "the cursor is still in the field");
+}
+
+/// Goes to a workspace the way it is offered: its word in the top bar, or in the menu that takes
+/// its place in a small window.
+fn go_to(h: &mut Window, from: Workspace, to: Workspace) {
+    if h.query_by_role_and_label(Role::RadioButton, to.label()).is_none() {
+        h.get_all_by_role_and_label(Role::Button, from.label()).next().expect("the menu of workspaces").click();
+        h.run_steps(2);
+    }
+    h.get_by_role_and_label(Role::RadioButton, to.label()).click();
+    h.run_steps(4);
+}
+
+#[test]
+fn nothing_is_cut_off_in_a_small_window() {
+    let mut all = BTreeSet::new();
+    // The smallest the window can be, a common laptop at 140 %, and the usual size.
+    for size in [vec2(960.0, 640.0), vec2(1207.0, 743.0), vec2(1600.0, 1000.0)] {
+        let mut h = with("l.cyber_neon", Workspace::Simple);
+        h.set_size(size);
+        h.run_steps(4);
+        let mut from = Workspace::Simple;
+        for w in Workspace::ALL {
+            go_to(&mut h, from, w);
+            from = w;
+            // Nothing of the top bar lies over anything else of it: the menus and workspaces from the
+            // left, undo to export from the right.
+            let words = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().unwrap_or_default();
+            let bar: Vec<(String, egui::Rect)> = h
+                .root()
+                .children_recursive()
+                .filter(|n| matches!(n.accesskit_node().role(), Role::Button | Role::RadioButton))
+                .filter(|n| {
+                    let l = words(n);
+                    ["Help", w.label(), "Overview", "NeoAgent", "Ask NeoAgent", "Save as Preset…", "Export Picture…"].contains(&l.as_str())
+                        || ["Undo", "Redo", "Find anything"].iter().any(|s| l.starts_with(s))
+                })
+                .map(|n| (words(&n), n.rect()))
+                .filter(|(_, r)| r.bottom() < 34.0)
+                .collect();
+            assert!(bar.len() >= 8, "{bar:?}");
+            for (i, (a, ra)) in bar.iter().enumerate() {
+                assert!(ra.right() <= size.x, "{a} is past the edge at {size:?}");
+                for (b, rb) in &bar[i + 1..] {
+                    let both = ra.intersect(*rb);
+                    if both.width() > 1.0 && both.height() > 1.0 {
+                        all.insert(format!("{a} and {b} lie over each other at {size:?}"));
+                    }
+                }
+            }
+            // Once with nothing selected, once with a group: the Inspector shows the most then.
+            for select in [false, true] {
+                if select {
+                    h.state_mut().select_first();
+                }
+                let panes: Vec<Pane> = h.state().layout().iter_all_tabs().map(|(_, p)| *p).collect();
+                for p in panes {
+                    h.state_mut().bring_forward(p);
+                    h.run_steps(4);
+                    all.extend(h.state().spilled().iter().map(|p| format!("{p:?} in {w:?} at {size:?}, a block selected: {select}")));
+                }
+            }
+        }
+    }
+    assert!(all.is_empty(), "{all:#?}");
 }
 
 /// The path of the look's first block.

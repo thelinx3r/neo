@@ -4,6 +4,7 @@ mod agent;
 mod bars;
 mod dialogs;
 mod files;
+mod pick;
 mod render;
 mod subject;
 mod tour;
@@ -42,6 +43,7 @@ use crate::widgets;
 use crate::workspace::{self, Layout, Pane, Workspace};
 
 pub use files::{read_picture, write_picture};
+pub use pick::FileQuestion;
 pub(crate) use render::color_image;
 
 /// The PhotoCraft plug-in every exported filter is made from (built by `scripts/build-plugin.sh`).
@@ -162,9 +164,16 @@ pub struct Studio {
     dialogs: dialogs::Dialogs,
     tour: Option<tour::Tour>,
     spots: tour::Spots,
+    /// Views with something wider than they are, whose end is out of sight: there must be none.
+    spilled: BTreeSet<Pane>,
+    /// How wide the right end of the top bar is at the least, from the last frame.
+    right_needs: f32,
     notices: Vec<Notice>,
     tasks: Vec<Task>,
     saver: files::Saver,
+    /// The question for a file that waits for its answer.
+    picking: Option<pick::Picking>,
+    asker: pick::Asker,
     title: String,
     started: Instant,
     screenshot: Option<PathBuf>,
@@ -255,8 +264,12 @@ impl Studio {
             dialogs: dialogs::Dialogs::default(),
             tour: None,
             spots: tour::Spots::new(),
+            spilled: BTreeSet::new(),
+            right_needs: 0.0,
             notices: Vec::new(),
             tasks: Vec::new(),
+            picking: None,
+            asker: Arc::new(pick::system),
             title: String::new(),
             started: Instant::now(),
             screenshot: opts.screenshot.clone(),
@@ -330,6 +343,22 @@ impl Studio {
 
     pub fn layout(&self) -> &Layout {
         &self.layout
+    }
+
+    /// Brings a view to the front, as its line in the Window menu does.
+    pub fn bring_forward(&mut self, pane: Pane) {
+        workspace::show(&mut self.layout, pane);
+    }
+
+    /// Selects the first block of the look.
+    pub fn select_first(&mut self) {
+        self.sel.path = self.doc.look().node(LOOK).and_then(|n| n.inputs().first()).map(|e| vec![e.id]).unwrap_or_default();
+    }
+
+    /// Views that drew something wider than themselves in the last frame, so that its end cannot be
+    /// seen or clicked. For tests: there must be none, at any size of the window.
+    pub fn spilled(&self) -> &BTreeSet<Pane> {
+        &self.spilled
     }
 
     /// What is pointed at and shown on the picture for now.
@@ -696,10 +725,10 @@ impl Studio {
             Action::UpdatePreset => self.update_preset(),
             Action::OpenImage => self.pick_picture(),
             Action::Sample(s) => self.open_sample(s),
-            Action::ExportPng => self.export_picture(ctx),
+            Action::ExportPng => self.export_picture(),
             Action::ExportBundle => self.export_bundle(),
-            Action::ExportPlugin => self.export_plugin(ctx),
-            Action::ExportPluginPack => self.export_plugin_pack(ctx),
+            Action::ExportPlugin => self.export_plugin(),
+            Action::ExportPluginPack => self.export_plugin_pack(),
             Action::ImportPresets => self.import_presets(),
             Action::ExportPresets => self.export_presets(),
             Action::ResetLibrary => self.reset_library(),
@@ -1000,6 +1029,21 @@ impl Studio {
     // Drawing
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        // The older keys for paste and copy, which egui itself knows on Windows only. The event says
+        // what was held at the press: a quick one is over, Shift and all, before this frame.
+        if cfg!(not(target_os = "windows")) && ctx.text_edit_focused() {
+            let held = ctx.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Key { key: egui::Key::Insert, pressed: true, modifiers, .. } => Some(*modifiers),
+                    _ => None,
+                })
+            });
+            if held.is_some_and(|m| m.shift_only()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+            } else if held.is_some_and(|m| m.command_only()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestCopy);
+            }
+        }
         if self.dialogs.is_open() {
             return;
         }
@@ -1041,8 +1085,12 @@ impl Studio {
         let busy = self.render.is_busy();
         let view = view!(self);
         let touring = self.tour.is_some();
-        let mut tabs = Tabs { view, panels: &mut self.panels, busy, live: self.prefs.live_hover, touring, spots: &mut self.spots, out };
+        self.spilled.clear();
+        let (live, spots, spilled) = (self.prefs.live_hover, &mut self.spots, &mut self.spilled);
+        let mut tabs = Tabs { view, panels: &mut self.panels, busy, live, touring, spots, spilled, out };
         tabs.spots.retain(|s, _| !matches!(s, tour::Spot::Pane(_)));
+        // The dock adds this line to a tab's menu by itself, as "Eject".
+        tr("Float Over the Other Views").clone_into(&mut self.layout.translations.tab_context_menu.eject_button);
         egui_dock::DockArea::new(&mut self.layout)
             .style(style)
             .show_close_buttons(false)
@@ -1075,7 +1123,7 @@ fn name_dividers(ui: &egui::Ui, layout: &Layout) {
 }
 
 impl eframe::App for Studio {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.shortcuts(&ctx);
         self.refresh();
@@ -1100,6 +1148,7 @@ impl eframe::App for Studio {
             pointing |= matches!(i, Intent::PointAt(_));
             self.apply(&ctx, i);
         }
+        self.poll_picking(&ctx, frame);
         if self.spent.is_some() {
             match &self.peek {
                 Some(Peek::Item(id) | Peek::Adding(id)) if self.spent.as_ref() == Some(id) => self.peek = None,
@@ -1137,6 +1186,8 @@ struct Tabs<'a, 'b> {
     touring: bool,
     /// Where each view is drawn, for the tour.
     spots: &'a mut tour::Spots,
+    /// Views with something wider than they are.
+    spilled: &'a mut BTreeSet<Pane>,
     out: &'b mut Vec<Intent>,
 }
 
@@ -1161,7 +1212,7 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
         place.min.y -= TAB_BAR;
         self.spots.insert(tour::Spot::Pane(*tab), place);
         let out = &mut *self.out;
-        egui::Frame::new().inner_margin(egui::Margin::same(margin)).show(ui, |ui| {
+        let drawn = egui::Frame::new().inner_margin(egui::Margin::same(margin)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
             ui.visuals_mut().override_text_color = Some(t.text);
             let view = &self.view;
@@ -1195,6 +1246,9 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
                 }
             }
         });
+        if drawn.response.rect.right() > place.right() + 1.0 {
+            self.spilled.insert(*tab);
+        }
     }
 
     fn on_tab_button(&mut self, tab: &mut Pane, response: &egui::Response) {
@@ -1204,7 +1258,7 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
     /// The plus at the end of a row of tabs: every view, to bring it here.
     fn add_popup(&mut self, ui: &mut egui::Ui, path: egui_dock::NodePath) {
         ui.set_min_width(230.0);
-        ui.label(egui::RichText::new(tr("Bring a view here")).small().color(tokens().text_dim));
+        widgets::menu_note(ui, tr("Bring a view here"));
         for p in Pane::ALL {
             if widgets::menu_line(ui, None, tr(p.label()), "", true).on_hover_text(tr(p.explain())).clicked() {
                 self.out.push(Intent::DockPane(p, path));
@@ -1214,7 +1268,8 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
     }
 
     fn context_menu(&mut self, ui: &mut egui::Ui, tab: &mut Pane, _path: egui_dock::NodePath) {
-        ui.label(egui::RichText::new(tr("Drag a tab to move its view")).small().color(tokens().text_dim));
+        widgets::menu_room(ui);
+        widgets::menu_note(ui, tr("Drag a tab to move its view"));
         if ui.button(trf("Close {view}", &[("view", tr(tab.label()))])).clicked() {
             self.out.push(Intent::HidePane(*tab));
             ui.close();

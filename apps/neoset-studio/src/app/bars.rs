@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, RichText, Vec2, vec2};
+use eframe::egui::{self, Color32, RichText, vec2};
 use neodag::project::{LOOK, is_single, locate};
 
 use super::tour::Spot;
@@ -25,7 +25,8 @@ fn menu_item(ui: &mut egui::Ui, a: Action, enabled: bool, out: &mut Vec<Intent>)
 
 fn labelled_item(ui: &mut egui::Ui, a: Action, label: &str, enabled: bool, out: &mut Vec<Intent>) {
     let info = a.info();
-    let mut b = egui::Button::new(label);
+    // The gap is what keeps the longest name of a menu apart from its shortcut.
+    let mut b = egui::Button::new(label).gap(18.0);
     if let Some(s) = info.shortcut {
         b = b.shortcut_text(ui.ctx().format_shortcut(&s));
     }
@@ -78,14 +79,15 @@ impl Studio {
             widgets::bar_divider(ui);
             let mut w = self.workspace;
             let items = Workspace::ALL.map(|w| (w, tr(w.label()), tr(w.explain())));
+            let moved = workspace::is_rearranged(self.workspace, &self.layout);
+            let room = ui.available_width() - self.right_needs - if moved { 40.0 } else { 14.0 };
             let r = ui.scope(|ui| {
-                ui.set_max_width(400.0);
-                if widgets::segmented(ui, &items, &mut w) {
+                if widgets::segmented_or_menu(ui, &items, &mut w, room) {
                     out.push(Intent::Act(Action::Switch(w)));
                 }
             });
             self.spots.insert(Spot::Workspaces, r.response.rect.expand(4.0));
-            if workspace::is_rearranged(self.workspace, &self.layout)
+            if moved
                 && icons::button(ui, Icon::Reset, 22.0, tr("Put the views of this workspace back where they were"), Weight::Normal)
                     .clicked()
             {
@@ -116,18 +118,16 @@ impl Studio {
         }
         self.spots.insert(Spot::Keep, export.rect.union(save.response.rect).expand(4.0));
         let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
+        // What the box takes beyond the icon that stands in for it.
+        let mut spare = 0.0;
         if ui.available_width() > 420.0 {
-            let r = ui.add(
-                egui::Button::new(RichText::new(format!("       {}", tr("Find anything"))).color(t.text_dim))
-                    .shortcut_text(RichText::new(k).color(t.text_faint))
-                    .fill(t.field)
-                    .min_size(vec2(170.0, 24.0)),
-            );
-            let at = egui::Rect::from_center_size(egui::pos2(r.rect.left() + 13.0, r.rect.center().y), Vec2::splat(12.0));
-            icons::paint(ui.painter(), Icon::Search, at, t.text_faint);
+            ui.add_space(4.0);
+            let r = widgets::search_button(ui, tr("Find anything"), &k);
+            spare = r.rect.width() + 8.0 - 24.0;
             if r.on_hover_text(tr(Action::CommandPalette.info().help)).clicked() {
                 out.push(Intent::Act(Action::CommandPalette));
             }
+            ui.add_space(4.0);
         } else if icons::button(ui, Icon::Search, 24.0, &format!("{} ({k})", tr("Find anything")), Weight::Normal).clicked() {
             out.push(Intent::Act(Action::CommandPalette));
         }
@@ -146,10 +146,12 @@ impl Studio {
         };
         step(ui, Icon::Redo, Action::Redo, self.redo_label(), out);
         step(ui, Icon::Undo, Action::Undo, self.undo_label(), out);
+        self.right_needs = ui.min_rect().width() - spare;
         if ui.available_width() > 200.0 {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add_space(8.0);
                 ui.menu_button(RichText::new(&self.panels.picture.name).color(t.text_dim), |ui| {
+                    widgets::menu_room(ui);
                     menu_item(ui, Action::OpenImage, true, out);
                     ui.separator();
                     sample_items(ui, out);
@@ -194,9 +196,11 @@ impl Studio {
     fn menus(&self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
         let item = |ui: &mut egui::Ui, a: Action, out: &mut Vec<Intent>| menu_item(ui, a, self.can(a), out);
         ui.menu_button(tr("File"), |ui| {
+            widgets::menu_room(ui);
             item(ui, Action::OpenImage, out);
             item(ui, Action::Open, out);
             ui.menu_button(tr("Built-in Pictures"), |ui| {
+                widgets::menu_room(ui);
                 sample_items(ui, out);
             });
             ui.separator();
@@ -209,6 +213,7 @@ impl Studio {
             item(ui, Action::ExportPlugin, out);
         });
         ui.menu_button(tr("Edit"), |ui| {
+            widgets::menu_room(ui);
             let undo = self.undo_label().map_or_else(|| tr("Undo").to_owned(), |l| trf("Undo: {what}", &[("what", &l)]));
             let redo = self.redo_label().map_or_else(|| tr("Redo").to_owned(), |l| trf("Redo: {what}", &[("what", &l)]));
             labelled_item(ui, Action::Undo, undo.trim(), self.can(Action::Undo), out);
@@ -229,6 +234,7 @@ impl Studio {
             item(ui, Action::ResetLook, out);
         });
         ui.menu_button(tr("Library"), |ui| {
+            widgets::menu_room(ui);
             item(ui, Action::SavePreset, out);
             item(ui, Action::UpdatePreset, out);
             item(ui, Action::NewControl, out);
@@ -241,6 +247,7 @@ impl Studio {
             item(ui, Action::ExportPluginPack, out);
         });
         ui.menu_button(tr("View"), |ui| {
+            widgets::menu_room(ui);
             item(ui, Action::ToggleCompare, out);
             item(ui, Action::KeepLit, out);
             item(ui, Action::FitView, out);
@@ -259,6 +266,7 @@ impl Studio {
                 out.push(Intent::Act(Action::LiveHover));
             }
             ui.menu_button(tr("Interface Brightness"), |ui| {
+                widgets::menu_room(ui);
                 let now = theme::brightness();
                 for b in theme::Brightness::ALL {
                     if ui.radio(now == b, tr(b.label())).clicked() && now != b {
@@ -269,10 +277,12 @@ impl Studio {
             });
         });
         ui.menu_button(tr("Window"), |ui| {
+            widgets::menu_room(ui);
             for p in Pane::ALL {
                 let mut on = workspace::is_shown(&self.layout, p);
                 let k = Action::Show(p).info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
-                let r = ui.checkbox(&mut on, format!("{}   {k}", tr(p.label()))).on_hover_text(tr(p.explain()));
+                let words = (tr(p.label()), egui::Atom::grow(), RichText::new(k).color(tokens().text_dim));
+                let r = ui.checkbox(&mut on, words).on_hover_text(tr(p.explain()));
                 if r.changed() {
                     out.push(if on { Intent::ShowPane(p) } else { Intent::HidePane(p) });
                 }
@@ -291,6 +301,7 @@ impl Studio {
             item(ui, Action::ResetWorkspace, out);
         });
         ui.menu_button(tr("Help"), |ui| {
+            widgets::menu_room(ui);
             for a in [Action::StartScreen, Action::Tour, Action::Shortcuts, Action::About] {
                 item(ui, a, out);
             }

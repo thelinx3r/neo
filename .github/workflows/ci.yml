@@ -25,13 +25,18 @@ jobs:
       - name: Libraries the studio links against
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libgl1-mesa-dev libgtk-3-dev
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libgl1-mesa-dev libgtk-3-dev \
+            xvfb xdotool xclip
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test (engine, graph, plug-in, CLI and headless studio UI)
         run: cargo test --workspace
+      - name: The studio's real window pastes and copies
+        run: |
+          cargo build -p neoset-studio
+          xvfb-run -a -s "-screen 0 1700x1100x24" apps/neoset-studio/tests/window.sh target/debug/neoset-studio
       - name: Stock library is valid
         run: cargo run -p neoset-cli -- check
       - name: Generated reference is up to date

@@ -63,12 +63,22 @@ impl Provider {
     /// Whether `key` looks like one of this service's, to catch a mix-up before it is sent to the
     /// wrong one.
     pub fn fits(self, key: &str) -> bool {
-        let claude = key.starts_with("sk-ant-");
-        let google = key.starts_with("AIza") || key.starts_with("AQ.");
+        let of = Self::of(key);
         match self {
-            Provider::Claude => claude,
-            Provider::Gemini => !claude && !key.starts_with("sk-"),
-            Provider::Other => !claude && !google,
+            Provider::Claude => of == Some(Provider::Claude),
+            Provider::Gemini => of != Some(Provider::Claude) && !key.starts_with("sk-"),
+            Provider::Other => of.is_none(),
+        }
+    }
+
+    /// The service `key` was made for, where the key itself shows it.
+    pub fn of(key: &str) -> Option<Self> {
+        if key.starts_with("sk-ant-") {
+            Some(Provider::Claude)
+        } else if key.starts_with("AIza") || key.starts_with("AQ.") {
+            Some(Provider::Gemini)
+        } else {
+            None
         }
     }
 }

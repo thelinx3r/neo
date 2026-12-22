@@ -444,7 +444,7 @@ fn group(
         out.push(set_block(&it.path, BlockEdit { mode: Some(mode), ..BlockEdit::default() }));
     }
     let ink = if on { t.text } else { t.text_faint };
-    let x = r.left() + 25.0;
+    let x = tile.right() + 7.0;
     let label = if p.strength < 0.995 { format!("{name}  {:.0}%", p.strength * 100.0) } else { name.to_owned() };
     widgets::text_at(ui, pos2(x, head.center().y), &label, theme::semibold(12.5), ink, m.left() - x - 4.0);
     if it.inside.is_empty() {

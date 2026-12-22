@@ -248,18 +248,18 @@ fn options(ui: &mut Ui, st: &mut AgentState, id: u64, c: &Choosing, small: bool,
             out.push(Intent::Agent(Act::Take(id, i)));
         }
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if !small && st.stage != Some(id) && widgets::pill(ui, tr("Show Large")).clicked() {
             st.stage = Some(id);
         }
-        ui.add_enabled_ui(!st.is_busy(), |ui| {
-            let e = st.entry_want(id);
-            if let Some(want) = e.filter(|_| c.card.kind != Kind::Question)
-                && widgets::pill(ui, tr("Three More")).on_hover_text(tr("Three quite different ones")).clicked()
-            {
-                out.push(Intent::Agent(Act::Ask(want)));
-            }
-        });
+        if st.is_busy() {
+            ui.disable();
+        }
+        if let Some(want) = st.entry_want(id).filter(|_| c.card.kind != Kind::Question)
+            && widgets::pill(ui, tr("Three More")).on_hover_text(tr("Three quite different ones")).clicked()
+        {
+            out.push(Intent::Agent(Act::Ask(want)));
+        }
     });
 }
 
@@ -452,21 +452,23 @@ fn blocks(ui: &mut Ui, view: &View<'_>, paths: &[Vec<EdgeId>], out: &mut Vec<Int
 
 fn problem(ui: &mut Ui, st: &mut AgentState, f: &Failure, want: &Want, out: &mut Vec<Intent>) {
     let t = tokens();
-    ui.horizontal(|ui| {
+    ui.horizontal_top(|ui| {
         let (r, _) = ui.allocate_exact_size(vec2(4.0, 16.0), Sense::hover());
         ui.painter().rect_filled(r, 2.0, t.warning);
-        ui.label(RichText::new(trf("“{what}” did not work", &[("what", &want.said())])).font(theme::semibold(12.5)));
+        let text = trf("“{what}” did not work", &[("what", &want.said())]);
+        ui.add(egui::Label::new(RichText::new(text).font(theme::semibold(12.5))).wrap());
     });
     dim(ui, tr(&f.to_string()));
-    ui.horizontal(|ui| {
-        ui.add_enabled_ui(!st.is_busy(), |ui| {
-            if widgets::pill(ui, tr("Try Again")).clicked() {
-                out.push(Intent::Agent(Act::Ask(want.clone())));
-            }
-        });
+    ui.horizontal_wrapped(|ui| {
         let settings = matches!(f, Failure::BadKey | Failure::NoModel | Failure::NotAllowed | Failure::Limit | Failure::NoCredit);
         if settings && widgets::pill(ui, tr("NeoAgent Settings")).clicked() {
             st.settings = true;
+        }
+        if st.is_busy() {
+            ui.disable();
+        }
+        if widgets::pill(ui, tr("Try Again")).clicked() {
+            out.push(Intent::Agent(Act::Ask(want.clone())));
         }
     });
 }
@@ -492,7 +494,10 @@ fn panel(ui: &mut Ui, id: u64, p: &Panel, view: &View<'_>, out: &mut Vec<Intent>
         let pad = p.pad.and_then(|[x, y]| Some((x, value(x)?, y, value(y)?)));
         if let Some((x, vx, y, vy)) = pad {
             let side = (ui.available_width() * 0.42).clamp(110.0, 170.0);
-            ui.horizontal_top(|ui| {
+            // Beside the pad where there is room for a slider, else below it.
+            let below = ui.available_width() < side + 90.0;
+            let dir = if below { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Min) };
+            ui.with_layout(dir, |ui| {
                 pad_2d(ui, id, side, (&p.dials[x], vx), (&p.dials[y], vy), out);
                 ui.add_space(6.0);
                 ui.vertical(|ui| {
@@ -548,8 +553,10 @@ fn dial(ui: &mut Ui, d: &Dial, v: f64, out: &mut Vec<Intent>) {
     }
     let (low, _) = ui.allocate_exact_size(vec2(w, 13.0), Sense::hover());
     let font = FontId::proportional(10.0);
-    ui.painter().text(low.left_center(), Align2::LEFT_CENTER, &d.ends[0], font.clone(), t.text_faint);
-    ui.painter().text(low.right_center(), Align2::RIGHT_CENTER, &d.ends[1], font, t.text_faint);
+    let half = w / 2.0 - 4.0;
+    widgets::text_at(ui, low.left_center(), &d.ends[0], font.clone(), t.text_faint, half);
+    let g = widgets::fit_text(ui, &d.ends[1], font, t.text_faint, half);
+    ui.painter().galley(pos2(low.right() - g.size().x, low.center().y - g.size().y / 2.0), g, t.text_faint);
     ui.add_space(5.0);
 }
 

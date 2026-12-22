@@ -455,6 +455,111 @@ fn a_key_connects_to_a_service_and_is_written_nowhere() {
     }
 }
 
+/// What the window was asked to do in the last frame.
+fn asked(h: &Window) -> Vec<egui::ViewportCommand> {
+    h.output().viewport_output.values().flat_map(|v| v.commands.iter().cloned()).collect()
+}
+
+#[test]
+fn a_key_is_pasted_with_the_button_the_keys_or_the_menu() {
+    const CLAUDE: &str = "sk-ant-only-for-this-test";
+    const GEMINI: &str = "AIza-only-for-this-test";
+    let key = |h: &Window| h.state().neoagent().form.key.clone();
+    let mut h = window(blank());
+    // The button asks the system for what was copied; a key often comes with a line break.
+    h.get_by_role_and_label(Role::Button, "Paste").click();
+    let mut sent = false;
+    for _ in 0..4 {
+        h.run_steps(1);
+        sent |= asked(&h).contains(&egui::ViewportCommand::RequestPaste);
+    }
+    assert!(sent, "the button asks for the clipboard");
+    h.event(egui::Event::Paste(format!("  {CLAUDE}\n")));
+    h.run_steps(3);
+    assert_eq!(key(&h), CLAUDE);
+    // Again: what is pasted takes the place of what was there, and shows its own service.
+    h.get_by_role_and_label(Role::Button, "Paste").click();
+    h.run_steps(2);
+    h.event(egui::Event::Paste(GEMINI.into()));
+    h.run_steps(3);
+    assert_eq!(key(&h), GEMINI);
+    assert_eq!(h.state().neoagent().form.provider, neoagent::connect::Provider::Gemini);
+    // With the cursor in the field, and in no field at all.
+    h.get_by_label("Paste the key here").focus();
+    h.run_steps(2);
+    press(&mut h, CTRL, egui::Key::A);
+    h.event(egui::Event::Paste(CLAUDE.into()));
+    h.run_steps(3);
+    assert_eq!(key(&h), CLAUDE);
+    assert_eq!(h.state().neoagent().form.provider, neoagent::connect::Provider::Claude);
+    let mut h = window(blank());
+    h.event(egui::Event::Paste(CLAUDE.into()));
+    h.run_steps(3);
+    assert_eq!(key(&h), CLAUDE, "there is only one thing to paste here");
+}
+
+#[test]
+fn pasting_nothing_says_so() {
+    let mut h = window(blank());
+    h.get_by_role_and_label(Role::Button, "Paste").click();
+    h.run_steps(40);
+    assert!(h.state().neoagent().form.problem.as_ref().is_some_and(|p| p.contains("no key to paste")));
+    h.event(egui::Event::Paste("sk-ant-only-for-this-test".into()));
+    h.run_steps(3);
+    assert_eq!(h.state().neoagent().form.problem, None);
+}
+
+#[test]
+fn a_key_can_be_pasted_from_the_menu_but_not_copied() {
+    let mut h = window(blank());
+    h.event(egui::Event::Paste("sk-ant-only-for-this-test".into()));
+    h.run_steps(2);
+    let at = h.get_by_label("Paste the key here").rect().center();
+    let press_right = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: NONE };
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(1);
+    for pressed in [true, false] {
+        h.event(press_right(pressed));
+        h.run_steps(2);
+    }
+    assert!(h.get_by_role_and_label(Role::Button, "Copy").accesskit_node().is_disabled(), "a key is a secret");
+    // One is the button beside the field, the other the line of the menu.
+    assert_eq!(h.get_all_by_role_and_label(Role::Button, "Paste").count(), 2);
+}
+
+#[test]
+fn nothing_of_neoagent_is_cut_off_in_a_small_window() {
+    for size in [egui::vec2(960.0, 640.0), egui::vec2(1207.0, 743.0), egui::vec2(1600.0, 1000.0)] {
+        let mut h = window(open("l.cyber_neon"));
+        h.set_size(size);
+        for name in ["Claude", "Gemini", "Other"] {
+            h.get_by_role_and_label(Role::RadioButton, name).click();
+            h.run_steps(4);
+            assert!(!h.state().spilled().contains(&Pane::Agent), "{name} at {size:?}");
+        }
+        let mut a = agent(open("l.cyber_neon"));
+        a.h.set_size(size);
+        a.h.run_steps(4);
+        assert!(!a.h.state().spilled().contains(&Pane::Agent), "connected, at {size:?}");
+        a.h.state_mut().select_first();
+        a.h.run_steps(4);
+        assert!(!a.h.state().spilled().contains(&Pane::Agent), "connected, about one block, at {size:?}");
+        a.h.get_by_role_and_label(Role::Button, "NeoAgent settings: model, spending, what it remembers").click();
+        a.h.run_steps(4);
+        assert!(!a.h.state().spilled().contains(&Pane::Agent), "its settings, at {size:?}");
+        // Every kind of card.
+        let mut a = agent(blank());
+        a.h.set_size(size);
+        a.h.run_steps(4);
+        let long = "a long wish that says a lot about the light, the colors and the mood of this photo";
+        for (what, replies) in [("a problem", Vec::new()), ("controls", late_summer()), ("directions", directions())] {
+            a.ask(long, replies);
+            a.h.run_steps(4);
+            assert!(!a.h.state().spilled().contains(&Pane::Agent), "{what}, at {size:?}");
+        }
+    }
+}
+
 /// A folder of its own for one test, gone afterwards.
 struct Folder(PathBuf);
 

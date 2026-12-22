@@ -4,7 +4,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke,
 use neoagent::connect::Provider;
 use neoagent::cost;
 
-use super::{Act, AgentState, Link, Want, art, cards, ideas, popup};
+use super::{Act, AgentState, Form, Link, Want, art, cards, ideas, popup};
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
 use crate::panels::{Intent, ThumbKey, View, want_thumb};
@@ -49,11 +49,6 @@ fn header(ui: &mut Ui, st: &mut AgentState) {
         ui.spacing_mut().item_spacing.x = 6.0;
         let (r, _) = ui.allocate_exact_size(vec2(18.0, 22.0), Sense::hover());
         art::star(ui, r.center(), 8.0, st.is_busy());
-        let w = ui.available_width() - 130.0;
-        ui.allocate_ui(vec2(w.max(40.0), 22.0), |ui| {
-            let name = RichText::new(st.store.model_name()).size(11.5).color(t.text_dim);
-            ui.add(egui::Label::new(name).truncate()).on_hover_text(tr("The model NeoAgent thinks with"));
-        });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let weight = if st.settings { Weight::On } else { Weight::Normal };
             if icons::button(ui, Icon::Cog, 22.0, tr("NeoAgent settings: model, spending, what it remembers"), weight).clicked() {
@@ -69,6 +64,10 @@ fn header(ui: &mut Ui, st: &mut AgentState) {
             r.on_hover_text(tr(
                 "About what NeoAgent has cost you this month, reckoned from the service's public prices. The service's own bill is what counts.",
             ));
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let name = RichText::new(st.store.model_name()).size(11.5).color(t.text_dim);
+                ui.add(egui::Label::new(name).truncate()).on_hover_text(tr("The model NeoAgent thinks with"));
+            });
         });
     });
 }
@@ -96,8 +95,10 @@ fn composer(ui: &mut Ui, st: &mut AgentState, view: &View<'_>, out: &mut Vec<Int
         if let Some(text) = popup::ask_box(ui, &mut st.text, &hint, focus) {
             out.push(Intent::Agent(Act::Ask(Want::change(&text, block.clone()))));
         }
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
+        // In a narrow view the reference picture gets a line of its own.
+        let narrow = ui.available_width() < 300.0;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(5.0, 5.0);
             if view.sel.path.is_empty() || !view.sel.more.is_empty() {
                 ui.label(RichText::new(tr("About the whole picture")).size(11.0).color(t.text_faint));
             } else {
@@ -109,31 +110,33 @@ fn composer(ui: &mut Ui, st: &mut AgentState, view: &View<'_>, out: &mut Vec<Int
                     st.whole = true;
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut drop = false;
-                match &st.reference {
-                    Some((name, _, pic)) => {
-                        if icons::button(ui, Icon::Close, 18.0, tr("Take the reference picture away"), Weight::Normal).clicked() {
-                            drop = true;
-                        }
-                        let (r, resp) = ui.allocate_exact_size(vec2(34.0, 22.0), Sense::hover());
-                        widgets::cover(ui.painter(), pic.tex(ui.ctx()), r, 4, Color32::WHITE);
-                        art::ring(ui.painter(), r, 4.0, 1.0, 0.1, 1.0);
-                        resp.on_hover_text(trf("In the style of {name}: its colors, light and mood, not what is in it", &[("name", name)]));
-                    }
-                    None => {
-                        let tip = tr("Give it a picture whose colors, light and mood you like");
-                        if icons::worded(ui, Icon::Picture, tr("Like this picture"), tip, false).clicked() {
-                            out.push(Intent::Agent(Act::PickReference));
-                        }
-                    }
-                }
-                if drop {
-                    st.reference = None;
-                }
-            });
+            if !narrow {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| reference(ui, st, out));
+            }
         });
+        if narrow {
+            ui.horizontal(|ui| reference(ui, st, out));
+        }
     });
+}
+
+/// The picture whose style it should go by, or the way to give it one.
+fn reference(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
+    let Some((name, _, pic)) = &st.reference else {
+        let tip = tr("Give it a picture whose colors, light and mood you like");
+        if icons::worded(ui, Icon::Picture, tr("Like this picture"), tip, false).clicked() {
+            out.push(Intent::Agent(Act::PickReference));
+        }
+        return;
+    };
+    let away = icons::button(ui, Icon::Close, 18.0, tr("Take the reference picture away"), Weight::Normal).clicked();
+    let (r, resp) = ui.allocate_exact_size(vec2(34.0, 22.0), Sense::hover());
+    widgets::cover(ui.painter(), pic.tex(ui.ctx()), r, 4, Color32::WHITE);
+    art::ring(ui.painter(), r, 4.0, 1.0, 0.1, 1.0);
+    resp.on_hover_text(trf("In the style of {name}: its colors, light and mood, not what is in it", &[("name", name)]));
+    if away {
+        st.reference = None;
+    }
 }
 
 /// While it works, for those who look here rather than at the picture.
@@ -220,7 +223,9 @@ fn connect(ui: &mut Ui, st: &mut AgentState, view: &View<'_>, out: &mut Vec<Inte
     ui.horizontal(|ui| {
         let (r, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
         art::star(ui, r.center(), 11.0, st.link == Link::Checking);
-        ui.label(RichText::new(tr("Tell your photo what to become")).font(theme::semibold(16.0)));
+        // Wrapped: a line that does not would make the whole view wider than its place, and put the
+        // ends of everything below it out of sight.
+        ui.add(egui::Label::new(RichText::new(tr("Tell your photo what to become")).font(theme::semibold(16.0))).wrap());
     });
     ui.add(
         egui::Label::new(
@@ -232,16 +237,24 @@ fn connect(ui: &mut Ui, st: &mut AgentState, view: &View<'_>, out: &mut Vec<Inte
         )
         .wrap(),
     );
-    example(ui, st, view, out);
-    ui.add_space(2.0);
-    ui.label(RichText::new(tr("It thinks with an AI service of your choice")).font(theme::semibold(13.0)));
+    // In a low view the way in comes first, so that all of it can be seen at once.
+    let low = ui.clip_rect().height() < 540.0;
+    if !low {
+        example(ui, st, view, out);
+        ui.add_space(2.0);
+    }
+    ui.add(egui::Label::new(RichText::new(tr("It thinks with an AI service of your choice")).font(theme::semibold(13.0))).wrap());
     let busy = st.link == Link::Checking;
     ui.add_enabled_ui(!busy, |ui| form(ui, st, out));
     if busy {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.label(RichText::new(tr("Checking the key and what it can use…")).color(t.text_dim));
+            ui.add(egui::Label::new(RichText::new(tr("Checking the key and what it can use…")).color(t.text_dim)).truncate());
         });
+    }
+    if low {
+        ui.add_space(8.0);
+        example(ui, st, view, out);
     }
     ui.add_space(12.0);
 }
@@ -280,9 +293,35 @@ fn example(ui: &mut Ui, st: &AgentState, view: &View<'_>, out: &mut Vec<Intent>)
     ui.add(egui::Label::new(RichText::new(text).size(11.0).color(t.text_faint)).wrap());
 }
 
+/// How many frames the clipboard gets to answer the Paste button.
+const PATIENCE: u8 = 20;
+
+/// What was pasted for the key field: with the Paste button, or with the keys while the cursor is
+/// in no text field at all, as there is only one thing here to paste.
+fn pasted(ui: &Ui, f: &mut Form) {
+    let asked = f.pasting.is_some();
+    if ui.is_enabled() && (asked || !ui.ctx().text_edit_focused()) {
+        let text = ui.input_mut(|i| {
+            let at = i.events.iter().position(|e| matches!(e, egui::Event::Paste(_) | egui::Event::PasteImage(_)))?;
+            Some(if let egui::Event::Paste(text) = i.events.remove(at) { text } else { String::new() })
+        });
+        if let Some(text) = text {
+            f.paste(&text);
+        }
+    }
+    if let Some(n) = f.pasting {
+        f.pasting = Some(n + 1);
+        if n >= PATIENCE {
+            f.paste("");
+        }
+        ui.ctx().request_repaint();
+    }
+}
+
 fn form(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
     let t = tokens();
     let f = &mut st.form;
+    pasted(ui, f);
     let items = [
         (Provider::Claude, tr("Claude"), tr("Anthropic's models")),
         (Provider::Gemini, tr("Gemini"), tr("Google's models")),
@@ -306,7 +345,7 @@ fn form(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
             if widgets::pill(ui, tr("Get a Key…")).on_hover_text(page).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(page));
             }
-            ui.label(RichText::new(tr("opens in your browser")).size(11.0).color(t.text_faint));
+            ui.add(egui::Label::new(RichText::new(tr("opens in your browser")).size(11.0).color(t.text_faint)).truncate());
         });
     } else {
         ui.horizontal(|ui| {
@@ -317,7 +356,17 @@ fn form(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
     let mut enter = false;
     ui.horizontal(|ui| {
         step(ui, 2);
-        enter = field(ui, &mut f.key, tr("Paste the key here"), true);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::pill(ui, tr("Paste")).on_hover_text(tr("Put in the key you copied")).clicked() {
+                f.pasting = Some(0);
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+            }
+            let before = f.key.len();
+            enter = field(ui, &mut f.key, tr("Paste the key here"), true);
+            if f.key.len() != before {
+                f.changed();
+            }
+        });
     });
     if f.provider == Provider::Other {
         ui.horizontal(|ui| {
@@ -327,6 +376,7 @@ fn form(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
     }
     ui.horizontal(|ui| {
         ui.add_space(26.0);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         let mut keep = !f.forget;
         let tip = tr("In this computer's own password store. It is never written into your projects, presets or settings.");
         if ui.checkbox(&mut keep, tr("Keep the key on this computer")).on_hover_text(tip).changed() {
@@ -363,6 +413,7 @@ fn field(ui: &mut Ui, text: &mut String, hint: &str, secret: bool) -> bool {
         .margin(egui::Margin::symmetric(8, 5));
     let r = ui.add_sized([ui.available_width(), 26.0], edit);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, hint));
+    widgets::edit_menu(ui, &r, text, secret);
     r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
@@ -377,6 +428,7 @@ fn settings(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
     };
     widgets::heading(ui, tr("Model"));
     egui::ComboBox::from_id_salt("agent-model").width(ui.available_width() - 8.0).selected_text(st.store.model_name()).show_ui(ui, |ui| {
+        widgets::menu_room(ui);
         for o in &st.store.offers {
             let mut text = o.name.clone();
             if o.rank == Some(0) {
@@ -411,7 +463,7 @@ fn settings(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
     let n = st.store.ledger.requests.get(&month).copied().unwrap_or(0);
     quiet(ui, &trf("About {cost} this month, for {n} requests", &[("cost", &cost::dollars(st.store.spent())), ("n", &n.to_string())]));
     let mut limited = st.store.ledger.limit.is_some();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if widgets::switch(ui, &mut limited, tr("Monthly limit")).changed() {
             st.store.ledger.limit = limited.then_some(5.0);
             st.changed = true;
@@ -427,7 +479,7 @@ fn settings(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
 
     ui.add_space(8.0);
     widgets::heading(ui, tr("How it behaves"));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if widgets::switch(ui, &mut st.store.suggests, tr("Suggest things by itself")).changed() {
             st.changed = true;
         }
@@ -437,7 +489,7 @@ fn settings(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
         ui,
         tr("After you have changed a few things and paused, it looks at the picture and offers one idea. Each costs a small request."),
     );
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if widgets::switch(ui, &mut st.store.photos, tr("Always show it my photos")).changed() {
             st.changed = true;
         }
@@ -446,7 +498,7 @@ fn settings(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
     quiet(ui, tr("Otherwise it asks once for each photo. It gets a small copy, never the file itself."));
 
     ui.add_space(8.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         widgets::heading(ui, tr("What it knows of your taste"));
         if !st.store.taste.is_empty() && widgets::pill(ui, tr("Forget All")).clicked() {
             st.store.taste.clear();
@@ -479,7 +531,7 @@ fn settings(ui: &mut Ui, st: &mut AgentState, out: &mut Vec<Intent>) {
         None => tr("A demonstration, without a service.").to_owned(),
     };
     quiet(ui, &who);
-    if widgets::pill(ui, tr("Disconnect and Forget the Key")).clicked() {
+    if widgets::pill(ui, tr("Forget This Key")).on_hover_text(tr("Disconnects NeoAgent and takes the key off this computer")).clicked() {
         out.push(Intent::Agent(Act::Disconnect));
     }
     ui.add_space(6.0);

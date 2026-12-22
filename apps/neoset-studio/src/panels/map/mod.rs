@@ -413,6 +413,7 @@ fn filters(ui: &mut Ui, st: &mut MapState) {
         let filter = icons::worded(ui, Icon::Filter, tr("Filter"), tr("Show only some kinds, families, or your own"), on);
         egui::Popup::menu(&filter).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| filter_menu(ui, st));
         egui::ComboBox::from_id_salt("order").width(132.0).selected_text(tr(st.order.label())).show_ui(ui, |ui| {
+            widgets::menu_room(ui);
             for o in Order::ALL.into_iter().filter(|o| *o != Order::Mine || st.shape == Shape::All) {
                 ui.selectable_value(&mut st.order, o, tr(o.label()));
             }

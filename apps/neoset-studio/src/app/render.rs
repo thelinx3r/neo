@@ -402,11 +402,7 @@ impl Studio {
             Peek::Item(id) => g.node(id).map(|n| tr(&n.name).to_owned()).unwrap_or_default(),
             Peek::Adding(id) => g.node(id).map(|n| trf("With {name} added", &[("name", tr(&n.name))])).unwrap_or_default(),
             Peek::Version(v) => self.doc.history.get(*v).map(crate::history::Version::title).unwrap_or_default(),
-            Peek::Without(path) => {
-                let on = project::locate(g, path).is_some_and(|x| x.edge.enabled);
-                let name = crate::doc::block_title(g, path);
-                if on { trf("Without {name}", &[("name", &name)]) } else { trf("With {name}", &[("name", &name)]) }
-            }
+            Peek::Without(path) => trf("Without {name}", &[("name", &crate::doc::block_title(g, path))]),
             Peek::Look(s) => s.name.clone(),
             Peek::Lit(path) => trf("What {name} changes", &[("name", &crate::doc::block_title(g, path))]),
         }

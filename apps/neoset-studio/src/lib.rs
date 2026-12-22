@@ -26,4 +26,4 @@ pub mod theme;
 pub mod widgets;
 pub mod workspace;
 
-pub use app::{Options, Studio};
+pub use app::{FileQuestion, Options, Studio};

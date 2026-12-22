@@ -288,7 +288,8 @@ pub fn apply(ctx: &egui::Context, b: Brightness) {
         s.spacing.icon_width = 14.0;
         s.visuals.indent_has_left_vline = false;
         s.interaction.tooltip_delay = 0.35;
-        // Thin scroll bars over the content, always visible where the list is.
+        // Thin scroll bars, always visible where the list is. They keep as much room as they fill
+        // when pointed at: anything less, and they lie over the buttons at the end of each line.
         let mut scroll = egui::style::ScrollStyle::thin();
         scroll.foreground_color = true;
         scroll.dormant_handle_opacity = 0.3;
@@ -296,6 +297,8 @@ pub fn apply(ctx: &egui::Context, b: Brightness) {
         scroll.interact_handle_opacity = 1.0;
         scroll.interact_background_opacity = 0.4;
         scroll.floating_width = 4.0;
+        scroll.bar_width = 8.0;
+        scroll.floating_allocated_width = 10.0;
         s.spacing.scroll = scroll;
         s.spacing.tooltip_width = 280.0;
     });
@@ -315,6 +318,14 @@ mod tests {
             assert_eq!(Brightness::from_key(b.key()), Some(b));
         }
         assert_eq!(Brightness::from_key("no such"), None);
+    }
+
+    #[test]
+    fn a_scroll_bar_never_lies_over_what_it_scrolls() {
+        let ctx = egui::Context::default();
+        apply(&ctx, Brightness::MediumGray);
+        let bar = ctx.global_style().spacing.scroll;
+        assert!(bar.floating && bar.allocated_width() >= bar.bar_width, "the last buttons of each line would be under it");
     }
 
     #[test]

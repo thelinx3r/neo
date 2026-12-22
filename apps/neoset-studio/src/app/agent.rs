@@ -12,7 +12,7 @@ use neoagent::session::Wish;
 use neodag::project::{self, LOOK};
 use neodag::{Command, Node, merge};
 
-use super::{Studio, Tone, dialogs, files, view};
+use super::{FileQuestion, Studio, Tone, dialogs, files, view};
 use crate::agent::{Act, Body, Choosing, Finished, Link, Made, Pic, Want, art, popup};
 use crate::i18n::{tr, trf};
 use crate::panels::Intent;
@@ -61,14 +61,14 @@ impl Studio {
     }
 
     fn pick_reference(&mut self) {
-        let Some(p) = rfd::FileDialog::new().add_filter(tr("Pictures"), &files::PICTURES).pick_file() else { return };
-        match files::read_picture(&p) {
+        let window = rfd::FileDialog::new().add_filter(tr("Pictures"), &files::PICTURES);
+        self.ask_file(FileQuestion::Open, window, |s, _, p| match files::read_picture(&p) {
             Ok(img) => {
                 let img = Arc::new(img.downscale(900));
-                self.panels.agent.reference = Some((files::file_name(&p), Arc::clone(&img), Pic::new(img)));
+                s.panels.agent.reference = Some((files::file_name(&p), Arc::clone(&img), Pic::new(img)));
             }
-            Err(e) => self.notify(Tone::Problem, e),
-        }
+            Err(e) => s.notify(Tone::Problem, e),
+        });
     }
 
     fn ask_agent(&mut self, ctx: &egui::Context, want: Want) {
