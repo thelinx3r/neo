@@ -57,6 +57,7 @@ pub enum Action {
     FocusSearch,
     CommandPalette,
     StartScreen,
+    Tour,
     Shortcuts,
     About,
 }
@@ -82,7 +83,7 @@ const fn key(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
 }
 
 impl Action {
-    pub const ALL: [Action; 59] = [
+    pub const ALL: [Action; 60] = [
         Action::NewLook,
         Action::Open,
         Action::SaveProject,
@@ -140,6 +141,7 @@ impl Action {
         Action::FocusSearch,
         Action::CommandPalette,
         Action::StartScreen,
+        Action::Tour,
         Action::Shortcuts,
         Action::About,
     ];
@@ -315,6 +317,9 @@ impl Action {
                 ("neoset.studio.palette", "Find Anything…", "Run any action or open any preset by typing", key(CMD, Key::K))
             }
             Action::StartScreen => ("neoset.studio.start", "Start Screen", "Ways to begin", None),
+            Action::Tour => {
+                ("neoset.studio.tour", "Show Me Around", "A short tour of the window, with something small to try at each stop", None)
+            }
             Action::Shortcuts => ("neoset.studio.shortcuts", "Keyboard and Mouse", "Every shortcut on one page", key(NONE, Key::F1)),
             Action::About => ("neoset.studio.about", "About NeoSet", "Version and credits", None),
         };

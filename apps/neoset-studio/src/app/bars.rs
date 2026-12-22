@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, RichText, Vec2, vec2};
 use neodag::project::{LOOK, is_single, locate};
 
+use super::tour::Spot;
 use super::{Studio, Tone};
 use crate::actions::Action;
 use crate::i18n::{tr, trf};
@@ -59,12 +60,13 @@ impl Studio {
             widgets::bar_divider(ui);
             let mut w = self.workspace;
             let items = Workspace::ALL.map(|w| (w, tr(w.label()), tr(w.explain())));
-            ui.scope(|ui| {
+            let r = ui.scope(|ui| {
                 ui.set_max_width(260.0);
                 if widgets::segmented(ui, &items, &mut w) {
                     out.push(Intent::Act(Action::Switch(w)));
                 }
             });
+            self.spots.insert(Spot::Workspaces, r.response.rect.expand(4.0));
             if workspace::is_rearranged(self.workspace, &self.layout)
                 && icons::button(ui, Icon::Reset, 22.0, tr("Put the views of this workspace back where they were"), Weight::Normal)
                     .clicked()
@@ -75,18 +77,20 @@ impl Studio {
         });
     }
 
-    fn top_right(&self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+    fn top_right(&mut self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
         let t = tokens();
         ui.spacing_mut().item_spacing.x = 6.0;
-        if widgets::pill_primary(ui, tr("Export Picture…")).on_hover_text(tr(Action::ExportPng.info().help)).clicked() {
+        let export = widgets::pill_primary(ui, tr("Export Picture…")).on_hover_text(tr(Action::ExportPng.info().help));
+        if export.clicked() {
             out.push(Intent::Act(Action::ExportPng));
         }
         let blank = self.doc.look().node(LOOK).is_none_or(|n| n.inputs().is_empty());
-        ui.add_enabled_ui(!blank, |ui| {
+        let save = ui.add_enabled_ui(!blank, |ui| {
             if widgets::pill(ui, tr("Save as Preset…")).on_hover_text(tr(Action::SavePreset.info().help)).clicked() {
                 out.push(Intent::Act(Action::SavePreset));
             }
         });
+        self.spots.insert(Spot::Keep, export.rect.union(save.response.rect).expand(4.0));
         if ui.available_width() > 420.0 {
             let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
             let r = ui.add(
@@ -243,7 +247,7 @@ impl Studio {
             item(ui, Action::ResetWorkspace, out);
         });
         ui.menu_button(tr("Help"), |ui| {
-            for a in [Action::StartScreen, Action::Shortcuts, Action::About] {
+            for a in [Action::StartScreen, Action::Tour, Action::Shortcuts, Action::About] {
                 item(ui, a, out);
             }
         });
