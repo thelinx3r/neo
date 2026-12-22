@@ -23,7 +23,7 @@ use neodag::graph::{Node, Origin};
 use neodag::{Graph, Params, project};
 use neofx::{Ctx, Image, RenderError, Renderer};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// What went wrong.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,25 +63,84 @@ impl From<RenderError> for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// How someone who waits for a grid follows the work on it, and gives it up.
+#[derive(Clone, Copy)]
+pub struct Watch<'a> {
+    /// Set once the work is no longer wanted.
+    pub stop: &'a AtomicBool,
+    /// Told how much is done (`0..=1`), and the picture that was just tried, if there is one.
+    /// Called from several threads.
+    pub tell: &'a (dyn Fn(f32, Option<&Image>) + Sync),
+}
+
+impl std::fmt::Debug for Watch<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Watch").field("stop", &self.stop).finish_non_exhaustive()
+    }
+}
+
+impl<'a> Watch<'a> {
+    /// Only for giving up.
+    pub fn quiet(stop: &'a AtomicBool) -> Self {
+        Self { stop, tell: &|_, _| {} }
+    }
+}
+
+/// Counts the parts of a piece of work as they are done.
+pub(crate) struct Count<'a> {
+    watch: Watch<'a>,
+    all: usize,
+    done: AtomicUsize,
+}
+
+impl<'a> Count<'a> {
+    pub(crate) fn new(watch: Watch<'a>, all: usize) -> Self {
+        Self { watch, all, done: AtomicUsize::new(0) }
+    }
+
+    /// One more is done, with this picture.
+    pub(crate) fn one(&self, tried: Option<&Image>) {
+        let done = self.done.fetch_add(1, Ordering::Relaxed) + 1;
+        (self.watch.tell)((done as f32 / self.all.max(1) as f32).min(1.0), tried);
+    }
+}
+
+/// A small picture as a screen shows it: what a look was judged by, and something to see until its
+/// real picture is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rough {
+    pub width: usize,
+    pub height: usize,
+    /// Four bytes a pixel.
+    pub rgba: Vec<u8>,
+}
+
+impl From<&Image> for Rough {
+    fn from(p: &Image) -> Self {
+        Self { width: p.width, height: p.height, rgba: p.to_rgba8() }
+    }
+}
+
 /// The picture a project's look makes of `photo`.
 pub fn picture(look: &Graph, photo: &Arc<Image>, renderer: &mut Renderer) -> Result<Arc<Image>> {
-    Ok(renderer.render(look, project::OUT, &Params::default(), photo, &Ctx::look(photo))?)
+    picture_of(look, project::OUT, photo, renderer)
 }
 
 /// The picture the node `id` makes of `photo`, at its default settings.
 pub fn picture_of(g: &Graph, id: &str, photo: &Arc<Image>, renderer: &mut Renderer) -> Result<Arc<Image>> {
-    Ok(renderer.render(g, id, &Params::default(), photo, &Ctx::look(photo))?)
+    Ok(renderer.render_safely(g, id, &Params::default(), photo, &Ctx::look(photo))?)
 }
 
-/// Renders many looks of one photo at once, handing over each picture (with its place in `looks`) as
-/// soon as it is there. A look that fails is left out.
-pub fn pictures(looks: &[Arc<Graph>], photo: &Arc<Image>, stop: &AtomicBool, done: impl Fn(usize, Arc<Image>) + Sync) -> Result<()> {
+/// Renders many looks of one photo at once, handing over each picture (with its place in `looks`),
+/// or why there is none, as soon as that is known.
+pub fn pictures(
+    looks: &[Arc<Graph>],
+    photo: &Arc<Image>,
+    stop: &AtomicBool,
+    done: impl Fn(usize, Result<Arc<Image>>) + Sync,
+) -> Result<()> {
     let all: Vec<(usize, &Arc<Graph>)> = looks.iter().enumerate().collect();
-    each(&all, stop, |r, (i, look)| {
-        if let Ok(p) = picture(look, photo, r) {
-            done(*i, p);
-        }
-    })?;
+    each(&all, stop, |r, (i, look)| done(*i, picture(look, photo, r)))?;
     Ok(())
 }
 
@@ -128,6 +187,21 @@ mod tests {
     /// The presets of a library, by id.
     pub fn ids(g: &Graph) -> Vec<String> {
         presets(g).map(|n| n.id.clone()).collect()
+    }
+
+    #[test]
+    fn a_look_that_cannot_be_drawn_says_so_and_leaves_the_others_alone() {
+        let g = neodag::stock::graph().expect("stock");
+        let mut lib = project::library(&g);
+        project::open(&mut lib, &ids(&g)[0]).expect("open");
+        let good = Arc::new(project::extract(&lib));
+        let looks = [Arc::clone(&good), Arc::new(Graph::default()), good];
+        let done = std::sync::Mutex::new([None; 3]);
+        pictures(&looks, &photo(64), &AtomicBool::new(false), |i, p| {
+            done.lock().expect("done")[i] = Some(p.is_ok());
+        })
+        .expect("pictures");
+        assert_eq!(done.into_inner().expect("done"), [Some(true), Some(false), Some(true)]);
     }
 
     /// Mean difference of two pictures.

@@ -6,6 +6,7 @@
 //! before it in a chain come straight from the cache.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use neodag::hash::Fnv;
@@ -26,6 +27,8 @@ pub enum RenderError {
     TooDeep,
     /// The caller called it off (see [`Renderer::stopped_by`]).
     Stopped,
+    /// An operation crashed (see [`Renderer::render_safely`]).
+    Crashed,
 }
 
 impl std::fmt::Display for RenderError {
@@ -35,6 +38,7 @@ impl std::fmt::Display for RenderError {
             RenderError::NoKernel(op) => write!(f, "no kernel for operation {op:?}"),
             RenderError::TooDeep => write!(f, "the graph is too deep to render"),
             RenderError::Stopped => write!(f, "the render was called off"),
+            RenderError::Crashed => write!(f, "the picture could not be drawn"),
         }
     }
 }
@@ -125,6 +129,24 @@ impl Renderer {
     /// values; missing keys take their defaults) onto `input`.
     pub fn render(&mut self, graph: &Graph, id: &str, values: &Params, input: &Arc<Image>, ctx: &Ctx) -> Result<Arc<Image>, RenderError> {
         self.render_hashed(graph, &structure_hashes_of(graph, id), id, values, input, ctx)
+    }
+
+    /// [`Renderer::render`] for a worker that has more to do: should an operation crash, that is an
+    /// error like any other, and the renderer can go on with the next picture.
+    pub fn render_safely(
+        &mut self,
+        graph: &Graph,
+        id: &str,
+        values: &Params,
+        input: &Arc<Image>,
+        ctx: &Ctx,
+    ) -> Result<Arc<Image>, RenderError> {
+        let drawn = catch_unwind(AssertUnwindSafe(|| self.render(graph, id, values, input, ctx)));
+        drawn.unwrap_or_else(|_| {
+            self.clear();
+            self.in_lattice = false;
+            Err(RenderError::Crashed)
+        })
     }
 
     /// [`Renderer::render`] with the graph's [`structure_hashes`] computed once by the caller (for

@@ -264,9 +264,11 @@ impl Studio {
             return None;
         }
         let worth = self.look_needs_subject() || self.subject.editing;
+        // Its pictures wait for the subject.
+        let exploring = workspace::is_in_front(&self.layout, Pane::Explore);
         match f.have {
             // Always the instant one first: something to see at once.
-            None => (worth || f.needed || f.asked || f.opened.elapsed() > CALM).then_some(Method::Instant),
+            None => (worth || exploring || f.needed || f.asked || f.opened.elapsed() > CALM).then_some(Method::Instant),
             Some(m) => Some(self.best_finder()).filter(|b| *b != m && worth),
         }
     }
