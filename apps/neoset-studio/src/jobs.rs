@@ -1,17 +1,19 @@
-//! Work done away from the interface thread: the live preview, library thumbnails, NeoAgent,
-//! and exports. The interface never waits on any of it; each worker keeps only the newest
-//! request, so dragging a slider renders the latest value, not a queue of old ones.
+//! Work done away from the interface thread: the picture, the small pictures, how much each block
+//! changes, and exports. The interface never waits on any of it; the renderer keeps only the
+//! newest request, so dragging a slider renders the latest value, not a queue of old ones.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use neoagent::{Agent, Proposal};
+use neodag::project::{self, OUT};
 use neodag::{Graph, NodeId, Params};
 use neofx::{Ctx, Image, Renderer};
+
+use crate::panels::{Path, ThumbKey};
 
 /// Locks a mutex, carrying on with the data if a worker panicked while holding it.
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -46,7 +48,7 @@ impl<T> Latest<T> {
     }
 }
 
-/// What to render for the preview.
+/// What to render for the picture.
 #[derive(Clone, Debug)]
 pub struct PreviewJob {
     pub graph: Arc<Graph>,
@@ -54,21 +56,22 @@ pub struct PreviewJob {
     pub source: Arc<Image>,
     /// Preview pixels per length unit (see `neofx::look_scale`).
     pub scale: f32,
+    /// The look without one block: the picture then shows what that block changes, lit up.
+    pub without: Option<Arc<Graph>>,
     /// Identifies the request, so a finished render can be matched to what is on screen.
     pub key: u64,
 }
 
-/// A finished preview.
+/// A finished picture.
 #[derive(Debug)]
 pub struct PreviewResult {
     pub key: u64,
-    pub node: NodeId,
     pub image: Result<Arc<Image>, String>,
     pub took: Duration,
 }
 
-/// The live preview's renderer, on its own thread with a cache, so a change to a high node
-/// re-renders only what changed below it.
+/// The picture's renderer, on its own thread with a cache, so a change renders only what comes
+/// after it.
 #[derive(Debug)]
 pub struct Previewer {
     jobs: Arc<Latest<PreviewJob>>,
@@ -77,20 +80,26 @@ pub struct Previewer {
 }
 
 impl Previewer {
-    pub fn new(ctx: &egui::Context) -> Self {
+    /// `cache` is how many bytes of intermediate pictures it may keep.
+    pub fn new(ctx: &egui::Context, cache: usize) -> Self {
         let jobs = Arc::new(Latest::<PreviewJob>::new());
         let done = Arc::new(Mutex::new(None));
         let busy = Arc::new(AtomicBool::new(false));
         let (j, d, b, ctx) = (Arc::clone(&jobs), Arc::clone(&done), Arc::clone(&busy), ctx.clone());
         let spawned = thread::Builder::new().name("neoset-preview".into()).spawn(move || {
-            let mut renderer = Renderer::new(768 << 20);
+            let mut renderer = Renderer::new(cache);
             loop {
                 let job = j.take();
                 b.store(true, Ordering::Release);
                 let t = Instant::now();
                 let rctx = Ctx::preview(&job.source, job.scale);
-                let image = renderer.render(&job.graph, &job.node, &Params::default(), &job.source, &rctx).map_err(|e| e.to_string());
-                *lock(&d) = Some(PreviewResult { key: job.key, node: job.node, image, took: t.elapsed() });
+                let mut render =
+                    |g: &Graph| renderer.render(g, &job.node, &Params::default(), &job.source, &rctx).map_err(|e| e.to_string());
+                let image = match &job.without {
+                    None => render(&job.graph),
+                    Some(without) => render(&job.graph).and_then(|with| Ok(Arc::new(lit(&with, &*render(without)?)))),
+                };
+                *lock(&d) = Some(PreviewResult { key: job.key, image, took: t.elapsed() });
                 b.store(false, Ordering::Release);
                 ctx.request_repaint();
             }
@@ -115,190 +124,198 @@ impl Previewer {
     }
 }
 
-/// A thumbnail request: a node and the picture to show it on.
+/// How far apart two colours look, 0 to 1.
+fn apart(a: &[f32; 4], b: &[f32; 4]) -> f32 {
+    let [r, g, b] = [0, 1, 2].map(|i| (a[i] - b[i]).abs());
+    // The largest channel counts most: a change of hue at the same brightness is still a change.
+    (0.6 * r.max(g).max(b) + 0.4 * (r + g + b) / 3.0).min(1.0)
+}
+
+/// `with` where it differs from `without`; the rest dark and grey.
+fn lit(with: &Image, without: &Image) -> Image {
+    if with.width != without.width || with.height != without.height {
+        return with.clone();
+    }
+    let data = with
+        .data
+        .iter()
+        .zip(&without.data)
+        .map(|(a, b)| {
+            let k = ((apart(a, b) - 0.012) / 0.09).clamp(0.0, 1.0);
+            let k = k * k * (3.0 - 2.0 * k);
+            let grey = (0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]) * 0.22 + 0.015;
+            [grey + (a[0] - grey) * k, grey + (a[1] - grey) * k, grey + (a[2] - grey) * k, a[3]]
+        })
+        .collect();
+    with.with_data(data)
+}
+
+/// How much of the picture differs between two renders, 0 (nothing) to 1 (everything, fully).
+pub fn difference(a: &Image, b: &Image) -> f32 {
+    if a.data.len() != b.data.len() || a.data.is_empty() {
+        return 0.0;
+    }
+    a.data.iter().zip(&b.data).map(|(a, b)| f64::from(apart(a, b))).sum::<f64>() as f32 / a.data.len() as f32
+}
+
+/// A request for a small picture.
 #[derive(Clone, Debug)]
 pub struct ThumbJob {
     pub graph: Arc<Graph>,
     pub node: NodeId,
-    /// What the finished thumbnail is filed under (the node's id for library rows).
-    pub key: String,
+    /// What the finished picture is filed under.
+    pub key: ThumbKey,
     pub source: Arc<Image>,
     /// Thumbnail pixels per length unit (see `neofx::look_scale`).
     pub scale: f32,
-    /// What the thumbnail shows (the node's structure and the source picture).
+    /// What the picture shows (the node's structure and the source picture).
     pub hash: u64,
 }
 
-/// Small renders of library nodes, made one at a time in the background, newest requests first.
+/// A finished small picture.
+#[derive(Debug)]
+pub struct Thumb {
+    pub key: ThumbKey,
+    pub hash: u64,
+    /// `None` when it could not be rendered.
+    pub image: Option<Image>,
+}
+
+/// Small pictures, made in the background, newest requests first.
 #[derive(Debug)]
 pub struct Thumbnailer {
     queue: Arc<(Mutex<VecDeque<ThumbJob>>, Condvar)>,
-    done: Arc<Mutex<Vec<(NodeId, u64, Image)>>>,
+    done: Arc<Mutex<Vec<Thumb>>>,
 }
 
 /// Requests kept waiting at most (older ones scrolled out of view long ago).
-const THUMB_QUEUE: usize = 96;
+const THUMB_QUEUE: usize = 128;
 
 impl Thumbnailer {
     pub fn new(ctx: &egui::Context) -> Self {
         let queue = Arc::new((Mutex::new(VecDeque::<ThumbJob>::new()), Condvar::new()));
         let done = Arc::new(Mutex::new(Vec::new()));
-        let (q, d, ctx) = (Arc::clone(&queue), Arc::clone(&done), ctx.clone());
-        let spawned = thread::Builder::new().name("neoset-thumbnails".into()).spawn(move || {
-            let mut renderer = Renderer::new(96 << 20);
-            loop {
-                let job = {
-                    let (m, cv) = &*q;
-                    let mut queue = lock(m);
-                    loop {
-                        if let Some(j) = queue.pop_back() {
-                            break j;
+        let workers = thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 3));
+        for i in 0..workers {
+            let (q, d, ctx) = (Arc::clone(&queue), Arc::clone(&done), ctx.clone());
+            let spawned = thread::Builder::new().name(format!("neoset-thumbnails-{i}")).spawn(move || {
+                let mut renderer = Renderer::new(96 << 20);
+                loop {
+                    let job = {
+                        let (m, cv) = &*q;
+                        let mut queue = lock(m);
+                        loop {
+                            if let Some(j) = queue.pop_back() {
+                                break j;
+                            }
+                            queue = cv.wait(queue).unwrap_or_else(PoisonError::into_inner);
                         }
-                        queue = cv.wait(queue).unwrap_or_else(PoisonError::into_inner);
-                    }
-                };
-                let rctx = Ctx::preview(&job.source, job.scale);
-                if let Ok(img) = renderer.render(&job.graph, &job.node, &Params::default(), &job.source, &rctx) {
-                    lock(&d).push((job.key, job.hash, (*img).clone()));
+                    };
+                    let rctx = Ctx::preview(&job.source, job.scale);
+                    let image = renderer.render(&job.graph, &job.node, &Params::default(), &job.source, &rctx).ok().map(|i| (*i).clone());
+                    lock(&d).push(Thumb { key: job.key, hash: job.hash, image });
                     ctx.request_repaint();
                 }
+            });
+            if let Err(e) = spawned {
+                eprintln!("neoset: could not start a thumbnail thread: {e}");
             }
-        });
-        if let Err(e) = spawned {
-            eprintln!("neoset: could not start the thumbnail thread: {e}");
         }
         Self { queue, done }
     }
 
-    pub fn request(&self, job: ThumbJob) {
+    /// Asks for a picture; returns the requests given up to make room for it.
+    pub fn request(&self, job: ThumbJob) -> Vec<ThumbKey> {
         let (m, cv) = &*self.queue;
         let mut q = lock(m);
         if let Some(i) = q.iter().position(|j| j.key == job.key) {
             q.remove(i);
         }
         q.push_back(job);
+        let mut dropped = Vec::new();
         while q.len() > THUMB_QUEUE {
-            q.pop_front();
+            dropped.extend(q.pop_front().map(|j| j.key));
         }
         cv.notify_one();
+        dropped
     }
 
-    pub fn take(&self) -> Vec<(NodeId, u64, Image)> {
+    pub fn take(&self) -> Vec<Thumb> {
         std::mem::take(&mut *lock(&self.done))
     }
 }
 
-/// What NeoAgent is asked.
+/// A request to measure how much each block changes the picture.
 #[derive(Clone, Debug)]
-pub enum AgentAsk {
-    Prompt(String),
-    Reference(Arc<Image>),
-}
-
-#[derive(Clone, Debug)]
-struct AgentJob {
-    graph: Arc<Graph>,
-    ask: AgentAsk,
-    picture: Option<Arc<Image>>,
-    key: u64,
-}
-
-/// How far NeoAgent is.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct AgentStatus {
-    /// Library nodes measured so far, and in all.
-    pub measured: usize,
-    pub total: usize,
-    pub thinking: bool,
-}
-
-/// An answer from NeoAgent.
-#[derive(Debug)]
-pub struct AgentAnswer {
+pub struct MeterJob {
+    pub look: Arc<Graph>,
+    pub blocks: Vec<Path>,
+    pub source: Arc<Image>,
+    pub scale: f32,
     pub key: u64,
-    pub graph: Arc<Graph>,
-    pub proposals: Result<Vec<Proposal>, String>,
-    pub took: Duration,
 }
 
-/// NeoAgent on its own thread: it measures the library once (and every changed node after), then
-/// answers prompts and reference images.
+/// Measures what every block of the look contributes: how far the picture without it is from the
+/// picture with it, as a share of all the look does.
 #[derive(Debug)]
-pub struct AgentWorker {
-    jobs: Arc<Latest<Option<AgentJob>>>,
-    status: Arc<Mutex<AgentStatus>>,
-    done: Arc<Mutex<Option<AgentAnswer>>>,
+pub struct Meter {
+    jobs: Arc<Latest<MeterJob>>,
+    newest: Arc<AtomicU64>,
+    done: Arc<Mutex<Vec<(u64, Path, f32)>>>,
+    busy: Arc<AtomicBool>,
 }
 
-impl AgentWorker {
-    pub fn new(ctx: &egui::Context, graph: Arc<Graph>) -> Self {
-        let jobs = Arc::new(Latest::<Option<AgentJob>>::new());
-        let status = Arc::new(Mutex::new(AgentStatus::default()));
-        let done = Arc::new(Mutex::new(None));
-        let (j, s, d, ctx) = (Arc::clone(&jobs), Arc::clone(&status), Arc::clone(&done), ctx.clone());
-        let spawned = thread::Builder::new().name("neoset-agent".into()).spawn(move || {
-            let mut agent = Agent::new();
-            measure(&mut agent, &graph, &s, &ctx);
+impl Meter {
+    pub fn new(ctx: &egui::Context) -> Self {
+        let jobs = Arc::new(Latest::<MeterJob>::new());
+        let newest = Arc::new(AtomicU64::new(0));
+        let done = Arc::new(Mutex::new(Vec::new()));
+        let busy = Arc::new(AtomicBool::new(false));
+        let (j, n, d, b, ctx) = (Arc::clone(&jobs), Arc::clone(&newest), Arc::clone(&done), Arc::clone(&busy), ctx.clone());
+        let spawned = thread::Builder::new().name("neoset-meter".into()).spawn(move || {
+            let mut renderer = Renderer::new(64 << 20);
             loop {
-                let Some(job) = j.take() else { continue };
-                lock(&s).thinking = true;
-                ctx.request_repaint();
-                measure(&mut agent, &job.graph, &s, &ctx);
-                let t = Instant::now();
-                let picture = job.picture.as_deref();
-                let proposals = match &job.ask {
-                    AgentAsk::Prompt(p) => agent.from_prompt(&job.graph, p, picture),
-                    AgentAsk::Reference(r) => agent.from_reference(&job.graph, r, picture),
+                let job = j.take();
+                let rctx = Ctx::preview(&job.source, job.scale);
+                let mut render = |g: &Graph| renderer.render(g, OUT, &Params::default(), &job.source, &rctx).ok();
+                if let Some(whole) = render(&job.look) {
+                    // Against what the look as a whole does to the picture.
+                    let all = difference(&whole, &job.source).max(0.004);
+                    for path in job.blocks {
+                        // A newer look makes the rest of this one pointless.
+                        if n.load(Ordering::Acquire) != job.key {
+                            break;
+                        }
+                        let Some(without) = render(&project::toggled(&job.look, &path)) else { continue };
+                        lock(&d).push((job.key, path, (difference(&whole, &without) / all).min(1.0)));
+                        ctx.request_repaint();
+                    }
                 }
-                .map_err(|e| e.to_string());
-                *lock(&d) = Some(AgentAnswer { key: job.key, graph: job.graph, proposals, took: t.elapsed() });
-                lock(&s).thinking = false;
+                if n.load(Ordering::Acquire) == job.key {
+                    b.store(false, Ordering::Release);
+                }
                 ctx.request_repaint();
             }
         });
         if let Err(e) = spawned {
-            eprintln!("neoset: could not start NeoAgent: {e}");
+            eprintln!("neoset: could not start the measuring thread: {e}");
         }
-        Self { jobs, status, done }
+        Self { jobs, newest, done, busy }
     }
 
-    pub fn ask(&self, graph: Arc<Graph>, ask: AgentAsk, picture: Option<Arc<Image>>, key: u64) {
-        lock(&self.status).thinking = true;
-        self.jobs.put(Some(AgentJob { graph, ask, picture, key }));
+    pub fn request(&self, job: MeterJob) {
+        self.busy.store(true, Ordering::Release);
+        self.newest.store(job.key, Ordering::Release);
+        self.jobs.put(job);
     }
 
-    pub fn status(&self) -> AgentStatus {
-        lock(&self.status).clone()
+    /// Finished measurements: the request, the block, and how much it changes.
+    pub fn take(&self) -> Vec<(u64, Path, f32)> {
+        std::mem::take(&mut *lock(&self.done))
     }
 
-    pub fn take(&self) -> Option<AgentAnswer> {
-        lock(&self.done).take()
-    }
-}
-
-/// Measures what is new in the library, a few nodes at a time, reporting progress.
-fn measure(agent: &mut Agent, g: &Graph, status: &Mutex<AgentStatus>, ctx: &egui::Context) {
-    agent.library.sync(g);
-    let total = agent.library.pending();
-    {
-        let mut s = lock(status);
-        s.total = total;
-        s.measured = 0;
-    }
-    loop {
-        match agent.prepare_some(g, 6) {
-            Ok(left) => {
-                lock(status).measured = total.saturating_sub(left);
-                ctx.request_repaint();
-                if left == 0 {
-                    break;
-                }
-            }
-            Err(e) => {
-                eprintln!("neoset: NeoAgent could not measure the library: {e}");
-                break;
-            }
-        }
+    pub fn is_busy(&self) -> bool {
+        self.busy.load(Ordering::Acquire)
     }
 }
 
@@ -328,5 +345,22 @@ impl Task {
     /// The outcome, once.
     pub fn poll(&self) -> Option<Result<String, String>> {
         lock(&self.result).take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_block_changes_is_lit_and_the_rest_is_dark() {
+        let before = Image::filled(4, 1, [0.5, 0.5, 0.5, 1.0]);
+        let mut data = before.data.clone();
+        data[2] = [0.9, 0.2, 0.2, 1.0];
+        let after = before.with_data(data);
+        let out = lit(&after, &before);
+        assert_eq!(out.data[2], after.data[2], "a changed spot shows as it is");
+        assert!(out.data[0][0] < 0.2, "an unchanged one goes dark");
+        assert!(difference(&after, &before) > 0.05 && difference(&before, &before) == 0.0);
     }
 }

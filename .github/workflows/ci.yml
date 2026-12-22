@@ -30,7 +30,7 @@ jobs:
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Test (engine, graph, agent, plug-in, CLI and headless studio UI)
+      - name: Test (engine, graph, plug-in, CLI and headless studio UI)
         run: cargo test --workspace
       - name: Stock library is valid
         run: cargo run -p neoset-cli -- check

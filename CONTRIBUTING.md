@@ -24,7 +24,7 @@ tests run headless; they need no display.
    alone allows the four `#[unsafe(no_mangle)]` exports, with no unsafe blocks or raw pointers.
 3. **No panics outside tests.** `unwrap`, `expect`, `panic!`, `todo!`, `unimplemented!` and `dbg!` are
    denied by the workspace lints. Return a `Result` with a message a person can act on.
-4. **Every change to a NeoDAG is a `Command`.** The studio, the CLI (`neoset run`) and the agent all edit
+4. **Every change to a NeoDAG is a `Command`.** The studio and the CLI (`neoset run`) both edit
    graphs through `neodag::Command`, so anything a panel can do can be scripted and undone. A new kind of
    edit means a new command, with a test, before any UI for it.
 5. **Every studio action is registered.** Menu items, shortcuts and the command palette come from
@@ -52,20 +52,10 @@ tests run headless; they need no display.
 The stock library lives in `crates/neodag/stock/*.neodag.json` and is the source of truth.
 
 - Ids follow the level: `g.` genesis, `m.` micro, `c.` component, `l.` look, `s.` signature, `x.` opus.
-- Every node has a description, a family and tags that the agent and search can use.
+- Every node has a description, a family and tags that search and the library's shelves can use.
 - Run `cargo run -p neoset-cli -- check` to validate the files, then
   `cargo run -p neoset-cli -- docs stock > docs/stock.md` to refresh the reference.
 - A new look should come with a reason to exist: something the library could not already express.
-
-## Changing the agent
-
-NeoAgent is deterministic and has no downloaded weights. When you change the vocabulary, the Look Space
-or the composer, run the examples and compare before and after:
-
-```sh
-cargo run --release -p neoagent --example agent -- "warm faded film with heavy grain"
-cargo run --release -p neoset-cli -- agent "cyberpunk night city"
-```
 
 ## Commits
 

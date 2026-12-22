@@ -1095,6 +1095,18 @@ pub fn until(project: &Graph, path: &[EdgeId]) -> Graph {
     g
 }
 
+/// The project with the block at `path` switched off (or on, when it is off): what the picture
+/// is without it.
+pub fn toggled(project: &Graph, path: &[EdgeId]) -> Graph {
+    let mut g = project.clone();
+    if let Some((parent, edge)) = edge_at(project, path)
+        && let Some(e) = g.node_mut(&parent).and_then(Node::inputs_mut).and_then(|v| v.iter_mut().find(|e| e.id == edge))
+    {
+        e.enabled = !e.enabled;
+    }
+    g
+}
+
 /// Only the block at `path`, with the values it has there, on the untouched picture.
 pub fn alone(project: &Graph, path: &[EdgeId]) -> Graph {
     let mut g = project.clone();

@@ -1,0 +1,358 @@
+//! The bar on top (menus, workspaces, undo, save and export), the bar below (what to do next and
+//! how things stand), and the notices.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, Color32, RichText, Vec2, vec2};
+use neodag::project::{LOOK, is_single, locate};
+
+use super::{Studio, Tone};
+use crate::actions::Action;
+use crate::i18n::{tr, trf};
+use crate::icons::{self, Icon, Weight};
+use crate::panels::Intent;
+use crate::theme::{self, tokens};
+use crate::widgets;
+use crate::workspace::{self, Pane, Workspace};
+
+fn menu_item(ui: &mut egui::Ui, a: Action, enabled: bool, out: &mut Vec<Intent>) {
+    labelled_item(ui, a, tr(a.info().label), enabled, out);
+}
+
+fn labelled_item(ui: &mut egui::Ui, a: Action, label: &str, enabled: bool, out: &mut Vec<Intent>) {
+    let info = a.info();
+    let mut b = egui::Button::new(label);
+    if let Some(s) = info.shortcut {
+        b = b.shortcut_text(ui.ctx().format_shortcut(&s));
+    }
+    if ui.add_enabled(enabled, b).on_hover_text(tr(info.help)).clicked() {
+        out.push(Intent::Act(a));
+        ui.close();
+    }
+}
+
+/// The LINXEN mark: two offset rounded squares in cyan and magenta.
+pub(super) fn brand_mark(p: &egui::Painter, r: egui::Rect) {
+    let s = r.width() * 0.62;
+    let a = egui::Rect::from_min_size(r.min, vec2(s, s));
+    let b = egui::Rect::from_min_size(r.max - vec2(s, s), vec2(s, s));
+    p.rect_filled(a, 3.0, theme::fade(tokens().accent, 0.9));
+    p.rect_filled(b, 3.0, theme::fade(tokens().brand, 0.85));
+    p.rect_filled(a.intersect(b), 1.0, Color32::WHITE);
+}
+
+impl Studio {
+    pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+        egui::MenuBar::new().ui(ui, |ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+            brand_mark(ui.painter(), r);
+            ui.add_space(2.0);
+            self.menus(ui, out);
+            widgets::bar_divider(ui);
+            let mut w = self.workspace;
+            let items = Workspace::ALL.map(|w| (w, tr(w.label()), tr(w.explain())));
+            ui.scope(|ui| {
+                ui.set_max_width(260.0);
+                if widgets::segmented(ui, &items, &mut w) {
+                    out.push(Intent::Act(Action::Switch(w)));
+                }
+            });
+            if workspace::is_rearranged(self.workspace, &self.layout)
+                && icons::button(ui, Icon::Reset, 22.0, tr("Put the views of this workspace back where they were"), Weight::Normal)
+                    .clicked()
+            {
+                out.push(Intent::Act(Action::ResetWorkspace));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.top_right(ui, out));
+        });
+    }
+
+    fn top_right(&self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+        let t = tokens();
+        ui.spacing_mut().item_spacing.x = 6.0;
+        if widgets::pill_primary(ui, tr("Export Picture…")).on_hover_text(tr(Action::ExportPng.info().help)).clicked() {
+            out.push(Intent::Act(Action::ExportPng));
+        }
+        let blank = self.doc.look().node(LOOK).is_none_or(|n| n.inputs().is_empty());
+        ui.add_enabled_ui(!blank, |ui| {
+            if widgets::pill(ui, tr("Save as Preset…")).on_hover_text(tr(Action::SavePreset.info().help)).clicked() {
+                out.push(Intent::Act(Action::SavePreset));
+            }
+        });
+        if ui.available_width() > 420.0 {
+            let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
+            let r = ui.add(
+                egui::Button::new(RichText::new(format!("       {}", tr("Find anything"))).color(t.text_dim))
+                    .shortcut_text(RichText::new(k).color(t.text_faint))
+                    .fill(t.field)
+                    .min_size(vec2(170.0, 24.0)),
+            );
+            let at = egui::Rect::from_center_size(egui::pos2(r.rect.left() + 13.0, r.rect.center().y), Vec2::splat(12.0));
+            icons::paint(ui.painter(), Icon::Search, at, t.text_faint);
+            if r.on_hover_text(tr(Action::CommandPalette.info().help)).clicked() {
+                out.push(Intent::Act(Action::CommandPalette));
+            }
+        }
+        let step = |ui: &mut egui::Ui, icon: Icon, a: Action, what: Option<String>, out: &mut Vec<Intent>| {
+            let key = a.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
+            let name = tr(a.info().label);
+            let tip = match &what {
+                Some(w) if !w.is_empty() => format!("{name}: {w} ({key})"),
+                _ => format!("{name} ({key})"),
+            };
+            ui.add_enabled_ui(what.is_some(), |ui| {
+                if icons::button(ui, icon, 24.0, &tip, Weight::Normal).clicked() {
+                    out.push(Intent::Act(a));
+                }
+            });
+        };
+        step(ui, Icon::Redo, Action::Redo, self.doc.redo_label(), out);
+        step(ui, Icon::Undo, Action::Undo, self.doc.undo_label(), out);
+        if ui.available_width() > 200.0 {
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add_space(8.0);
+                ui.menu_button(RichText::new(&self.panels.picture.name).color(t.text_dim), |ui| {
+                    for a in [Action::OpenImage, Action::SampleScene, Action::SampleChart] {
+                        menu_item(ui, a, true, out);
+                    }
+                })
+                .response
+                .on_hover_text(tr("The picture you work on. Drop any picture on the window to change it."));
+            });
+        }
+    }
+
+    fn menus(&self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+        let some = !self.doc.is_blank();
+        let block = locate(self.doc.graph(), &self.sel.path);
+        ui.menu_button(tr("File"), |ui| {
+            menu_item(ui, Action::OpenImage, true, out);
+            menu_item(ui, Action::Open, true, out);
+            ui.menu_button(tr("Built-in Pictures"), |ui| {
+                menu_item(ui, Action::SampleScene, true, out);
+                menu_item(ui, Action::SampleChart, true, out);
+            });
+            ui.separator();
+            menu_item(ui, Action::NewLook, true, out);
+            menu_item(ui, Action::SaveProject, true, out);
+            menu_item(ui, Action::SaveProjectAs, true, out);
+            ui.separator();
+            menu_item(ui, Action::ExportPng, true, out);
+            menu_item(ui, Action::ExportBundle, some, out);
+            menu_item(ui, Action::ExportPlugin, some, out);
+        });
+        ui.menu_button(tr("Edit"), |ui| {
+            let undo = self.doc.undo_label().map_or_else(|| tr("Undo").to_owned(), |l| trf("Undo {what}", &[("what", &l)]));
+            let redo = self.doc.redo_label().map_or_else(|| tr("Redo").to_owned(), |l| trf("Redo {what}", &[("what", &l)]));
+            labelled_item(ui, Action::Undo, undo.trim(), self.doc.undo_label().is_some(), out);
+            labelled_item(ui, Action::Redo, redo.trim(), self.doc.redo_label().is_some(), out);
+            ui.separator();
+            menu_item(ui, Action::AddBlock, true, out);
+            for a in [Action::ToggleBlock, Action::Duplicate, Action::Group, Action::GroupParallel] {
+                menu_item(ui, a, block.is_some(), out);
+            }
+            menu_item(ui, Action::Ungroup, block.as_ref().is_some_and(|p| !is_single(self.doc.graph(), p.node)), out);
+            menu_item(ui, Action::ResetBlock, block.is_some(), out);
+            menu_item(ui, Action::Delete, block.is_some(), out);
+            ui.separator();
+            menu_item(ui, Action::Vary, some, out);
+            menu_item(ui, Action::ResetLook, self.doc.origin().is_some(), out);
+        });
+        ui.menu_button(tr("Library"), |ui| {
+            menu_item(ui, Action::SavePreset, some, out);
+            menu_item(ui, Action::UpdatePreset, self.doc.preset().is_some() && self.doc.is_changed(), out);
+            menu_item(ui, Action::NewControl, some, out);
+            ui.separator();
+            menu_item(ui, Action::FocusSearch, true, out);
+            menu_item(ui, Action::ImportPresets, true, out);
+            menu_item(ui, Action::ExportPresets, true, out);
+            menu_item(ui, Action::ResetLibrary, true, out);
+            ui.separator();
+            menu_item(ui, Action::ExportPluginPack, true, out);
+        });
+        ui.menu_button(tr("View"), |ui| {
+            menu_item(ui, Action::ToggleCompare, true, out);
+            menu_item(ui, Action::KeepLit, block.is_some(), out);
+            menu_item(ui, Action::FitView, true, out);
+            menu_item(ui, Action::ActualSize, true, out);
+            menu_item(ui, Action::TidyNodes, some, out);
+            ui.separator();
+            let mut live = self.prefs.live_hover;
+            if ui.checkbox(&mut live, tr(Action::LiveHover.info().label)).on_hover_text(tr(Action::LiveHover.info().help)).changed() {
+                out.push(Intent::Act(Action::LiveHover));
+            }
+            ui.menu_button(tr("Interface Brightness"), |ui| {
+                let now = theme::brightness();
+                for b in theme::Brightness::ALL {
+                    if ui.radio(now == b, tr(b.label())).clicked() && now != b {
+                        out.push(Intent::Act(Action::SwitchBrightness));
+                        ui.close();
+                    }
+                }
+            });
+        });
+        ui.menu_button(tr("Window"), |ui| {
+            for p in Pane::ALL {
+                let mut on = workspace::is_shown(&self.layout, p);
+                let k = Action::Show(p).info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
+                let r = ui.checkbox(&mut on, format!("{}   {k}", tr(p.label()))).on_hover_text(tr(p.explain()));
+                if r.changed() {
+                    out.push(if on { Intent::ShowPane(p) } else { Intent::HidePane(p) });
+                }
+            }
+            ui.separator();
+            for w in Workspace::ALL {
+                if ui
+                    .radio(self.workspace == w, trf("{name} workspace", &[("name", tr(w.label()))]))
+                    .on_hover_text(tr(w.explain()))
+                    .clicked()
+                {
+                    out.push(Intent::Act(Action::Switch(w)));
+                    ui.close();
+                }
+            }
+            menu_item(ui, Action::ResetWorkspace, true, out);
+        });
+        ui.menu_button(tr("Help"), |ui| {
+            for a in [Action::StartScreen, Action::Shortcuts, Action::About] {
+                menu_item(ui, a, true, out);
+            }
+        });
+    }
+
+    /// One line on what can be done now.
+    fn hint(&self) -> String {
+        let name = |p: &[neodag::EdgeId]| crate::doc::block_title(self.doc.graph(), p);
+        if self.sel.item.is_some() {
+            tr("Looking inside a library item. Escape goes back to your look.").to_owned()
+        } else if self.sel.all().len() > 1 {
+            tr("Ctrl+G groups the chosen blocks. Delete takes them out.").to_owned()
+        } else if !self.sel.path.is_empty() {
+            trf("{name} is selected: its settings are in the Inspector. Escape lets it go.", &[("name", &name(&self.sel.path))])
+        } else if self.doc.is_blank() {
+            tr("Point at a preset to try it on your picture, click it to use it.").to_owned()
+        } else {
+            tr("Move the controls, or click a block to change it alone. Every step is on the timeline.").to_owned()
+        }
+    }
+
+    pub(super) fn status_bar(&self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+        let t = tokens();
+        ui.horizontal(|ui| {
+            ui.set_min_height(20.0);
+            let small = |s: String| RichText::new(s).size(11.0).color(t.text_dim);
+            for task in &self.tasks {
+                ui.spinner();
+                ui.label(RichText::new(&task.label).size(11.0));
+                widgets::bar_divider(ui);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(trf("NeoSet {v}", &[("v", env!("CARGO_PKG_VERSION"))])).size(11.0).color(t.text_faint));
+                let sun = if theme::brightness() == theme::Brightness::Dark { Icon::Sun } else { Icon::Moon };
+                if icons::button(ui, sun, 18.0, tr(Action::SwitchBrightness.info().label), Weight::Faint).clicked() {
+                    out.push(Intent::Act(Action::SwitchBrightness));
+                }
+                widgets::bar_divider(ui);
+                ui.label(small(format!("{} × {} px", self.picture.width, self.picture.height)));
+                if let Some(took) = self.panels.picture.took {
+                    widgets::bar_divider(ui);
+                    let text = trf(
+                        "{q}, {ms} ms",
+                        &[("q", tr(self.panels.picture.render_quality().label())), ("ms", &format!("{:.0}", took.as_secs_f64() * 1000.0))],
+                    );
+                    ui.label(small(text));
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(small(self.hint())).truncate());
+                });
+            });
+        });
+    }
+
+    pub(super) fn notices(&mut self, ctx: &egui::Context) {
+        let now = Instant::now();
+        self.notices
+            .retain(|n| now.duration_since(n.at) < if n.tone == Tone::Problem { Duration::from_secs(14) } else { Duration::from_secs(6) });
+        if self.notices.is_empty() {
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_millis(500));
+        let t = tokens();
+        let mut act = None;
+        egui::Area::new(egui::Id::unique("notices")).anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -38.0)).show(ctx, |ui| {
+            ui.set_max_width(520.0);
+            for (i, n) in self.notices.iter().enumerate() {
+                let color = match n.tone {
+                    Tone::Info => t.text_faint,
+                    Tone::Done => t.ok,
+                    Tone::Problem => t.danger,
+                };
+                egui::Frame::new()
+                    .fill(t.chrome)
+                    .shadow(egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(120) })
+                    .stroke(egui::Stroke::new(1.0, theme::fade(color, 0.7)))
+                    .corner_radius(t.radius)
+                    .inner_margin(egui::Margin::symmetric(12, 7))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Label::new(RichText::new(&n.text).color(t.text)).wrap());
+                            if n.undo && widgets::pill(ui, tr("Undo")).clicked() {
+                                act = Some((i, true));
+                            }
+                            if icons::button(ui, Icon::Close, 18.0, tr("Close"), Weight::Faint).clicked() {
+                                act = Some((i, false));
+                            }
+                        });
+                    });
+                ui.add_space(4.0);
+            }
+        });
+        if let Some((i, undo)) = act {
+            self.notices.remove(i);
+            if undo {
+                self.act(ctx, Action::Undo);
+            }
+        }
+    }
+
+    pub(super) fn update_title(&mut self, ctx: &egui::Context) {
+        let title = format!("{} — NeoSet Studio", self.doc.look_name());
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+
+    /// For `--screenshot`: once everything has rendered, saves the window.
+    pub(super) fn screenshot(&mut self, ctx: &egui::Context) {
+        use std::sync::atomic::Ordering;
+        let Some(path) = self.screenshot.clone() else { return };
+        if self.screenshot_done.load(Ordering::Acquire) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_millis(100));
+        let elapsed = self.started.elapsed();
+        let settled = self.render.is_settled() && elapsed > Duration::from_secs(3);
+        if !(settled || elapsed > Duration::from_secs(150)) || self.screenshot_requested {
+            return;
+        }
+        self.screenshot_requested = true;
+        let (done, again) = (Arc::clone(&self.screenshot_done), ctx.clone());
+        ctx.request_screenshot(move |img| {
+            let [w, h] = img.size;
+            let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+            match image::RgbaImage::from_raw(w as u32, h as u32, bytes) {
+                Some(buf) => {
+                    if let Err(e) = buf.save(&path) {
+                        eprintln!("neoset: could not save the screenshot: {e}");
+                    }
+                }
+                None => eprintln!("neoset: the screenshot has the wrong size"),
+            }
+            done.store(true, Ordering::Release);
+            again.request_repaint();
+        });
+    }
+}

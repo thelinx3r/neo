@@ -1,7 +1,7 @@
 //! Commands: every change to a NeoDAG, as data.
 //!
 //! The editor's panels change the graph only by dispatching these, so everything a person can do
-//! by hand can also be done from the command line, a script or an agent (the same rule PhotoCraft
+//! by hand can also be done from the command line or a script (the same rule PhotoCraft
 //! follows with its command registry). Each command has a stable id (`neoset.node.create`, …) and
 //! JSON parameters; [`Command::apply`] runs it and reports what changed.
 
@@ -32,7 +32,7 @@ pub enum Command {
         #[serde(default)]
         description: String,
     },
-    /// Adds a whole node (with its paths and macros), e.g. one made by the agent.
+    /// Adds a whole node (with its paths and macros).
     #[serde(rename = "neoset.node.insert")]
     NodeInsert { node: Box<Node> },
     /// Replaces a composite node's definition (paths, macros, mode and descriptive fields) with
