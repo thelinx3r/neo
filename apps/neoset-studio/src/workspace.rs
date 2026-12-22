@@ -77,7 +77,7 @@ impl Pane {
             Pane::Blocks => "Your look as building blocks",
             Pane::Nodes => "Your look as connected nodes",
             Pane::Timeline => "Every version of your look: go back to any of them",
-            Pane::Map => "The whole NeoDAG: everything in the library and how it is connected",
+            Pane::Map => "Everything in the library, in groups, and what each thing is made of",
             Pane::Agent => "Say what your picture should become, and choose from what comes back",
             Pane::Explore => "Nine versions of your picture: click the best, and nine more grow around it",
             Pane::Blend => "Mix two looks by dragging between them",
@@ -103,7 +103,7 @@ pub enum Workspace {
     Build,
     /// See how a look comes together.
     Watch,
-    /// See the whole NeoDAG.
+    /// See everything in the library.
     Overview,
 }
 
@@ -129,7 +129,7 @@ impl Workspace {
             Workspace::Blend => "Mix two looks by dragging between them",
             Workspace::Build => "Build a look from blocks and nodes, or take one apart",
             Workspace::Watch => "Watch your look being built, one block at a time",
-            Workspace::Overview => "See everything in the library and how it is connected",
+            Workspace::Overview => "See everything in the library, and what each thing is made of",
         }
     }
 

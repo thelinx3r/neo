@@ -12,6 +12,7 @@ pub mod agent;
 pub mod app;
 pub mod bench;
 pub mod doc;
+pub mod glyphs;
 pub mod history;
 pub mod i18n;
 pub mod icons;

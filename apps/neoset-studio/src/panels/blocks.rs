@@ -8,6 +8,7 @@ use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Rich
 use neodag::project::{LOOK, LOOSE};
 use neodag::{EdgeId, Mode, NodeId};
 
+use super::face::{self, Face};
 use super::{
     Ask, BlockEdit, Dragged, Intent, Path, ThumbKey, View, block_menu, block_tools, click_block, drop_into, set_block, want_thumb,
 };
@@ -17,6 +18,10 @@ use crate::theme::{self, tokens};
 use crate::widgets;
 
 const CARD: Vec2 = vec2(148.0, 132.0);
+/// One effect: a smaller brick with its sign.
+const BRICK: Vec2 = vec2(132.0, 112.0);
+/// The room for words below the picture or the sign.
+const WORDS: f32 = 56.0;
 /// Between blocks in a row (an arrow's room), and in a stack.
 const GAP_X: f32 = 30.0;
 const GAP_Y: f32 = 14.0;
@@ -72,7 +77,8 @@ fn lay_out(view: &View<'_>, st: &BlocksState, node: &str, path: &Path, depth: us
     for e in n.inputs() {
         let inner: Path = [path.as_slice(), &[e.id]].concat();
         let open = view.node(&e.source).is_some_and(|s| !view.is_single(s)) && st.is_open(e.id, depth) && depth < 24;
-        let (mut box_size, mut inside) = (CARD, Vec::new());
+        let one = view.node(&e.source).is_some_and(|s| crate::glyphs::is_one(view.graph(), s));
+        let (mut box_size, mut inside) = (if one { BRICK } else { CARD }, Vec::new());
         if open {
             let (s, kids) = lay_out(view, st, &e.source, &inner, depth + 1);
             box_size = vec2((s.x + 2.0 * PAD).max(CARD.x + 40.0), s.y.max(56.0) + HEAD + PAD);
@@ -319,7 +325,7 @@ fn handle(ui: &Ui, view: &View<'_>, it: &Item, resp: &egui::Response, name: &str
     resp.context_menu(|ui| block_menu(ui, view, &it.path, out));
     resp.dnd_set_drag_payload(Dragged::Block(it.path.clone()));
     if resp.dragged() {
-        super::library::ghost(ui, view, &ThumbKey::Block(it.path.clone()), name);
+        super::library::ghost(ui, view, &Face::block(view, &it.path), name);
     }
 }
 
@@ -357,26 +363,14 @@ fn card(
     });
     let hot = ui.rect_contains_pointer(r);
     let on = p.edge.enabled;
-    ui.painter().rect_filled(r, 9.0, if hot { t.hover } else { t.card });
-    let pic = Rect::from_min_size(r.min, vec2(r.width(), 76.0));
-    let tex = want_thumb(view, ThumbKey::Block(it.path.clone()), out);
-    match tex {
-        Some(tex) => {
-            let k = if on { Color32::WHITE } else { Color32::from_white_alpha(70) };
-            let s = tex.size_vec2();
-            let k2 = (pic.width() / s.x).max(pic.height() / s.y);
-            let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(pic.width() / (s.x * k2), pic.height() / (s.y * k2)));
-            let corner = CornerRadius { nw: 9, ne: 9, sw: 0, se: 0 };
-            ui.painter().add(egui::epaint::RectShape::filled(pic, corner, k).with_texture(tex.id(), uv));
-        }
-        None => {
-            ui.painter().rect_filled(pic, CornerRadius { nw: 9, ne: 9, sw: 0, se: 0 }, t.field);
-        }
-    }
+    ui.painter().rect_filled(r, 9.0, face::ground(view, &p, hot));
+    // One effect is a coloured brick with its sign, a group a picture of what it makes.
+    let face = Face::block(view, &it.path);
+    let pic = Rect::from_min_size(r.min, vec2(r.width(), r.height() - WORDS));
+    face.paint_in(ui, view, pic, CornerRadius { nw: 9, ne: 9, sw: 0, se: 0 }, face::faint(on), out);
     let x = r.left() + 9.0;
-    ui.painter().circle_filled(pos2(x + 3.0, r.top() + 89.0), 3.2, view.color(&p.node.id));
     let ink = if on { t.text } else { t.text_faint };
-    widgets::text_at(ui, pos2(x + 11.0, r.top() + 89.0), name, theme::semibold(12.0), ink, r.width() - 26.0);
+    widgets::text_at(ui, pos2(x, pic.bottom() + 13.0), name, theme::semibold(12.0), ink, r.width() - 16.0);
     let group = !view.is_single(p.node);
     let mut sub = if on { format!("{:.0}%", p.strength * 100.0) } else { tr("off").to_owned() };
     if let Some(m) = &p.edge.mask {
@@ -424,17 +418,17 @@ fn group(
     let head = Rect::from_min_size(r.min, vec2(r.width(), HEAD));
     let hot = resp.hovered();
     let on = p.edge.enabled;
-    let color = view.color(&p.node.id);
     ui.painter().rect_filled(r, 12.0, theme::fade(Color32::WHITE, if depth.is_multiple_of(2) { 0.035 } else { 0.05 }));
     outline(ui, view, &it.path, r, hot, 12.0);
-    ui.painter().circle_filled(pos2(r.left() + 15.0, head.center().y), 3.6, color);
+    let tile = Rect::from_center_size(pos2(r.left() + 17.0, head.center().y), Vec2::splat(19.0));
+    crate::glyphs::tile(ui.painter(), &Face::block(view, &it.path).sign, tile, CornerRadius::same(5), t.canvas, face::faint(on));
     let close = Rect::from_center_size(pos2(r.right() - 16.0, head.center().y), Vec2::splat(20.0));
     if icons::button_at(ui, id.with("close"), Icon::Minus, close, &trf("Show {name} as one block", &[("name", name)]), Weight::Faint)
         .clicked()
     {
         toggles.push((p.edge.id, depth));
     }
-    let tools = Rect::from_min_max(pos2(r.left() + 24.0, head.top()), pos2(close.left() - 2.0, head.bottom()));
+    let tools = Rect::from_min_max(pos2(r.left() + 33.0, head.top()), pos2(close.left() - 2.0, head.bottom()));
     let bar = (r.width() * 0.12).clamp(0.0, 60.0);
     let end = block_tools(ui, view, &it.path, tools, hot || view.sel.has(&it.path), if bar > 24.0 { bar } else { 0.0 }, out);
     // How its blocks run, a click away from the other way.

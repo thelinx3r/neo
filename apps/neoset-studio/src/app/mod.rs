@@ -337,6 +337,19 @@ impl Studio {
         self.peek.as_ref()
     }
 
+    /// The Map view.
+    pub fn map(&self) -> &MapState {
+        &self.panels.map
+    }
+
+    /// Shows on the Map what a library item is made of and where it is used.
+    pub fn show_on_map(&mut self, id: &str) {
+        self.panels.map = MapState::around(id.to_owned());
+        self.sel.item = Some(id.to_owned());
+        self.sel.item_edge = None;
+        workspace::show(&mut self.layout, Pane::Map);
+    }
+
     /// The grids of the Explore view.
     pub fn explore(&self) -> &panels::explore::ExploreState {
         &self.panels.explore
@@ -604,11 +617,7 @@ impl Studio {
                 self.prefs_changed = true;
             }
             Intent::ShowOnMap(id) => {
-                self.panels.map = MapState::default();
-                self.panels.map.focus = Some(id.clone());
-                self.sel.item = Some(id);
-                self.sel.item_edge = None;
-                workspace::show(&mut self.layout, Pane::Map);
+                self.show_on_map(&id);
             }
             Intent::ShowControl(key) => {
                 self.panels.controls.open = Some(key.clone());
@@ -800,7 +809,11 @@ impl Studio {
             Action::Vary => self.vary(),
             Action::Deselect if self.subject.editing => self.subject.editing = false,
             Action::Deselect => {
-                if self.sel.item.is_some() {
+                let back = workspace::is_in_front(&self.layout, Pane::Map) && self.panels.map.back();
+                if let Some(id) = self.panels.map.focus().filter(|_| back).map(str::to_owned) {
+                    // One step back on the map is another item, not none.
+                    self.apply(ctx, Intent::Item(id, None));
+                } else if back || self.sel.item.is_some() {
                     self.apply(ctx, Intent::CloseItem);
                 } else {
                     self.lit = None;

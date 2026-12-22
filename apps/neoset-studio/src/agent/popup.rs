@@ -6,7 +6,8 @@ use eframe::egui::{self, Color32, Key, Rect, RichText, Sense, Stroke, Vec2, vec2
 use super::{Act, AgentState, Link, Want, art, cards};
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
-use crate::panels::{Intent, ThumbKey, View, want_thumb};
+use crate::panels::face::{self, Face};
+use crate::panels::{Intent, View};
 use crate::theme::{self, tokens};
 use crate::widgets;
 use crate::workspace::Pane;
@@ -36,7 +37,7 @@ pub fn show(ctx: &egui::Context, st: &mut AgentState, view: &View<'_>, out: &mut
                 ui.spacing_mut().item_spacing = vec2(6.0, 7.0);
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(44.0, 30.0), Sense::hover());
-                    widgets::thumb(ui, want_thumb(view, ThumbKey::Block(popup.path.clone()), out), r, 5, !place.edge.enabled);
+                    Face::block(view, &popup.path).paint(ui, view, r, 5, face::faint(place.edge.enabled), out);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         ui.set_width(ui.available_width() - 30.0);
