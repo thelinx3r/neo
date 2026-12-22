@@ -6,7 +6,7 @@ use neodag::{Category, Params, Value, catalog};
 
 use crate::image::{Ctx, Image};
 use crate::ops::kernel;
-use crate::render::Renderer;
+use crate::render::{RenderError, Renderer};
 use crate::sample;
 
 fn test_image() -> Image {
@@ -250,4 +250,29 @@ fn seeded_noise_matches_the_plain_noise_exactly() {
             assert_eq!(octaves.at(x, y).to_bits(), fbm(x, y, 3, seed).to_bits(), "fbm at {x}, {y}");
         }
     }
+}
+
+#[test]
+fn a_render_that_is_called_off_goes_on_from_where_it_was() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut g = neodag::Graph::new();
+    let mut n = neodag::Node::composite("t.chain", "Chain", neodag::Mode::Chain);
+    if let Some(i) = n.inputs_mut() {
+        for radius in [2.0, 3.0, 4.0] {
+            i.push(neodag::Edge::to("g.blur").set("radius", radius));
+        }
+    }
+    g.insert(n).expect("insert");
+    let img = Arc::new(test_image());
+    let ctx = Ctx::full(&img);
+    // Calls it off once, before the last blur: the chain itself is the first thing asked about.
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    let mut r = Renderer::default().stopped_by(move || count.fetch_add(1, Ordering::Relaxed) == 3);
+    assert_eq!(r.render(&g, "t.chain", &Params::default(), &img, &ctx).err(), Some(RenderError::Stopped));
+    let hits = r.hits;
+    let out = r.render(&g, "t.chain", &Params::default(), &img, &ctx).expect("render");
+    assert_eq!(r.hits - hits, 2, "the first two blurs were kept");
+    let whole = Renderer::default().render(&g, "t.chain", &Params::default(), &img, &ctx).expect("render");
+    assert_eq!(out.data, whole.data, "and the picture is the same");
 }

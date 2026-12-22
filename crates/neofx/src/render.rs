@@ -24,6 +24,8 @@ pub enum RenderError {
     NoNode(String),
     NoKernel(String),
     TooDeep,
+    /// The caller called it off (see [`Renderer::stopped_by`]).
+    Stopped,
 }
 
 impl std::fmt::Display for RenderError {
@@ -32,6 +34,7 @@ impl std::fmt::Display for RenderError {
             RenderError::NoNode(n) => write!(f, "no node {n:?}"),
             RenderError::NoKernel(op) => write!(f, "no kernel for operation {op:?}"),
             RenderError::TooDeep => write!(f, "the graph is too deep to render"),
+            RenderError::Stopped => write!(f, "the render was called off"),
         }
     }
 }
@@ -40,6 +43,15 @@ impl std::error::Error for RenderError {}
 
 /// Deepest nesting rendered (the graph is acyclic; this only bounds pathological files).
 pub const MAX_DEPTH: usize = 512;
+
+/// Says whether to give up a render (see [`Renderer::stopped_by`]).
+struct Stop(Box<dyn Fn() -> bool + Send + Sync>);
+
+impl std::fmt::Debug for Stop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Stop")
+    }
+}
 
 /// A renderer with a byte-bounded, least-recently-used cache.
 #[derive(Debug)]
@@ -52,6 +64,7 @@ pub struct Renderer {
     fuse: bool,
     /// Set while a lattice is being rendered (a lattice is never itself fused).
     in_lattice: bool,
+    stop: Option<Stop>,
     pub hits: u64,
     pub misses: u64,
 }
@@ -65,7 +78,17 @@ impl Default for Renderer {
 impl Renderer {
     /// A renderer whose cache holds at most `budget` bytes of pixels.
     pub fn new(budget: usize) -> Self {
-        Self { cache: HashMap::new(), order: VecDeque::new(), bytes: 0, budget, fuse: false, in_lattice: false, hits: 0, misses: 0 }
+        Self {
+            cache: HashMap::new(),
+            order: VecDeque::new(),
+            bytes: 0,
+            budget,
+            fuse: false,
+            in_lattice: false,
+            stop: None,
+            hits: 0,
+            misses: 0,
+        }
     }
 
     /// A renderer that bakes each run of two or more colour-only steps in a chain (see
@@ -75,6 +98,14 @@ impl Renderer {
     /// otherwise exceed the host's instruction allowance.
     pub fn fused(mut self, on: bool) -> Self {
         self.fuse = on;
+        self
+    }
+
+    /// A renderer that asks `stop` before every step, and ends the render with
+    /// [`RenderError::Stopped`] once it says so. The steps it has finished stay in the cache, so
+    /// nothing done is done again.
+    pub fn stopped_by(mut self, stop: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.stop = Some(Stop(Box::new(stop)));
         self
     }
 
@@ -144,6 +175,9 @@ impl Renderer {
         if let Some(img) = self.cache.get(&key) {
             self.hits += 1;
             return Ok(img.clone());
+        }
+        if self.stop.as_ref().is_some_and(|s| (s.0)()) {
+            return Err(RenderError::Stopped);
         }
         self.misses += 1;
         let out = match &node.kind {

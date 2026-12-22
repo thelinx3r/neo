@@ -74,7 +74,8 @@ pub(super) struct Render {
     look_key: u64,
     before: Option<Want>,
     before_out: Option<(u64, Want)>,
-    peeks: Vec<(Want, TextureHandle)>,
+    /// What was pointed at, and whether it is only a draft so far.
+    peeks: Vec<(Want, TextureHandle, bool)>,
     /// Since when this has been pointed at.
     resting: Option<(Peek, Instant)>,
     /// The picture at the size it is shown.
@@ -197,13 +198,24 @@ impl Studio {
         {
             // Anything older was dropped for it.
             self.render.out.retain(|k, _| *k > r.key);
+            if r.draft {
+                // Something to look at; the picture itself is on its way.
+                self.render.out.insert(r.key, want.clone());
+            }
             match r.image {
                 Ok(img) => match &want.scene {
                     Scene::Peek { .. } => {
                         let tex = ctx.load_texture("peek", color_image(&img), TextureOptions::LINEAR);
-                        self.render.peeks.push((want, tex));
+                        self.render.peeks.retain(|(w, _, _)| *w != want);
+                        self.render.peeks.push((want, tex, r.draft));
                         if self.render.peeks.len() > PEEKS {
                             drop(self.render.peeks.remove(0));
+                        }
+                    }
+                    _ if r.draft => {
+                        if r.key > self.render.look_key {
+                            put(ctx, &mut self.panels.picture.look, "look", &img);
+                            self.panels.picture.error = None;
                         }
                     }
                     _ => {
@@ -241,8 +253,13 @@ impl Studio {
                 // Where a new block would go depends on what is selected.
                 let at = if matches!(p, Peek::Adding(_)) { self.sel.path.clone() } else { Path::new() };
                 let want = Want { scene: Scene::Peek { rev, at, peek: p.clone() }, picture: fp, quality };
-                if let Some((_, tex)) = self.render.peeks.iter().find(|(w, _)| *w == want) {
-                    self.panels.picture.peek = Some((tex.clone(), self.peek_caption(&p)));
+                let shown = self.render.peeks.iter().find(|(w, _, _)| *w == want).map(|(_, tex, draft)| (tex.clone(), *draft));
+                let whole = shown.as_ref().is_some_and(|(_, draft)| !draft);
+                if let Some((tex, _)) = shown {
+                    self.panels.picture.peek = Some((tex, self.peek_caption(&p)));
+                }
+                if whole {
+                    // Nothing left to ask for.
                 } else if rested < REST {
                     ctx.request_repaint_after(REST - rested);
                 } else if !self.render.out.values().any(|w| *w == want)
@@ -251,7 +268,7 @@ impl Studio {
                     self.request(want, graph, node, without);
                     return;
                 }
-                if self.panels.picture.peek.is_none() {
+                if !whole {
                     // Let it finish before anything else is asked.
                     if self.render.out.values().any(|w| matches!(w.scene, Scene::Peek { .. })) {
                         return;
@@ -336,7 +353,11 @@ impl Studio {
                 if let Ok(img) = r.image {
                     put(ctx, &mut self.panels.picture.version, "before", &img);
                 }
-                self.render.before = Some(want);
+                if r.draft {
+                    self.render.before_out = Some((key, want));
+                } else {
+                    self.render.before = Some(want);
+                }
             } else {
                 self.render.before_out = Some((key, want));
             }
