@@ -15,6 +15,7 @@
 pub mod blend;
 mod dice;
 pub mod explore;
+pub mod playback;
 pub mod sight;
 pub mod words;
 
