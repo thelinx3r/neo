@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 neodag = { workspace = true }
+neolab = { workspace = true }
 neofx = { workspace = true, features = ["parallel", "files"] }
 photocraft-neoset = { path = "../../plugins/photocraft-neoset" }
 serde = { workspace = true }

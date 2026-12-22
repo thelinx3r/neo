@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use neodag::graph::{Binding, Edge, EdgeId, Graph, Mode, Node, NodeId, Origin, resolve_opacity};
 use neodag::param::ParamKind;
@@ -21,7 +21,7 @@ use neofx::{Image, Renderer};
 use crate::blend::{At, Blend, STYLE, Side};
 use crate::dice::Dice;
 use crate::sight::{self, Palette, Sight};
-use crate::{Error, Result, is_frame, picture, picture_of, presets, words};
+use crate::{Error, Result, each, is_frame, picture, picture_of, presets, words};
 
 /// Pictures in a grid.
 pub const TILES: usize = 9;
@@ -832,6 +832,11 @@ impl Trail {
         Self { seed, ..Self::default() }
     }
 
+    /// A new trail with the same settings, for another photo.
+    pub fn restart(&self, seed: u64) -> Self {
+        Self { spread: self.spread, kinds: self.kinds.clone(), ..Self::new(seed) }
+    }
+
     /// The grid on show.
     pub fn round(&self) -> Option<&Round> {
         self.rounds.get(self.at)
@@ -884,23 +889,6 @@ impl Trail {
     pub fn go(&mut self, i: usize) {
         self.at = i.min(self.rounds.len().saturating_sub(1));
     }
-}
-
-/// `f` of every item, on all processors, each with its own renderer.
-fn each<T: Sync, R: Send>(items: &[T], stop: &AtomicBool, f: impl Fn(&mut Renderer, &T) -> R + Sync) -> Result<Vec<R>> {
-    let one = |r: &mut Renderer, t: &T| if stop.load(Ordering::Relaxed) { None } else { Some(f(r, t)) };
-    let cache = 24 << 20;
-    #[cfg(feature = "parallel")]
-    let out: Option<Vec<R>> = {
-        use rayon::prelude::*;
-        items.par_iter().map_init(|| Renderer::new(cache), one).collect()
-    };
-    #[cfg(not(feature = "parallel"))]
-    let out: Option<Vec<R>> = {
-        let mut r = Renderer::new(cache);
-        items.iter().map(|t| one(&mut r, t)).collect()
-    };
-    out.ok_or(Error::Stopped)
 }
 
 #[cfg(test)]

@@ -23,6 +23,7 @@ use neodag::graph::{Node, Origin};
 use neodag::{Graph, Params, project};
 use neofx::{Ctx, Image, RenderError, Renderer};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What went wrong.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +71,35 @@ pub fn picture(look: &Graph, photo: &Arc<Image>, renderer: &mut Renderer) -> Res
 /// The picture the node `id` makes of `photo`, at its default settings.
 pub fn picture_of(g: &Graph, id: &str, photo: &Arc<Image>, renderer: &mut Renderer) -> Result<Arc<Image>> {
     Ok(renderer.render(g, id, &Params::default(), photo, &Ctx::look(photo))?)
+}
+
+/// Renders many looks of one photo at once, handing over each picture (with its place in `looks`) as
+/// soon as it is there. A look that fails is left out.
+pub fn pictures(looks: &[Arc<Graph>], photo: &Arc<Image>, stop: &AtomicBool, done: impl Fn(usize, Arc<Image>) + Sync) -> Result<()> {
+    let all: Vec<(usize, &Arc<Graph>)> = looks.iter().enumerate().collect();
+    each(&all, stop, |r, (i, look)| {
+        if let Ok(p) = picture(look, photo, r) {
+            done(*i, p);
+        }
+    })?;
+    Ok(())
+}
+
+/// `f` of every item, on all processors, each with its own renderer.
+pub(crate) fn each<T: Sync, R: Send>(items: &[T], stop: &AtomicBool, f: impl Fn(&mut Renderer, &T) -> R + Sync) -> Result<Vec<R>> {
+    let one = |r: &mut Renderer, t: &T| if stop.load(Ordering::Relaxed) { None } else { Some(f(r, t)) };
+    let cache = 24 << 20;
+    #[cfg(feature = "parallel")]
+    let out: Option<Vec<R>> = {
+        use rayon::prelude::*;
+        items.par_iter().map_init(|| Renderer::new(cache), one).collect()
+    };
+    #[cfg(not(feature = "parallel"))]
+    let out: Option<Vec<R>> = {
+        let mut r = Renderer::new(cache);
+        items.iter().map(|t| one(&mut r, t)).collect()
+    };
+    out.ok_or(Error::Stopped)
 }
 
 /// The presets of a library: its finished looks and those people saved.

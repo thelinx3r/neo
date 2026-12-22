@@ -19,14 +19,17 @@ use crate::actions::Action;
 use crate::doc::Document;
 use crate::i18n::{tr, trf};
 use crate::jobs::Task;
+use crate::panels::blend::BlendState;
 use crate::panels::blocks::BlocksState;
 use crate::panels::controls::ControlsState;
+use crate::panels::explore::ExploreState;
 use crate::panels::library::LibraryState;
 use crate::panels::map::MapState;
 use crate::panels::nodes::NodesState;
 use crate::panels::picture::PictureState;
 use crate::panels::steps::StepsState;
 use crate::panels::timeline::TimelineState;
+use crate::panels::watch::WatchState;
 use crate::panels::{self, Against, Ask, Facts, Intent, Path, Peek, Selection, Stage, Thumbs, View};
 use crate::prefs::Prefs;
 use crate::theme::{self, tokens};
@@ -90,6 +93,16 @@ struct Panels {
     nodes: NodesState,
     timeline: TimelineState,
     map: MapState,
+    explore: ExploreState,
+    blend: BlendState,
+    watch: WatchState,
+}
+
+impl Panels {
+    /// Whether a view is still making pictures of its own.
+    fn is_busy(&self) -> bool {
+        self.explore.is_busy() || self.blend.is_busy() || self.watch.is_busy()
+    }
 }
 
 /// The studio.
@@ -148,6 +161,7 @@ macro_rules! view {
     ($s:expr) => {
         crate::panels::View {
             doc: &$s.doc,
+            photo: &$s.picture,
             library: &$s.library_facts.1,
             look: &$s.look_facts.1,
             sel: &$s.sel,
@@ -976,7 +990,7 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Pane) {
         let t = tokens();
         let margin = match tab {
-            Pane::Picture => 0,
+            Pane::Picture | Pane::Watch => 0,
             _ => 8,
         };
         let out = &mut *self.out;
@@ -995,6 +1009,9 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
                 Pane::Nodes => panels::nodes::show(ui, &mut self.panels.nodes, view, out),
                 Pane::Timeline => panels::timeline::show(ui, &mut self.panels.timeline, view, out),
                 Pane::Map => panels::map::show(ui, &mut self.panels.map, view, out),
+                Pane::Explore => panels::explore::show(ui, &mut self.panels.explore, view, out),
+                Pane::Blend => panels::blend::show(ui, &mut self.panels.blend, view, out),
+                Pane::Watch => panels::watch::show(ui, &mut self.panels.watch, view, out),
             }
             if !self.live {
                 let mut i = from;

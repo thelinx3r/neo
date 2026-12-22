@@ -81,7 +81,7 @@ const fn key(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
 }
 
 impl Action {
-    pub const ALL: [Action; 55] = [
+    pub const ALL: [Action; 61] = [
         Action::NewLook,
         Action::Open,
         Action::SaveProject,
@@ -126,8 +126,14 @@ impl Action {
         Action::Show(Pane::Nodes),
         Action::Show(Pane::Timeline),
         Action::Show(Pane::Map),
+        Action::Show(Pane::Explore),
+        Action::Show(Pane::Blend),
+        Action::Show(Pane::Watch),
         Action::Switch(Workspace::Simple),
+        Action::Switch(Workspace::Explore),
+        Action::Switch(Workspace::Blend),
         Action::Switch(Workspace::Build),
+        Action::Switch(Workspace::Watch),
         Action::Switch(Workspace::Overview),
         Action::ResetWorkspace,
         Action::SwitchBrightness,
@@ -262,23 +268,29 @@ impl Action {
             ),
             Action::TidyNodes => ("neoset.studio.nodes_tidy", "Tidy Up the Nodes", "Arrange the nodes neatly again", None),
             Action::Show(p) => {
-                let (id, k) = match p {
-                    Pane::Library => ("neoset.studio.view_library", Key::Num1),
-                    Pane::Picture => ("neoset.studio.view_picture", Key::Num2),
-                    Pane::Controls => ("neoset.studio.view_controls", Key::Num3),
-                    Pane::Inspector => ("neoset.studio.view_inspector", Key::Num4),
-                    Pane::Steps => ("neoset.studio.view_steps", Key::Num5),
-                    Pane::Blocks => ("neoset.studio.view_blocks", Key::Num6),
-                    Pane::Nodes => ("neoset.studio.view_nodes", Key::Num7),
-                    Pane::Timeline => ("neoset.studio.view_timeline", Key::Num8),
-                    Pane::Map => ("neoset.studio.view_map", Key::Num9),
+                let (id, with, k) = match p {
+                    Pane::Library => ("neoset.studio.view_library", CMD, Key::Num1),
+                    Pane::Picture => ("neoset.studio.view_picture", CMD, Key::Num2),
+                    Pane::Controls => ("neoset.studio.view_controls", CMD, Key::Num3),
+                    Pane::Inspector => ("neoset.studio.view_inspector", CMD, Key::Num4),
+                    Pane::Steps => ("neoset.studio.view_steps", CMD, Key::Num5),
+                    Pane::Blocks => ("neoset.studio.view_blocks", CMD, Key::Num6),
+                    Pane::Nodes => ("neoset.studio.view_nodes", CMD, Key::Num7),
+                    Pane::Timeline => ("neoset.studio.view_timeline", CMD, Key::Num8),
+                    Pane::Map => ("neoset.studio.view_map", CMD, Key::Num9),
+                    Pane::Explore => ("neoset.studio.view_explore", CMD_SHIFT, Key::X),
+                    Pane::Blend => ("neoset.studio.view_blend", CMD_SHIFT, Key::B),
+                    Pane::Watch => ("neoset.studio.view_watch", CMD_SHIFT, Key::W),
                 };
-                (id, p.label(), p.explain(), key(CMD, k))
+                (id, p.label(), p.explain(), key(with, k))
             }
             Action::Switch(w) => {
                 let id = match w {
                     Workspace::Simple => "neoset.studio.workspace_simple",
+                    Workspace::Explore => "neoset.studio.workspace_explore",
+                    Workspace::Blend => "neoset.studio.workspace_blend",
                     Workspace::Build => "neoset.studio.workspace_build",
+                    Workspace::Watch => "neoset.studio.workspace_watch",
                     Workspace::Overview => "neoset.studio.workspace_overview",
                 };
                 (id, w.label(), w.explain(), None)

@@ -9,6 +9,7 @@
 
 pub mod actions;
 pub mod app;
+pub mod bench;
 pub mod doc;
 pub mod history;
 pub mod i18n;

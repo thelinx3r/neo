@@ -46,6 +46,14 @@ pub enum Icon {
     Wires,
     Sun,
     Moon,
+    Play,
+    Pause,
+    /// Back to the first step.
+    First,
+    Previous,
+    Next,
+    /// Two things change places.
+    Swap,
 }
 
 /// Draws `icon` in `r` (its shorter side counts).
@@ -56,6 +64,9 @@ pub fn paint(p: &Painter, icon: Icon, r: Rect, color: Color32) {
     let at = |x: f32, y: f32| pos2(c.x + (x - 8.0) * u, c.y + (y - 8.0) * u);
     let st = Stroke::new((1.35 * u).max(1.0), color);
     let line = |pts: &[(f32, f32)]| p.add(Shape::line(pts.iter().map(|(x, y)| at(*x, *y)).collect(), st));
+    let fill = |pts: &[(f32, f32)]| {
+        p.add(Shape::convex_polygon(pts.iter().map(|(x, y)| at(*x, *y)).collect(), color, Stroke::NONE));
+    };
     let arc = |cx: f32, cy: f32, rad: f32, from: f32, to: f32| {
         let n = 20;
         let pts = (0..=n)
@@ -234,6 +245,27 @@ pub fn paint(p: &Painter, icon: Icon, r: Rect, color: Color32) {
                 let (x, y) = (a.cos(), a.sin());
                 line(&[(8.0 + x * 5.0, 8.0 + y * 5.0), (8.0 + x * 6.6, 8.0 + y * 6.6)]);
             }
+        }
+        Icon::Play => fill(&[(5.0, 3.0), (13.0, 8.0), (5.0, 13.0)]),
+        Icon::Pause => {
+            fill(&[(4.2, 3.2), (6.8, 3.2), (6.8, 12.8), (4.2, 12.8)]);
+            fill(&[(9.2, 3.2), (11.8, 3.2), (11.8, 12.8), (9.2, 12.8)]);
+        }
+        Icon::First => {
+            fill(&[(12.4, 3.4), (12.4, 12.6), (5.4, 8.0)]);
+            line(&[(3.8, 3.6), (3.8, 12.4)]);
+        }
+        Icon::Previous => {
+            line(&[(9.8, 3.6), (5.4, 8.0), (9.8, 12.4)]);
+        }
+        Icon::Next => {
+            line(&[(6.2, 3.6), (10.6, 8.0), (6.2, 12.4)]);
+        }
+        Icon::Swap => {
+            line(&[(2.6, 5.4), (13.0, 5.4)]);
+            line(&[(10.2, 2.8), (13.0, 5.4), (10.2, 8.0)]);
+            line(&[(13.4, 10.6), (3.0, 10.6)]);
+            line(&[(5.8, 8.0), (3.0, 10.6), (5.8, 13.2)]);
         }
         Icon::Moon => {
             arc(8.0, 8.0, 5.4, PI * 0.5 - 0.7, PI * 1.5 + 0.35);

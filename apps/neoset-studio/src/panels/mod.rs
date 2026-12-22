@@ -2,8 +2,10 @@
 //! the person did as [`Intent`]s; the app carries them out after the frame is drawn. Views never
 //! change the look or the library themselves: every change is a [`neodag::Command`].
 
+pub mod blend;
 pub mod blocks;
 pub mod controls;
+pub mod explore;
 pub mod inspector;
 pub mod library;
 pub mod map;
@@ -11,6 +13,7 @@ pub mod nodes;
 pub mod picture;
 pub mod steps;
 pub mod timeline;
+pub mod watch;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -78,6 +81,23 @@ pub enum Peek {
     Without(Path),
     /// What this block changes, lit up.
     Lit(Path),
+    /// A look of a view's own.
+    Look(Sketch),
+}
+
+/// A look that is not (yet) the person's: one that Explore or Blend offers.
+#[derive(Clone, Debug)]
+pub struct Sketch {
+    /// Tells it apart from others (see [`picture_key`]).
+    pub key: u64,
+    pub look: Arc<Graph>,
+    pub name: String,
+}
+
+impl PartialEq for Sketch {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key && self.name == other.name
+    }
 }
 
 /// How much of the look the picture shows.
@@ -271,6 +291,8 @@ impl Selection {
 #[derive(Clone, Copy)]
 pub struct View<'a> {
     pub doc: &'a Document,
+    /// The person's picture, untouched.
+    pub photo: &'a Arc<neofx::Image>,
     pub library: &'a Facts,
     pub look: &'a Facts,
     pub sel: &'a Selection,

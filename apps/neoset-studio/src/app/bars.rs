@@ -53,7 +53,7 @@ impl Studio {
             let mut w = self.workspace;
             let items = Workspace::ALL.map(|w| (w, tr(w.label()), tr(w.explain())));
             ui.scope(|ui| {
-                ui.set_max_width(260.0);
+                ui.set_max_width(400.0);
                 if widgets::segmented(ui, &items, &mut w) {
                     out.push(Intent::Act(Action::Switch(w)));
                 }
@@ -334,7 +334,7 @@ impl Studio {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
         let elapsed = self.started.elapsed();
-        let settled = self.render.is_settled() && elapsed > Duration::from_secs(3);
+        let settled = self.render.is_settled() && !self.panels.is_busy() && elapsed > Duration::from_secs(3);
         if !(settled || elapsed > Duration::from_secs(150)) || self.screenshot_requested {
             return;
         }
