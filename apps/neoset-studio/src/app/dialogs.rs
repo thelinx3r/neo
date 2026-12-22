@@ -96,7 +96,7 @@ const HERO: [&str; 10] = [
     "l.window_light",
     "l.torn_collage",
     "s.phoenix",
-    "l.snapshot_wall",
+    "l.cosmic_veil",
 ];
 /// On the start screen each look sweeps over the picture, one card after the other.
 const SWEEP: f32 = 0.9;
