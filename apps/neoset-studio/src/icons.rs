@@ -51,6 +51,9 @@ pub enum Icon {
     Send,
     Stop,
     Cog,
+    /// The subject of the picture.
+    Subject,
+    Brush,
     Play,
     Pause,
     /// Back to the first step.
@@ -271,6 +274,19 @@ pub fn paint(p: &Painter, icon: Icon, r: Rect, color: Color32) {
             line(&[(10.2, 2.8), (13.0, 5.4), (10.2, 8.0)]);
             line(&[(13.4, 10.6), (3.0, 10.6)]);
             line(&[(5.8, 8.0), (3.0, 10.6), (5.8, 13.2)]);
+        }
+        Icon::Subject => {
+            // Someone in a frame of which only the corners are drawn.
+            p.circle_stroke(at(8.0, 6.3), 2.2 * u, st);
+            arc(8.0, 13.6, 4.2, -PI * 0.97, -PI * 0.03);
+            for (x, y, dx, dy) in [(1.8, 1.8, 1.0, 1.0), (14.2, 1.8, -1.0, 1.0), (1.8, 14.2, 1.0, -1.0), (14.2, 14.2, -1.0, -1.0)] {
+                line(&[(x + dx * 2.6, y), (x, y), (x, y + dy * 2.6)]);
+            }
+        }
+        Icon::Brush => {
+            line(&[(13.6, 2.4), (7.6, 8.4)]);
+            line(&[(12.0, 1.8), (6.4, 7.6), (8.4, 9.6), (14.2, 4.0)]);
+            line(&[(6.4, 7.6), (4.2, 8.6), (3.6, 11.4), (2.0, 13.4), (5.6, 13.0), (7.8, 11.8), (8.4, 9.6)]);
         }
         Icon::Moon => {
             arc(8.0, 8.0, 5.4, PI * 0.5 - 0.7, PI * 1.5 + 0.35);

@@ -299,13 +299,13 @@ mod tests {
 
     #[test]
     fn a_change_is_told_once_and_by_name() {
-        let g = opened("l.old_photograph");
+        let g = opened("l.expired_roll");
         let ids: Vec<EdgeId> = g.node(LOOK).expect("look").inputs().iter().map(|e| e.id).collect();
         assert_eq!(differences(&g, &g), Vec::new());
-        let d = after(&g, &[Command::BlockValue { path: vec![], setting: Some("damage".into()), value: Some(Value::Num(0.9)) }]);
+        let d = after(&g, &[Command::BlockValue { path: vec![], setting: Some("burn".into()), value: Some(Value::Num(0.9)) }]);
         assert_eq!(d.len(), 1, "only the control itself, not the two settings it moves: {d:?}");
         let d = after(&g, &[Command::BlockRemove { parent: LOOK.into(), edge: ids[1] }]);
-        assert_eq!(d.iter().map(|d| (d.block.as_str(), &d.what)).collect::<Vec<_>>(), vec![("Scratched Reel", &What::Removed)]);
+        assert_eq!(d.iter().map(|d| (d.block.as_str(), &d.what)).collect::<Vec<_>>(), vec![("Light Leak", &What::Removed)]);
         let d = after(&g, &[Command::BlockMove { parent: LOOK.into(), edge: ids[0], to: LOOK.into(), index: Some(ids.len() - 1) }]);
         assert_eq!(d.iter().filter(|d| d.what == What::Moved).count(), 1, "one block moved, the others only made room: {d:?}");
         let d = after(&g, &[Command::BlockReplace { parent: LOOK.into(), edge: ids[0], source: "c.tungsten_800".into() }]);

@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, RichText, Vec2, vec2};
 use neodag::project::{LOOK, is_single, locate};
 
 use super::tour::Spot;
-use super::{Studio, Tone};
+use super::{Studio, Tone, view};
 use crate::actions::Action;
 use crate::agent::art;
 use crate::i18n::{tr, trf};
@@ -140,8 +140,8 @@ impl Studio {
                 }
             });
         };
-        step(ui, Icon::Redo, Action::Redo, self.doc.redo_label(), out);
-        step(ui, Icon::Undo, Action::Undo, self.doc.undo_label(), out);
+        step(ui, Icon::Redo, Action::Redo, self.redo_label(), out);
+        step(ui, Icon::Undo, Action::Undo, self.undo_label(), out);
         if ui.available_width() > 200.0 {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add_space(8.0);
@@ -156,12 +156,20 @@ impl Studio {
         }
     }
 
+    fn undo_label(&self) -> Option<String> {
+        if self.is_brush_undo() { Some(tr("the last brush stroke").to_owned()) } else { self.doc.undo_label() }
+    }
+
+    fn redo_label(&self) -> Option<String> {
+        if self.is_brush_redo() { Some(tr("the brush stroke").to_owned()) } else { self.doc.redo_label() }
+    }
+
     /// Whether an action has something to work on right now.
     pub(super) fn can(&self, a: Action) -> bool {
         let block = || locate(self.doc.graph(), &self.sel.path);
         match a {
-            Action::Undo => self.doc.undo_label().is_some(),
-            Action::Redo => self.doc.redo_label().is_some(),
+            Action::Undo => self.undo_label().is_some(),
+            Action::Redo => self.redo_label().is_some(),
             Action::ExportBundle | Action::ExportPlugin | Action::Vary | Action::SavePreset | Action::NewControl | Action::TidyNodes => {
                 !self.doc.is_blank()
             }
@@ -197,8 +205,8 @@ impl Studio {
             item(ui, Action::ExportPlugin, out);
         });
         ui.menu_button(tr("Edit"), |ui| {
-            let undo = self.doc.undo_label().map_or_else(|| tr("Undo").to_owned(), |l| trf("Undo: {what}", &[("what", &l)]));
-            let redo = self.doc.redo_label().map_or_else(|| tr("Redo").to_owned(), |l| trf("Redo: {what}", &[("what", &l)]));
+            let undo = self.undo_label().map_or_else(|| tr("Undo").to_owned(), |l| trf("Undo: {what}", &[("what", &l)]));
+            let redo = self.redo_label().map_or_else(|| tr("Redo").to_owned(), |l| trf("Redo: {what}", &[("what", &l)]));
             labelled_item(ui, Action::Undo, undo.trim(), self.can(Action::Undo), out);
             labelled_item(ui, Action::Redo, redo.trim(), self.can(Action::Redo), out);
             ui.separator();
@@ -234,6 +242,13 @@ impl Studio {
             item(ui, Action::FitView, out);
             item(ui, Action::ActualSize, out);
             item(ui, Action::TidyNodes, out);
+            ui.separator();
+            item(ui, Action::EditSubject, out);
+            let mut find = self.prefs.find_subject;
+            if ui.checkbox(&mut find, tr(Action::FindSubject.info().label)).on_hover_text(tr(Action::FindSubject.info().help)).changed() {
+                out.push(Intent::Act(Action::FindSubject));
+            }
+            item(ui, Action::Finders, out);
             ui.separator();
             let mut live = self.prefs.live_hover;
             if ui.checkbox(&mut live, tr(Action::LiveHover.info().label)).on_hover_text(tr(Action::LiveHover.info().help)).changed() {
@@ -281,7 +296,9 @@ impl Studio {
     /// One line on what can be done now.
     fn hint(&self) -> String {
         let name = |p: &[neodag::EdgeId]| crate::doc::block_title(self.doc.graph(), p);
-        if self.sel.item.is_some() {
+        if self.subject.editing {
+            tr("Paint what is missing, Alt paints away. [ and ] change the brush, Space moves the picture, Escape is done.").to_owned()
+        } else if self.sel.item.is_some() {
             tr("Looking inside a library item. Escape goes back to your look.").to_owned()
         } else if self.sel.all().len() > 1 {
             tr("Ctrl+G groups the chosen blocks. Delete takes them out.").to_owned()
@@ -305,6 +322,20 @@ impl Studio {
         ui.horizontal(|ui| {
             ui.set_min_height(20.0);
             let small = |s: String| RichText::new(s).size(11.0).color(t.text_dim);
+            if let Some((m, _)) = self.subject.search
+                && m != neosubject::Method::Instant
+            {
+                ui.spinner();
+                ui.label(RichText::new(crate::panels::subject::status(&view!(self))).size(11.0));
+                widgets::bar_divider(ui);
+            }
+            for c in &self.subject.downloads {
+                let name = tr(crate::panels::subject::model_label(c.model));
+                let pct = format!("{:.0}", c.share * 100.0);
+                ui.spinner();
+                ui.label(RichText::new(trf("Getting the {name} finder: {pct}%", &[("name", name), ("pct", &pct)])).size(11.0));
+                widgets::bar_divider(ui);
+            }
             for task in &self.tasks {
                 ui.spinner();
                 ui.label(RichText::new(&task.label).size(11.0));

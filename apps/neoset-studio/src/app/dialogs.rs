@@ -59,6 +59,8 @@ pub(super) struct Dialogs {
     pub(super) palette: Option<Palette>,
     pub(super) shortcuts: bool,
     pub(super) about: bool,
+    /// Choosing how the subject is found.
+    pub(super) subject: bool,
     adding: Option<Adding>,
     saving: Option<Saving>,
     control: Option<String>,
@@ -77,6 +79,7 @@ impl Dialogs {
             || self.palette.is_some()
             || self.shortcuts
             || self.about
+            || self.subject
             || self.adding.is_some()
             || self.saving.is_some()
             || self.control.is_some()
@@ -184,6 +187,7 @@ impl Studio {
                 self.dialogs.version = Some((v, name));
             }
             Ask::Delete(id) => self.dialogs.delete = Some(id),
+            Ask::Subject => self.dialogs.subject = true,
         }
     }
 
@@ -197,6 +201,14 @@ impl Studio {
         self.new_control(ctx, out);
         self.name_version(ctx);
         self.confirm_delete(ctx);
+        if self.dialogs.subject {
+            let view = view!(self);
+            let close = modal(ctx, "subject", tr("Finding the subject"), 520.0, |ui| {
+                crate::panels::subject::finders(ui, &view, out);
+                false
+            });
+            self.dialogs.subject = !close;
+        }
         if self.dialogs.shortcuts {
             self.dialogs.shortcuts = !shortcuts(ctx);
         }
@@ -215,8 +227,8 @@ impl Studio {
         let mut explore = false;
         let mut again = self.prefs.welcome;
         let mut start = std::mem::take(&mut self.dialogs.start);
-        if start.picture != self.picture.fp {
-            start = Welcome { picture: self.picture.fp, ..Welcome::default() };
+        if start.picture != self.picture.pixels() {
+            start = Welcome { picture: self.picture.pixels(), ..Welcome::default() };
         }
         let view = view!(self);
         let ids = hero(&view);

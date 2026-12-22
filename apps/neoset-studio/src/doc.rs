@@ -53,6 +53,8 @@ pub struct Document {
     merge: Option<(String, Instant)>,
     /// The project file the look is kept in, if any.
     pub path: Option<PathBuf>,
+    /// What was painted over the subject that was found in the picture.
+    pub painted: Painted,
 }
 
 impl Document {
@@ -75,6 +77,7 @@ impl Document {
             rev: 1,
             merge: None,
             path: None,
+            painted: Painted::default(),
         };
         d.push_version(Change::new(Kind::Start, tr("New look")));
         d
@@ -410,6 +413,7 @@ impl Document {
             format: FORMAT.into(),
             version: VERSION,
             picture: picture.map(|p| p.to_string_lossy().into_owned()),
+            subject: self.painted.clone(),
             history: self.history.to_file(),
         };
         serde_json::to_string(&file).unwrap_or_default()
@@ -429,6 +433,7 @@ impl Document {
         self.clock += history.len() as u64 + 1;
         self.history = history;
         self.go(current).map_err(|e| e.to_string())?;
+        self.painted = file.subject;
         Ok(file.picture.map(PathBuf::from))
     }
 }
@@ -439,12 +444,29 @@ const VERSION: u32 = 1;
 /// Largest project file read (64 MiB).
 const MAX_PROJECT: usize = 64 << 20;
 
+/// What a person painted to put the picture's subject right.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Painted {
+    /// Only what is painted is the subject, not what was found.
+    pub from_nothing: bool,
+    pub strokes: Vec<neosubject::Stroke>,
+}
+
+impl Painted {
+    pub fn is_empty(&self) -> bool {
+        self.strokes.is_empty() && !self.from_nothing
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct ProjectFile {
     format: String,
     version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     picture: Option<String>,
+    #[serde(default, skip_serializing_if = "Painted::is_empty")]
+    subject: Painted,
     #[serde(flatten)]
     history: HistoryFile,
 }

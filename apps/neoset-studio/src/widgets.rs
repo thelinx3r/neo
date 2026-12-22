@@ -187,6 +187,7 @@ pub fn number_field(ui: &mut Ui, spec: &ParamSpec, x: &mut f64, width: f32) -> R
             ui.add_sized([width, 18.0], field)
         })
         .inner;
+    ui.ctx().accesskit_node_builder(r.id, |n| n.set_label(tr(&spec.name)));
     if whole {
         *x = x.round();
     }

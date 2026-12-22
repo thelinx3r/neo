@@ -18,5 +18,6 @@ path = "src/main.rs"
 [dependencies]
 neodag = { workspace = true }
 neofx = { workspace = true, features = ["parallel", "files"] }
+neosubject = { workspace = true, features = ["precise"] }
 photocraft-neoset = { path = "../../plugins/photocraft-neoset" }
 serde_json = { workspace = true }

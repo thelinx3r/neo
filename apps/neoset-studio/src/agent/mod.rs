@@ -27,7 +27,7 @@ use neoagent::model::{Failure, Model};
 use neoagent::session::{Event, Request, Wish};
 use neodag::diff;
 use neodag::{EdgeId, Graph};
-use neofx::Image;
+use neofx::{Image, Matte};
 
 use crate::i18n::{tr, trf};
 use crate::panels::Path;
@@ -458,13 +458,8 @@ impl AgentState {
     // The photo
 
     /// Another photo is on the table. `ours` came with the studio, so there is nothing to ask.
-    /// The same one again, with its subject found or outlined anew, goes on where it was.
     pub fn set_photo(&mut self, image: &Image, ours: bool) {
         let small = Arc::new(image.downscale(PHOTO));
-        if self.photo.image.as_ref().is_some_and(|p| p.content_hash() == small.content_hash()) {
-            self.photo.image = Some(small);
-            return;
-        }
         let tiny = small.downscale(192);
         self.photo = Photo {
             readings: measure::read(&tiny, &tiny),
@@ -479,6 +474,13 @@ impl AgentState {
         self.news.clear();
         // Cards about another photo would show the wrong pictures.
         self.entries.clear();
+    }
+
+    /// The photo's subject was found, put right or lost. The conversation goes on where it was.
+    pub fn set_subject(&mut self, subject: Option<Arc<Matte>>) {
+        if let Some(photo) = &mut self.photo.image {
+            *photo = Arc::new((**photo).clone().with_subject(subject));
+        }
     }
 
     // ----------------------------------------------------------------------------------------

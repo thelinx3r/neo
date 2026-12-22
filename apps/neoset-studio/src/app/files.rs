@@ -132,7 +132,9 @@ impl Studio {
 
     /// Puts a picture that comes with the studio on the table.
     pub(super) fn open_sample(&mut self, s: Sample) {
-        self.set_picture(s.load(), tr(s.label()).to_owned(), Some(s.as_file()));
+        let photo = s.load();
+        let photo = if let Some(m) = s.subject() { photo.with_subject(Some(Arc::new(m))) } else { photo };
+        self.set_picture(photo, tr(s.label()).to_owned(), Some(s.as_file()));
     }
 
     pub(super) fn open_picture(&mut self, p: &Path) {
@@ -145,6 +147,7 @@ impl Studio {
     pub(super) fn set_picture(&mut self, img: Image, name: String, file: Option<PathBuf>) {
         self.render.set_picture(&img);
         self.panels.agent.set_photo(&img, file.as_deref().is_some_and(|f| Sample::from_file(f).is_some()));
+        self.forget_subject(img.subject.clone());
         self.picture = Arc::new(img);
         self.picture_file = file;
         self.panels.picture.name = name;
@@ -165,6 +168,7 @@ impl Studio {
         let opened = std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| self.doc.open_project(&t));
         match opened {
             Ok(picture) => {
+                let painted = std::mem::take(&mut self.doc.painted);
                 self.fresh_look();
                 match picture {
                     Some(pic) if Sample::from_file(&pic).is_some() => {
@@ -182,6 +186,7 @@ impl Studio {
                     ),
                     None => {}
                 }
+                self.restore_painted(painted);
                 true
             }
             Err(e) => {
@@ -403,7 +408,9 @@ impl Studio {
         };
         let (graph, picture) = (Arc::clone(self.doc.look()), Arc::clone(&self.picture));
         let label = trf("Rendering {name}", &[("name", &file_name(&path))]);
+        let finish = self.finish_subject();
         self.tasks.push(Task::spawn(ctx, label, move || {
+            let picture = finish.map_or_else(|| Arc::clone(&picture), |f| Arc::new(f.picture(&picture)));
             let mut r = neofx::Renderer::new(1 << 30);
             let out =
                 r.render(&graph, OUT, &neodag::Params::default(), &picture, &neofx::Ctx::look(&picture)).map_err(|e| e.to_string())?;

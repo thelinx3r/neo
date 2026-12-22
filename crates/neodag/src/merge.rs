@@ -450,7 +450,7 @@ mod tests {
 
     #[test]
     fn taking_one_change_back_keeps_what_came_after() {
-        let g = opened("l.old_photograph");
+        let g = opened("l.expired_roll");
         let ids = blocks(&g);
         let after = with(&g, &[add("m.newsprint"), strength(vec![ids[0]], 0.3)]);
         let now = with(&after, &[add("m.brighten")]);
@@ -481,7 +481,7 @@ mod tests {
 
     #[test]
     fn a_control_removed_on_one_side_leaves_a_plain_value() {
-        let g = opened("l.old_photograph");
+        let g = opened("l.expired_roll");
         let key = g.node(LOOK).expect("look").settings()[0].key.clone();
         let ours = with(&g, &[Command::ControlRemove { key: key.clone() }]);
         let theirs =
@@ -493,7 +493,7 @@ mod tests {
 
     #[test]
     fn a_change_has_an_amount() {
-        let g = opened("l.old_photograph");
+        let g = opened("l.expired_roll");
         let ids = blocks(&g);
         let after =
             with(&g, &[strength(vec![ids[0]], 0.2), add("m.newsprint"), Command::BlockRemove { parent: LOOK.into(), edge: ids[1] }]);

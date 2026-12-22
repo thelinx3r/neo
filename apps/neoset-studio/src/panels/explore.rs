@@ -39,9 +39,16 @@ struct Job {
     library: Arc<Graph>,
     library_rev: u64,
     photo: Arc<Image>,
-    ask: Ask,
+    what: What,
     /// Long side of the pictures, in pixels.
     side: usize,
+}
+
+enum What {
+    /// A new grid.
+    Grid(Ask),
+    /// New pictures of looks that are on show already.
+    Again(Vec<Arc<Graph>>),
 }
 
 enum Made {
@@ -60,8 +67,9 @@ fn address(look: &Arc<Graph>) -> usize {
 pub struct ExploreState {
     trail: Trail,
     bench: Option<Bench<Job, Made>>,
-    /// The picture the grids are of.
+    /// The picture the grids are of, and with which subject their pictures were made.
     photo: Option<u64>,
+    subject: u64,
     /// What the look does that the grid on show grew around (or that was picked from it).
     base: u64,
     /// What the look did in the frame before, and when that changed.
@@ -94,12 +102,25 @@ impl ExploreState {
     }
 
     fn ask(&mut self, ui: &Ui, view: &View<'_>, around: Option<Arc<Graph>>, side: usize) {
-        let ask = self.trail.ask(around);
-        let job =
-            Job { library: Arc::clone(view.doc.library()), library_rev: view.doc.library_rev(), photo: Arc::clone(view.photo), ask, side };
-        self.bench.get_or_insert_with(|| worker(ui.ctx())).ask(job);
+        let what = What::Grid(self.trail.ask(around));
+        self.start(ui, view, what, side);
         self.waiting = true;
         self.problem = None;
+    }
+
+    /// The picture has another outline: whatever works on it is rendered anew.
+    fn again(&mut self, ui: &Ui, view: &View<'_>, side: usize) {
+        let tiles = self.trail.rounds().0.iter().flat_map(|r| &r.tiles);
+        let looks: Vec<Arc<Graph>> = tiles.filter(|t| t.look.needs_subject(OUT)).map(|t| Arc::clone(&t.look)).collect();
+        if !looks.is_empty() {
+            self.start(ui, view, What::Again(looks), side);
+        }
+    }
+
+    fn start(&mut self, ui: &Ui, view: &View<'_>, what: What, side: usize) {
+        let job =
+            Job { library: Arc::clone(view.doc.library()), library_rev: view.doc.library_rev(), photo: Arc::clone(view.photo), what, side };
+        self.bench.get_or_insert_with(|| worker(ui.ctx())).ask(job);
     }
 
     /// Takes what the worker has finished.
@@ -134,18 +155,25 @@ fn worker(ctx: &egui::Context) -> Bench<Job, Made> {
     let mut small: Option<((u64, usize), Arc<Image>)> = None;
     Bench::new(ctx, "neoset-explore", move |job: Job, tray: &Tray<Made>| {
         let made = (|| {
-            let key = (job.photo.fp, job.library_rev);
-            if survey.as_ref().is_none_or(|(k, _)| *k != key) {
-                survey = Some((key, Survey::new(&job.library, &job.photo, tray.stop())?));
-            }
-            let Some((_, survey)) = &survey else { return Ok(()) };
-            let tiles = explore::grid(&job.library, survey, &job.ask, tray.stop())?;
-            // The middle first, then the others.
-            let mut looks: Vec<Arc<Graph>> = tiles.iter().map(|t| Arc::clone(&t.look)).collect();
-            if job.ask.around.is_some() && looks.len() > MIDDLE {
-                looks.swap(0, MIDDLE);
-            }
-            tray.put(Made::Grid(Box::new(job.ask.clone()), tiles));
+            let looks = match job.what {
+                What::Again(looks) => looks,
+                What::Grid(ask) => {
+                    // How a preset suits a picture hardly depends on where its outline runs.
+                    let key = (job.photo.pixels(), job.library_rev);
+                    if survey.as_ref().is_none_or(|(k, _)| *k != key) {
+                        survey = Some((key, Survey::new(&job.library, &job.photo, tray.stop())?));
+                    }
+                    let Some((_, survey)) = &survey else { return Ok(()) };
+                    let tiles = explore::grid(&job.library, survey, &ask, tray.stop())?;
+                    // The middle first, then the others.
+                    let mut looks: Vec<Arc<Graph>> = tiles.iter().map(|t| Arc::clone(&t.look)).collect();
+                    if ask.around.is_some() && looks.len() > MIDDLE {
+                        looks.swap(0, MIDDLE);
+                    }
+                    tray.put(Made::Grid(Box::new(ask), tiles));
+                    looks
+                }
+            };
             let size = (job.photo.fp, job.side);
             if small.as_ref().is_none_or(|(k, _)| *k != size) {
                 small = Some((size, Arc::new(job.photo.downscale(job.side))));
@@ -196,14 +224,25 @@ pub fn show(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, out: &mut Vec<I
 fn follow(ui: &Ui, st: &mut ExploreState, view: &View<'_>, side: usize) {
     let now = ui.input(|i| i.time);
     let look = look_now(view);
-    if st.photo != Some(view.photo.fp) {
+    if st.photo != Some(view.photo.pixels()) {
+        // Looks that cut the subject out are only worth showing once it is found.
+        if view.subject.known == super::subject::Known::Looking {
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+            return;
+        }
         // Another picture: what suited the last one says little about it.
-        st.trail = st.trail.restart(view.photo.fp);
+        st.trail = st.trail.restart(view.photo.pixels());
         st.pictures.clear();
-        st.photo = Some(view.photo.fp);
+        st.photo = Some(view.photo.pixels());
+        st.subject = view.photo.fp;
         (st.base, st.seen) = (look, look);
         st.ask(ui, view, around(view), side);
         return;
+    }
+    if st.subject != view.photo.fp && !st.is_busy() {
+        // The same picture with another outline: the same looks, seen again.
+        st.subject = view.photo.fp;
+        st.again(ui, view, side);
     }
     if look != st.seen {
         st.seen = look;
