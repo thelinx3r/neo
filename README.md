@@ -64,7 +64,7 @@ sudo zypper install neoset-studio   # or neoset-studio-ai
 ```
 
 There are two versions. `neoset-studio` downloads an AI model for finding the subject only if you ask
-for one in the app. `neoset-studio-ai` has every AI model built in (about 1 GB more), so nothing is
+for one in the app. `neoset-studio-ai` has every AI model built in (about 42 MB more), so nothing is
 downloaded from inside the app; its models come in packages of their own, so updating NeoSet does not
 download them again unless they change. NeoSet Studio then appears with your other applications, and
 the `neoset` command comes with it (install `neoset` alone for the command line only). Updates arrive

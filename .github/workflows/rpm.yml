@@ -175,9 +175,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The models are made with the Python they were made with when their SHA-256 was taken:
+      # the same tools and the same Python give the same bytes.
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Cache the models and their originals
         uses: actions/cache@v4

@@ -225,6 +225,9 @@ def make(m, dest):
     path = dest / m["file"]
     part = path.with_name(path.name + ".part")
     command = [a.replace("{original}", str(original)).replace("{out}", str(part)) for a in m["make"]]
+    if command[0] == "python3":
+        # The Python that runs this script, where the pinned tools were installed.
+        command[0] = sys.executable
     print(f"{path.name}: making it: {' '.join(command)}", flush=True)
     subprocess.run(command, cwd=ROOT, check=True)
     size, digest = part.stat().st_size, sha256(part)

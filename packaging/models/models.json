@@ -6,30 +6,36 @@
     "not download a model again: when a model's file changes (and its size and SHA-256 in",
     "crates/neosubject/src/model.rs with it), raise its version here, then run",
     "  python3 packaging/rpm/models.py spec > packaging/rpm/neoset-models.spec",
-    "and update the Requires of neoset-studio-ai in packaging/rpm/neoset.spec. CI checks all three."
+    "and update the Requires of neoset-studio-ai in packaging/rpm/neoset.spec. CI checks all three.",
+    "A model with made_from is made by NeoSet from that original: CI downloads the original, installs",
+    "the pinned tools of its requirements file, runs its make command ({original} and {out} are the",
+    "paths) and fails unless the result is exactly FILE. Its url is its place on the repodata release,",
+    "where the plain version downloads it from inside the app: give each version a new file name."
   ],
   "models": [
     {
       "key": "precise",
-      "version": 1,
-      "file": "subject-precise.onnx",
-      "bytes": 224005088,
-      "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
-      "url": "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
+      "version": 2,
+      "file": "subject-precise-2.onnx.gz",
+      "bytes": 42035802,
+      "sha256": "2dee77bf4bb72b7120c572bd831ee3dc3b3c0d3f35ca6801e42361b9b48caa39",
+      "url": "https://github.com/thelinx3r/neo/releases/download/repodata/subject-precise-2.onnx.gz",
+      "made_from": {
+        "url": "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
+        "bytes": 224005088,
+        "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"
+      },
+      "make": [
+        "python3",
+        "-I",
+        "tools/subject-model/make.py",
+        "{original}",
+        "{out}"
+      ],
+      "requirements": "tools/subject-model/requirements.txt",
       "license": "MIT",
       "license_file": "BiRefNet.LICENSE",
-      "about": "the Precise subject finder: BiRefNet general (Swin-T) by Peng Zheng and others"
-    },
-    {
-      "key": "finest",
-      "version": 1,
-      "file": "subject-finest.onnx",
-      "bytes": 972666916,
-      "sha256": "58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c",
-      "url": "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-epoch_244.onnx",
-      "license": "MIT",
-      "license_file": "BiRefNet.LICENSE",
-      "about": "the Finest subject finder: BiRefNet general by Peng Zheng and others"
+      "about": "the Precise subject finder: BiRefNet general (Swin-T) by Peng Zheng and others, made smaller by NeoSet"
     }
   ]
 }

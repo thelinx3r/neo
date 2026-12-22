@@ -17,8 +17,7 @@ Release:        1
 Summary:        AI models for the subject finders of NeoSet
 License:        MIT
 URL:            https://github.com/thelinx3r/neo
-Source0:        https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx
-Source1:        https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-epoch_244.onnx
+Source0:        https://github.com/thelinx3r/neo/releases/download/repodata/subject-precise-2.onnx.gz
 Source100:      BiRefNet.LICENSE
 BuildArch:      noarch
 
@@ -27,54 +26,34 @@ The AI models that NeoSet's subject finders use, each in a package of its own
 with its own version, so that updating NeoSet does not download them again.
 
 %package -n neoset-model-precise
-Version:        1
+Version:        2
 Release:        1
 Summary:        AI model for the Precise subject finder of NeoSet
 License:        MIT
 
 %description -n neoset-model-precise
 The model of the Precise subject finder: BiRefNet general (Swin-T) by Peng
-Zheng and others. NeoSet finds it in /usr/share/neoset/models, so this finder
-works without downloading anything. The package keeps its own version: updating
-NeoSet does not download the model again unless the model changes.
-
-%package -n neoset-model-finest
-Version:        1
-Release:        1
-Summary:        AI model for the Finest subject finder of NeoSet
-License:        MIT
-
-%description -n neoset-model-finest
-The model of the Finest subject finder: BiRefNet general by Peng Zheng and
-others. NeoSet finds it in /usr/share/neoset/models, so this finder works
-without downloading anything. The package keeps its own version: updating
-NeoSet does not download the model again unless the model changes.
+Zheng and others, made smaller by NeoSet. NeoSet finds it in
+/usr/share/neoset/models, so this finder works without downloading anything.
+The package keeps its own version: updating NeoSet does not download the model
+again unless the model changes.
 
 %prep
 %setup -q -c -T
 mkdir -p precise && cp -p %{SOURCE100} precise/LICENSE
-mkdir -p finest && cp -p %{SOURCE100} finest/LICENSE
 
 %build
 # Nothing to build: the models are used as they are.
 
 %install
-install -Dpm 0644 %{SOURCE0} %{buildroot}%{_datadir}/neoset/models/subject-precise.onnx
-install -Dpm 0644 %{SOURCE1} %{buildroot}%{_datadir}/neoset/models/subject-finest.onnx
+install -Dpm 0644 %{SOURCE0} %{buildroot}%{_datadir}/neoset/models/subject-precise-2.onnx.gz
 
 %check
 cd %{buildroot}%{_datadir}/neoset/models
-echo '5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333  subject-precise.onnx' | sha256sum -c -
-echo '58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c  subject-finest.onnx' | sha256sum -c -
+echo '2dee77bf4bb72b7120c572bd831ee3dc3b3c0d3f35ca6801e42361b9b48caa39  subject-precise-2.onnx.gz' | sha256sum -c -
 
 %files -n neoset-model-precise
 %license precise/LICENSE
 %dir %{_datadir}/neoset
 %dir %{_datadir}/neoset/models
-%{_datadir}/neoset/models/subject-precise.onnx
-
-%files -n neoset-model-finest
-%license finest/LICENSE
-%dir %{_datadir}/neoset
-%dir %{_datadir}/neoset/models
-%{_datadir}/neoset/models/subject-finest.onnx
+%{_datadir}/neoset/models/subject-precise-2.onnx.gz

@@ -111,6 +111,7 @@ packaging/rpm/make-sources.sh 0.2.0 dist
 mkdir -p ~/rpmbuild/SOURCES && cp dist/*.tar.xz ~/rpmbuild/SOURCES/
 rpmbuild -ba dist/neoset.spec                       # with the distribution's Rust (1.95 or newer)
 rpmbuild -ba --without system_rust dist/neoset.spec # with the Rust in PATH (rustup)
-python3 packaging/rpm/models.py fetch ~/rpmbuild/SOURCES   # the models (about 1.2 GB)
+pip install -r tools/subject-model/requirements.txt        # Python 3.13: the tools that make the model
+python3 packaging/rpm/models.py fetch ~/rpmbuild/SOURCES   # downloads the original (224 MB), makes the model
 rpmbuild -bb packaging/rpm/neoset-models.spec
 ```
