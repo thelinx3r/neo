@@ -395,11 +395,7 @@ fn pad(ui: &mut Ui, st: &mut BlendState, view: &View<'_>, at: At, sides: &Sides,
     ui.vertical_centered(|ui| {
         let style = share(now.style, &sides.names);
         let colours = share(now.colours, &sides.names);
-        let text = if style == colours {
-            style
-        } else {
-            trf("{style}  ·  in the colors of {colors}", &[("style", &style), ("colors", &colours)])
-        };
+        let text = if style == colours { style } else { trf("{style}  ·  colors: {colors}", &[("style", &style), ("colors", &colours)]) };
         let text = text.chars().take(1).flat_map(char::to_uppercase).chain(text.chars().skip(1)).collect::<String>();
         ui.add(egui::Label::new(RichText::new(text).font(theme::semibold(13.0)).color(t.text)).truncate());
     });

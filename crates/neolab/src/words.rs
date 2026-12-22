@@ -19,10 +19,26 @@ pub fn plain(option: &str) -> String {
     option.replace(['_', '-'], " ")
 }
 
+/// `text` with its first letter in upper case.
+fn sentence(text: &str) -> String {
+    let mut c = text.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 /// What turning the control `spec` up or down does.
 pub fn turned(spec: &ParamSpec, up: bool) -> String {
     let name = inside(&spec.name);
-    let last = name.rsplit(' ').next().unwrap_or_default();
+    if let Some(said) = phrase(&name, up) {
+        return said;
+    }
+    let name = name.strip_prefix("number of ").unwrap_or(&name);
+    // What there is more or less of stands before the first of these: "haze in the lights" is haze.
+    let head = [" of ", " in ", " from ", " at ", " on ", " between ", " around ", " behind "]
+        .iter()
+        .filter_map(|p| name.find(p))
+        .min()
+        .map_or(name, |i| &name[..i]);
+    let last = head.rsplit(' ').next().unwrap_or_default();
     let either = |more: &str, less: &str| format!("{} {name}", if up { more } else { less });
     if spec.unit_of() == Unit::Degrees || matches!(last, "angle" | "turn" | "rotation" | "direction" | "hue" | "tint" | "phase" | "shift") {
         return format!("Other {name}");
@@ -30,7 +46,11 @@ pub fn turned(spec: &ParamSpec, up: bool) -> String {
     if matches!(last, "temperature" | "warmth") {
         return if up { "Warmer".into() } else { "Cooler".into() };
     }
-    if matches!(spec.kind, ParamKind::Int { .. }) || (last.ends_with('s') && !last.ends_with("ss") && last != "contrast") {
+    // Several, but nobody counts them.
+    if matches!(last, "colors" | "tones" | "blacks" | "shadows" | "highlights" | "corners" | "edges") {
+        return either("Stronger", "Weaker");
+    }
+    if matches!(spec.kind, ParamKind::Int { .. }) || (last.ends_with('s') && !last.ends_with("ss") && last != "lens") {
         return either("More", "Fewer");
     }
     let measure =
@@ -38,10 +58,40 @@ pub fn turned(spec: &ParamSpec, up: bool) -> String {
     if measure.contains(&last) {
         return either("Larger", "Smaller");
     }
-    if matches!(last, "balance" | "midpoint" | "threshold" | "level" | "pivot" | "position" | "centre" | "center") {
+    if matches!(last, "balance" | "midpoint" | "threshold" | "level" | "pivot" | "position" | "center") {
         return either("Higher", "Lower");
     }
     either("More", "Less")
+}
+
+/// The same for controls whose name is not a thing there can be more or less of.
+fn phrase(name: &str, up: bool) -> Option<String> {
+    let far = if up { "farther" } else { "less far" };
+    if let Some(what) = name.strip_prefix("where ") {
+        return Some(sentence(&format!("{} in other places", what.strip_prefix("it ").unwrap_or(what))));
+    }
+    if let Some(what) = name.strip_prefix("how far it ") {
+        return Some(sentence(&format!("{what} {far}")));
+    }
+    if let Some(what) = name.strip_prefix("how far ").or_else(|| name.starts_with("into ").then_some(name)) {
+        return Some(sentence(&format!("{far} {what}")));
+    }
+    if let Some(what) = [" left or right", " up or down", " sideways"].iter().find_map(|s| name.strip_suffix(s)) {
+        return Some(sentence(&format!("{what} moved")));
+    }
+    if let Some(what) = name.strip_prefix("its ") {
+        return Some(format!("Other {what}"));
+    }
+    let (more, less) = match name {
+        "fill the frame" => ("Closer", "Farther away"),
+        "dabs follow shapes" => ("Dabs follow shapes more", "Dabs follow shapes less"),
+        "darker around it" => ("Darker around it", "Lighter around it"),
+        "smooth sticker edge" => ("Smoother sticker edge", "Rougher sticker edge"),
+        "rough tear" => ("Rougher tear", "Smoother tear"),
+        "round window corners" => ("Rounder window corners", "Sharper window corners"),
+        _ => return None,
+    };
+    Some(if up { more } else { less }.into())
 }
 
 /// What turning all hues by `degrees` does.
@@ -328,6 +378,11 @@ mod tests {
         assert_eq!(turned(&n("Cell size"), true), "Larger cell size");
         assert_eq!(turned(&n("Scanlines"), false), "Fewer scanlines");
         assert_eq!(turned(&n("Screen angle"), true), "Other screen angle");
+        assert_eq!(turned(&n("Haze in the lights"), false), "Less haze in the lights");
+        assert_eq!(turned(&n("Dark corners"), true), "Stronger dark corners");
+        assert_eq!(turned(&n("Number of inks"), false), "Fewer inks");
+        assert_eq!(turned(&n("Where it glows"), true), "Glows in other places");
+        assert_eq!(turned(&n("Sun up or down"), false), "Sun moved");
     }
 
     #[test]
