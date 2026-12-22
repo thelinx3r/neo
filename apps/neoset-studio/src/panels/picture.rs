@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, Ui, Vec2, pos2, vec2};
 
+use super::subject::{self, Brush, Do};
 use super::{Against, Dragged, Intent, Peek, Stage, View};
 use crate::actions::Action;
 use crate::i18n::{tr, trf};
@@ -82,6 +83,8 @@ pub struct PictureState {
     pub center: Pos2,
     /// Zoomed in past what the chosen quality shows: render at full size meanwhile.
     pub detail: bool,
+    /// The brush that puts the subject right.
+    pub brush: Brush,
 }
 
 impl PictureState {
@@ -135,6 +138,7 @@ impl Default for PictureState {
             view_zoom: None,
             center: pos2(0.5, 0.5),
             detail: false,
+            brush: Brush::default(),
         }
     }
 }
@@ -146,8 +150,13 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
     let t = tokens();
     ui.spacing_mut().item_spacing.y = 0.0;
     toolbar(ui, st, view, out);
+    let painting = view.subject.editing;
+    if painting {
+        subject::strip(ui, &mut st.brush, view, out);
+    }
     let size = ui.available_size().max(Vec2::splat(20.0));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tr("Your picture")));
     ui.painter().rect_filled(rect, 0.0, t.canvas);
     let old = st.old.as_ref().map(|(t, _)| t.clone());
     let Some(tex) = st.look.clone().or(old).or_else(|| st.original.clone()) else {
@@ -156,7 +165,7 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
     };
     let pic = if st.size[0] > 0 { vec2(st.size[0] as f32, st.size[1] as f32) } else { tex.size_vec2() };
     let fit_k = ((rect.width() - 20.0) / pic.x).min((rect.height() - 20.0) / pic.y).max(0.01);
-    navigate(ui, st, &resp, rect, pic, fit_k);
+    navigate(ui, st, &resp, rect, pic, fit_k, painting);
     let k = st.view_zoom.unwrap_or(fit_k);
     let center = match st.view_zoom {
         None => rect.center(),
@@ -177,6 +186,13 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
     if let Some((peek, text)) = &st.peek {
         p.image(peek.id(), img, uv, Color32::WHITE);
         widgets::caption(&p, vis.left_top() + vec2(10.0, 10.0), Align2::LEFT_TOP, text);
+    } else if painting {
+        let shown = if st.brush.result { &tex } else { st.original.as_ref().unwrap_or(&tex) };
+        p.image(shown.id(), img, uv, Color32::WHITE);
+        subject::canvas(ui, &mut st.brush, view, &resp, &p, img, out);
+        if let Some(text) = subject::advice(view) {
+            subject::note(&p, vis, &text);
+        }
     } else if let (true, Some(before), Some(after)) = (st.compare, before, &st.look) {
         if (resp.dragged_by(egui::PointerButton::Primary) || resp.clicked())
             && let Some(at) = resp.interact_pointer_pos()
@@ -214,7 +230,10 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
             widgets::caption(&p, vis.left_top() + vec2(10.0, 10.0), Align2::LEFT_TOP, &text);
         }
     }
-    if view.doc.is_blank() && st.peek.is_none() {
+    if view.awaits_subject() && !painting && st.peek.is_none() {
+        subject::note(&p, vis, &subject::status(view));
+    }
+    if view.doc.is_blank() && st.peek.is_none() && !painting {
         let text = tr("Pick a preset from the Library, or drag effects here to build a look of your own");
         widgets::caption(&p, vis.center_bottom() - vec2(0.0, 14.0), Align2::CENTER_BOTTOM, text);
     }
@@ -296,6 +315,16 @@ fn toolbar(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, out: &mut Vec<In
         compare = !compare;
         out.push(Intent::Act(Action::ToggleCompare));
     }
+    let editing = view.subject.editing;
+    let tip = tr(Action::EditSubject.info().help);
+    let s = if strip.width() > 800.0 {
+        icons::worded(ui, Icon::Subject, tr("Subject"), tip, editing)
+    } else {
+        icons::button(ui, Icon::Subject, 22.0, tr("Subject"), if editing { Weight::On } else { Weight::Normal })
+    };
+    if s.clicked() {
+        out.push(Intent::Subject(Do::Edit(!editing)));
+    }
     if compare {
         let now = match st.against {
             Against::Original => tr("with the original").to_owned(),
@@ -375,8 +404,9 @@ fn toolbar(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, out: &mut Vec<In
 
 /// Zoom and pan: Ctrl+scroll (or a pinch) zooms about the pointer, scrolling pans when zoomed,
 /// a double-click goes between fitting the picture and 100 %, and a middle-button drag (or a
-/// drag when not comparing) pans.
-fn navigate(ui: &Ui, st: &mut PictureState, resp: &egui::Response, rect: Rect, pic: Vec2, fit_k: f32) {
+/// drag when not comparing) pans. While the subject is painted, dragging paints, and pans with the
+/// space bar held.
+fn navigate(ui: &Ui, st: &mut PictureState, resp: &egui::Response, rect: Rect, pic: Vec2, fit_k: f32, painting: bool) {
     let Some(pointer) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer() || resp.dragged()) else { return };
     let k = st.view_zoom.unwrap_or(fit_k);
     let center = match st.view_zoom {
@@ -405,11 +435,13 @@ fn navigate(ui: &Ui, st: &mut PictureState, resp: &egui::Response, rect: Rect, p
             st.center = (st.center - scroll / (pic * k)).clamp(Pos2::ZERO, pos2(1.0, 1.0));
         }
     }
-    if resp.double_clicked() {
+    if resp.double_clicked() && !painting {
         if st.view_zoom.is_some() { st.fit() } else { zoom_to(st, 1.0 / ui.ctx().pixels_per_point()) }
     }
     let pan = resp.dragged_by(egui::PointerButton::Middle)
-        || (!st.compare && st.view_zoom.is_some() && resp.dragged_by(egui::PointerButton::Primary));
+        || (st.view_zoom.is_some()
+            && resp.dragged_by(egui::PointerButton::Primary)
+            && if painting { subject::is_hand(ui) } else { !st.compare });
     if pan && st.view_zoom.is_some() {
         st.center = (st.center - resp.drag_delta() / (pic * k)).clamp(Pos2::ZERO, pos2(1.0, 1.0));
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);

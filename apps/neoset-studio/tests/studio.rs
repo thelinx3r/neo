@@ -13,6 +13,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use neodag::project::{self, LOOK};
 use neodag::{EdgeId, Value};
 use neoset_studio::panels::Peek;
+use neoset_studio::panels::subject::Known;
 use neoset_studio::prefs::Home;
 use neoset_studio::theme::Brightness;
 use neoset_studio::workspace::{self, Pane, Workspace};
@@ -538,6 +539,132 @@ fn an_item_picked_on_the_map_shows_in_the_inspector() {
     click_at(&mut h, at);
     assert_eq!(h.state().selection().item.as_deref(), Some("l.detective_noir"));
     assert_eq!(h.state().document().look_rev(), look, "looking at the library does not touch the look");
+}
+
+// ------------------------------------------------------------------------------------------------
+// The subject of the picture
+
+/// A picture of the person's own: nothing says what it is of.
+fn own_picture(folder: &Folder) -> PathBuf {
+    let file = folder.0.join("own.png");
+    let scene = neofx::sample::scene(480, 320);
+    let at = |x: u32, y: u32| scene.at(x as isize, y as isize).map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+    image::RgbaImage::from_fn(480, 320, |x, y| image::Rgba(at(x, y))).save(&file).expect("saved");
+    file
+}
+
+/// How much of the subject there is at a place of the picture, given in shares of its size.
+fn subject_at(s: &Studio, x: f32, y: f32) -> f32 {
+    let p = s.picture();
+    p.subject.as_ref().map_or(0.0, |m| m.at((x * p.width as f32) as isize, (y * p.height as f32) as isize))
+}
+
+/// Where such a place is in the window, with the whole picture in view.
+fn in_window(h: &Window, x: f32, y: f32) -> egui::Pos2 {
+    let canvas = rect(h, Role::Image, "Your picture");
+    let (w, t) = (h.state().picture().width as f32, h.state().picture().height as f32);
+    let k = (canvas.width() / w).min(canvas.height() / t) * 0.97;
+    canvas.center() + vec2((x - 0.5) * w * k, (y - 0.5) * t * k)
+}
+
+fn choose(h: &mut Window, command: &str) {
+    press(h, CTRL, egui::Key::K);
+    write(h, command);
+    press(h, egui::Modifiers::NONE, egui::Key::Enter);
+}
+
+#[test]
+fn a_look_that_needs_a_subject_finds_it_by_itself() {
+    let folder = Folder::new("found");
+    let mut h = studio(Options {
+        picture: Some(own_picture(&folder)),
+        open: Some("g.sticker".into()),
+        workspace: Some(Workspace::Simple),
+        ..Options::default()
+    });
+    wait(&mut h, "the subject", |s| s.subject().known == Known::Found);
+    assert!(h.state().picture().subject.is_some());
+    let _ = h.get_by_label("Fix with a Brush");
+}
+
+#[test]
+fn the_built_in_photos_know_their_subject_from_the_start() {
+    let mut h = with("g.sticker", Workspace::Simple);
+    wait(&mut h, "the outline", |s| s.picture().subject.is_some());
+    assert!(h.state().subject().search.is_none());
+    assert!(subject_at(h.state(), 0.4, 0.4) > 0.9 && subject_at(h.state(), 0.9, 0.1) < 0.1);
+}
+
+#[test]
+fn the_subject_is_not_looked_for_once_that_is_turned_off() {
+    let folder = Folder::new("asked");
+    let opts = || Options {
+        home: Home::Folder(folder.0.clone()),
+        picture: Some(own_picture(&folder)),
+        open: Some("g.sticker".into()),
+        workspace: Some(Workspace::Simple),
+        ..Options::default()
+    };
+    let mut h = studio(opts());
+    choose(&mut h, "find the subject by itself");
+    let saved = folder.0.join("studio.json");
+    wait(&mut h, "the settings to be saved", |_| saved.exists());
+    drop(h);
+    // It stays that way.
+    let mut h = studio(opts());
+    std::thread::sleep(Duration::from_millis(1200));
+    h.run_steps(4);
+    assert_eq!(h.state().subject().known, Known::Not);
+    click(&mut h, "Find It");
+    wait(&mut h, "the subject", |s| s.subject().known == Known::Found);
+}
+
+#[test]
+fn a_brush_puts_the_subject_right_stroke_by_stroke() {
+    let mut h = with("g.sticker", Workspace::Simple);
+    wait(&mut h, "the outline", |s| s.picture().subject.is_some());
+    let versions = h.state().document().history.len();
+    click(&mut h, "Subject");
+    click(&mut h, "Follow edges");
+    let (from, to) = (in_window(&h, 0.82, 0.12), in_window(&h, 0.92, 0.12));
+    drag(&mut h, from, to);
+    assert_eq!(h.state().document().painted.strokes.len(), 1);
+    wait(&mut h, "the added part", |s| subject_at(s, 0.87, 0.12) > 0.9);
+    // Holding Alt takes away instead.
+    let at = in_window(&h, 0.4, 0.4);
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event_modifiers(
+            egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::ALT },
+            egui::Modifiers::ALT,
+        );
+        h.run_steps(2);
+    }
+    wait(&mut h, "the hole", |s| subject_at(s, 0.4, 0.4) < 0.1);
+    press(&mut h, CTRL, egui::Key::Z);
+    wait(&mut h, "the hole gone", |s| subject_at(s, 0.4, 0.4) > 0.9);
+    assert!(subject_at(h.state(), 0.87, 0.12) > 0.9, "only the last stroke is taken back");
+    press(&mut h, CTRL_SHIFT, egui::Key::Z);
+    wait(&mut h, "the hole again", |s| subject_at(s, 0.4, 0.4) < 0.1);
+    assert_eq!(h.state().document().history.len(), versions, "the look has not changed");
+    press(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+    assert!(!h.state().subject().editing);
+}
+
+#[test]
+fn a_project_keeps_what_was_painted() {
+    let folder = Folder::new("painted");
+    let mut h = with("g.sticker", Workspace::Simple);
+    click(&mut h, "Subject");
+    let at = in_window(&h, 0.9, 0.12);
+    drag(&mut h, at, at - vec2(30.0, 0.0));
+    let file = folder.0.join("bird.neoset");
+    let sample = Some(neoset_studio::samples::Sample::Hornbill.as_file());
+    std::fs::write(&file, h.state().document().to_project(sample.as_deref())).expect("written");
+    let painted = h.state().document().painted.clone();
+    assert_eq!(painted.strokes.len(), 1);
+    let again = studio(Options { file: Some(file), ..Options::default() });
+    assert_eq!(again.state().document().painted, painted);
 }
 
 // ------------------------------------------------------------------------------------------------

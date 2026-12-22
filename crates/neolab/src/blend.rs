@@ -494,7 +494,7 @@ impl Side {
 }
 
 /// Where a kind of effect belongs when two looks are worked one after the other: what moves the
-/// picture first, then paint and ink, then what a screen or a tape does to the result.
+/// picture first, then paint and ink, then what is cut out of it, then what a screen or a tape does to the result.
 fn lateness(c: Category) -> f32 {
     match c {
         Category::Distort => 0.0,
@@ -503,6 +503,8 @@ fn lateness(c: Category) -> f32 {
         Category::Stylize => 3.0,
         Category::Film => 3.5,
         Category::Print => 4.0,
+        // What is cut out is the finished picture, paint, ink and all.
+        Category::Cutout => 4.25,
         Category::Glitch => 4.5,
     }
 }

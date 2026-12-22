@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use eframe::egui::{self, TextureHandle, TextureOptions};
-use neofx::Image;
+use neofx::{Image, Matte};
 
 /// Size of the drawn pictures.
 const DRAWN: [usize; 2] = [1800, 1125];
@@ -63,6 +63,20 @@ impl Sample {
             None if self == Sample::Chart => neofx::sample::chart(w, h),
             _ => neofx::sample::scene(w, h),
         }
+    }
+
+    /// What the photo is of, cut out with care: the first thing someone sees must be right.
+    pub fn subject(self) -> Option<Matte> {
+        let png: &[u8] = match self {
+            Sample::Cheetah => include_bytes!("../assets/pictures/cheetah-subject.png"),
+            Sample::Hornbill => include_bytes!("../assets/pictures/hornbill-subject.png"),
+            Sample::Flamingos => include_bytes!("../assets/pictures/flamingos-subject.png"),
+            Sample::Peacock => include_bytes!("../assets/pictures/peacock-subject.png"),
+            Sample::Scene | Sample::Chart => return None,
+        };
+        let m = image::load_from_memory(png).ok()?.to_luma8();
+        let (w, h) = m.dimensions();
+        Some(Matte::new(w as usize, h as usize, m.pixels().map(|p| f32::from(p.0[0]) / 255.0).collect()))
     }
 
     /// What a project file keeps instead of a file's place.
@@ -134,6 +148,12 @@ mod tests {
             let img = s.load();
             assert!(img.width >= 1200 && img.height >= 800, "{s:?}");
             assert_eq!(Sample::from_file(&s.as_file()), Some(s));
+        }
+        for s in Sample::PHOTOS {
+            let (img, m) = (s.load(), s.subject().expect("cut out"));
+            assert_eq!((m.width, m.height), (img.width, img.height), "{s:?}");
+            let share = m.extent().expect("something").share;
+            assert!((0.03..0.7).contains(&share), "{s:?}: {share}");
         }
         // The photos are photos, not the drawn stand-in for a damaged file.
         assert_ne!(Sample::Cheetah.load().fp, Sample::Scene.load().fp);

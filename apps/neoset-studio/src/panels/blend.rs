@@ -247,17 +247,18 @@ fn examine(ui: &Ui, st: &mut BlendState, view: &View<'_>) {
         st.examined = Some(rev);
         let look = view.doc.look();
         st.now = blend::place(look).zip(blend::sides(look));
-        let wanted = Painted { look: if st.now.is_some() { middle(look) } else { 0 }, photo: view.photo.fp };
+        let wanted = Painted { look: if st.now.is_some() { middle(look) } else { 0 }, photo: view.photo_id() };
         if wanted.look != st.wanted.look {
             st.wanted_at = now;
         }
         st.wanted = wanted;
     }
-    if st.wanted.photo != view.photo.fp {
-        st.wanted.photo = view.photo.fp;
-    }
+    st.wanted.photo = view.photo_id();
     if st.now.is_none() {
         st.painted = st.wanted;
+        return;
+    }
+    if view.awaits_subject() {
         return;
     }
     if st.painted == st.wanted || st.painting == Some(st.wanted) || st.mixing.is_some() {

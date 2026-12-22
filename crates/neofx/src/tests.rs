@@ -5,6 +5,7 @@ use std::sync::Arc;
 use neodag::{Category, Params, Value, catalog};
 
 use crate::image::{Ctx, Image};
+use crate::matte::Matte;
 use crate::ops::kernel;
 use crate::render::Renderer;
 use crate::sample;
@@ -219,4 +220,14 @@ fn seeded_noise_matches_the_plain_noise_exactly() {
             assert_eq!(octaves.at(x, y).to_bits(), fbm(x, y, 3, seed).to_bits(), "fbm at {x}, {y}");
         }
     }
+}
+
+#[test]
+fn a_picture_is_known_by_its_pixels_whatever_its_subject() {
+    let bare = sample::scene(60, 40).with_subject(None);
+    let half = |k: usize| Arc::new(Matte::new(60, 40, (0..60 * 40).map(|i| f32::from(u8::from(i % 60 < k))).collect()));
+    let (a, b) = (bare.clone().with_subject(Some(half(20))), bare.clone().with_subject(Some(half(30))));
+    assert_eq!([a.pixels(), b.pixels()], [bare.fp; 2]);
+    assert!(a.fp != b.fp && a.fp != bare.fp && b.fp != bare.fp);
+    assert_eq!(a.with_subject(None).fp, bare.fp, "taking the subject away leads back");
 }

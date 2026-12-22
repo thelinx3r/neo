@@ -30,6 +30,9 @@ pub struct Prefs {
     pub live_hover: bool,
     /// Whether the tour was seen, or sent away.
     pub toured: bool,
+    /// Whether the subject of a picture is looked for without being asked.
+    pub find_subject: bool,
+    pub subject_finder: neosubject::Method,
 }
 
 impl Default for Prefs {
@@ -42,6 +45,8 @@ impl Default for Prefs {
             welcome: true,
             live_hover: true,
             toured: false,
+            find_subject: true,
+            subject_finder: neosubject::Method::default(),
         }
     }
 }

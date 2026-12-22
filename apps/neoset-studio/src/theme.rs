@@ -178,6 +178,12 @@ pub fn shade(c: Color32, k: f32) -> Color32 {
     Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
 }
 
+/// `a` with `k` (0..1) of `b` in it.
+pub fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
+    let f = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * k.clamp(0.0, 1.0)).round() as u8;
+    Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
+}
+
 /// `c` with opacity `a` (0..1).
 pub fn fade(c: Color32, a: f32) -> Color32 {
     let a = (a.clamp(0.0, 1.0) * 255.0).round() as u8;

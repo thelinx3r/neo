@@ -12,6 +12,7 @@ pub mod map;
 pub mod nodes;
 pub mod picture;
 pub mod steps;
+pub mod subject;
 pub mod timeline;
 pub mod watch;
 
@@ -139,6 +140,8 @@ pub enum Ask {
     Version(VersionId),
     /// Delete a preset of the person's own.
     Delete(NodeId),
+    /// How the picture's subject is found.
+    Subject,
 }
 
 /// What a person did, for the app to carry out.
@@ -203,6 +206,8 @@ pub enum Intent {
     /// Show a control of the look in the Controls view.
     ShowControl(String),
     Ask(Ask),
+    /// Something about the picture's subject.
+    Subject(subject::Do),
     /// Something could not be done; tell the person why.
     Explain(String),
 }
@@ -239,6 +244,8 @@ pub struct Facts {
     pub users: BTreeMap<NodeId, Vec<(NodeId, EdgeId)>>,
     /// Identity of what each node does (changes when it or anything below it changes).
     pub hashes: BTreeMap<String, u64>,
+    /// The nodes that work on the picture's subject.
+    pub subject: BTreeSet<NodeId>,
 }
 
 impl Facts {
@@ -251,7 +258,8 @@ impl Facts {
                 users.entry(e.source.clone()).or_default().push((n.id.clone(), e.id));
             }
         }
-        Self { levels: g.levels(), category, users, hashes: neofx::render::structure_hashes(g) }
+        let subject = g.nodes().filter(|n| g.needs_subject(&n.id)).map(|n| n.id.clone()).collect();
+        Self { levels: g.levels(), category, users, hashes: neofx::render::structure_hashes(g), subject }
     }
 
     pub fn level(&self, id: &str) -> u32 {
@@ -301,6 +309,8 @@ pub struct View<'a> {
     pub doc: &'a Document,
     /// The person's picture, untouched.
     pub photo: &'a Arc<neofx::Image>,
+    /// What is known about its subject.
+    pub subject: &'a subject::Subject,
     pub library: &'a Facts,
     pub look: &'a Facts,
     pub sel: &'a Selection,
@@ -361,6 +371,22 @@ impl<'a> View<'a> {
     /// The blocks shown inside a group (none for a single effect).
     pub fn inside(&self, n: &'a Node) -> &'a [neodag::Edge] {
         if self.is_single(n) { &[] } else { n.inputs() }
+    }
+
+    /// Whether the look works on the picture's subject.
+    pub fn needs_subject(&self) -> bool {
+        self.look.subject.contains(project::OUT)
+    }
+
+    /// The identity of the picture as the look sees it: another subject is another picture only to
+    /// a look that works on it.
+    pub fn photo_id(&self) -> u64 {
+        if self.needs_subject() { self.photo.fp } else { self.photo.pixels() }
+    }
+
+    /// Whether the look works on a subject that is still being looked for: worth waiting for.
+    pub fn awaits_subject(&self) -> bool {
+        self.needs_subject() && self.subject.known == subject::Known::Looking
     }
 
     pub fn thumb(&self, key: &ThumbKey) -> Option<&'a egui::TextureHandle> {

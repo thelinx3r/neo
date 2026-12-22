@@ -1878,6 +1878,7 @@ dependencies = [
  "neodag",
  "neofx",
  "neolab",
+ "neosubject",
  "photocraft-neoset",
  "rayon",
  "rfd",

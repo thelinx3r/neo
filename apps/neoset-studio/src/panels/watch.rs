@@ -238,8 +238,8 @@ fn write(ui: &Ui, st: &mut WatchState, view: &View<'_>, now: f64) {
     let most = if st.steps.len() > MANY { LARGE * 2 / 3 } else { LARGE };
     let side = ((long / 256.0).ceil() as usize * 256).clamp(512, most);
     let first = st.script.is_none();
-    let wanted = Script { look, photo: view.photo.fp, side, detail: st.detail, opened: st.opened.clone() };
-    if st.script.as_ref() == Some(&wanted) {
+    let wanted = Script { look, photo: view.photo_id(), side, detail: st.detail, opened: st.opened.clone() };
+    if st.script.as_ref() == Some(&wanted) || view.awaits_subject() {
         return;
     }
     // While a control is dragged, the film waits.
@@ -259,7 +259,7 @@ fn write(ui: &Ui, st: &mut WatchState, view: &View<'_>, now: f64) {
         st.opened = playback::opening(project);
         steps = playback::steps(project, st.detail, &st.opened);
         st.frames.clear();
-    } else if st.script.as_ref().is_some_and(|s| s.photo != view.photo.fp) {
+    } else if st.script.as_ref().is_some_and(|s| s.photo != view.photo_id()) {
         st.frames.clear();
     }
     let new_order = steps.len() != st.steps.len() || steps.iter().zip(&st.steps).any(|(a, b)| a.path != b.path);
