@@ -200,6 +200,13 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
                             + 0.2 * noise::value2(a / f64::from(unit * 0.12), 5.0, k))
                 }
                 "deckle" => unit * rough * 0.35 * noise::fbm(a / f64::from(unit * 0.35), 9.0, 2, k),
+                // Emulsion brushed onto the sheet by hand: long strokes that stop unevenly.
+                "emulsion" => {
+                    unit * rough
+                        * (1.05 * noise::value2(a / f64::from(unit * 0.95), 3.0, k)
+                            + 0.30 * noise::value2(a / f64::from(unit * 0.22), 7.0, k)
+                            + 0.32 * noise::value2(a / f64::from(unit * 0.05), 11.0, k).max(0.0))
+                }
                 _ => 0.0,
             }
         };
@@ -210,6 +217,52 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             let (qx, qy) = ((ax - (l + hx)).abs() - (hx - rad), (ay - (t + hy)).abs() - (hy - rad));
             let outside = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0);
             rad - outside
+        } else if style == "arch" {
+            // A window with a round top as wide as the picture area.
+            let hx = (cw - l - r) * 0.5;
+            let dx = ax - (l + hx);
+            let spring = t + hx.min((ch - t - b) * 0.62);
+            let side = hx - dx.abs();
+            if ay < spring {
+                // An ellipse on short pictures, a half circle on tall ones.
+                let rise = spring - t;
+                let q = (dx / hx).hypot((ay - spring) / rise);
+                (1.0 - q) * hx.min(rise)
+            } else {
+                side.min(ch - b - ay)
+            }
+        } else if style == "stamp" {
+            // Perforations: a row of round bites along each edge, evenly spaced to meet the corners.
+            let bite = m * 0.42;
+            let inner = (ax - m * 0.5).min(cw - m * 0.5 - ax).min(ay - m * 0.5).min(ch - m * 0.5 - ay);
+            let holes = |along: f32, total: f32, across: f32| -> f32 {
+                let span = (total - m).max(1.0);
+                let n = (span / (bite * 2.9)).round().max(1.0);
+                let step = span / n;
+                let q = (along - m * 0.5) / step;
+                let near = (q - q.round()) * step;
+                near.hypot(across) - bite
+            };
+            let cut = holes(ax, cw, ay - m * 0.5).min(holes(ax, cw, ch - m * 0.5 - ay)).min(holes(ay, ch, ax - m * 0.5)).min(holes(
+                ay,
+                ch,
+                cw - m * 0.5 - ax,
+            ));
+            let sheet = smoothstep(-0.75, 0.75, inner.min(cut));
+            // Outside the stamp: the album page, a little darker than the stamp's own margin.
+            let w = m * 1.75;
+            let window = (ax - w).min(cw - w - ax).min(ay - w).min(ch - w - ay);
+            let page = [0.20f32, 0.18, 0.17];
+            let tooth = 1.0 + 0.03 * noise::value2(f64::from(ax) / 2.5, f64::from(ay) / 2.5, seed ^ 0xb0);
+            let drop = shadow * 0.6 * crate::fast::exp((inner.min(cut) / (m * 0.22)).min(0.0));
+            let k = smoothstep(-0.75, 0.75, window);
+            let mut o = c;
+            for i in 0..3 {
+                let margin = mix(page[i] * (1.0 - drop), col[i] * tooth, sheet);
+                o[i] = mix(margin, c[i], k);
+            }
+            o[3] = mix(1.0, c[3], k);
+            return o;
         } else {
             let dl = ax - l - edge_noise(ay, 1);
             let dr = cw - r - ax - edge_noise(ay, 2);
@@ -217,7 +270,11 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             let db = ch - b - ay - edge_noise(ax, 4);
             dl.min(dr).min(dt).min(db)
         };
-        let feather = if style == "deckle" { 1.0 + unit * 0.06 * rough } else { 0.75 };
+        let feather = match style.as_str() {
+            "deckle" => 1.0 + unit * 0.06 * rough,
+            "emulsion" => 1.0 + unit * 0.05 * rough,
+            _ => 0.75,
+        };
         let inside = smoothstep(-feather, feather, d);
         // The mount or backdrop, with a faint paper tooth.
         let tooth = 1.0 + 0.025 * noise::value2(f64::from(ax) / 2.5, f64::from(ay) / 2.5, seed ^ 0xb0);
@@ -247,7 +304,7 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             }
         }
         // A mount casts a little shade onto the picture's edge.
-        let inner = if matches!(style.as_str(), "torn" | "deckle") {
+        let inner = if matches!(style.as_str(), "torn" | "deckle" | "emulsion") {
             0.0
         } else {
             shadow * 0.3 * crate::fast::exp(-d.max(0.0) / (unit * 0.12 + 0.5))

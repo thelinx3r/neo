@@ -16,7 +16,9 @@ pub mod draw;
 pub mod glitch;
 pub mod graphic;
 pub mod optics;
+pub mod paint;
 pub mod print;
+pub mod scene;
 pub mod style;
 pub mod tone;
 
@@ -53,6 +55,7 @@ pub const POINTWISE: &[&str] = &[
     "channel_swap",
     "invert",
     "color_fill",
+    "film_response",
 ];
 
 /// The kernel of an operation.
@@ -171,6 +174,23 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "disperse" => art::disperse,
         "interference" => art::interference,
         "tracker" => art::tracker,
+        // Paint
+        "smooth_paint" => paint::smooth_paint,
+        "line_art" => paint::line_art,
+        "brushwork" => paint::brushwork,
+        "watercolour" => paint::watercolour,
+        // Light, air and paper
+        "auto_tone" => scene::auto_tone,
+        "film_response" => scene::film_response,
+        "light_rays" => scene::light_rays,
+        "prism_light" => scene::prism_light,
+        "particles" => scene::particles,
+        "night_sky" => scene::night_sky,
+        "aura" => scene::aura,
+        "wet_ground" => scene::wet_ground,
+        "print_wall" => scene::print_wall,
+        "torn_strips" => scene::torn_strips,
+        "date_stamp" => scene::date_stamp,
         _ => return None,
     })
 }
