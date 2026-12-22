@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use neodag::{Binding, BlendMode, Category, Command, Graph, Mask, MaskSource, Mode, ParamKind, ParamSpec};
+use neodag::project::LOOK;
+use neodag::{Binding, BlendMode, Category, Command, Graph, Mask, MaskSource, Mode, ParamKind, ParamSpec, Value};
 
 pub fn print(g: &Graph, what: &str) -> Result<(), String> {
     let text = match what {
@@ -127,9 +128,106 @@ fn stock(g: &Graph) -> String {
     out
 }
 
-fn commands() -> String {
+/// What is done to the look being worked on: a private copy of a preset, made of blocks. A block
+/// is named by where it is: the ids of the paths that lead to it from the look.
+fn look_examples() -> Vec<(&'static str, Command)> {
+    let look = || LOOK.to_owned();
+    let (edge, inner) = (31, 24);
+    let glow = || Some("glow".to_owned());
+    vec![
+        (
+            "Opens a preset (or any node) as the look: a private copy with ready-made controls. Nothing done to it changes \
+             the preset.",
+            Command::LookOpen { id: "l.cyber_neon".into() },
+        ),
+        ("Starts an empty look.", Command::LookNew { name: Some("My Look".into()) }),
+        (
+            "Saves the look as a preset that remembers which one it was made from. With `id`, into that preset; with `path`, only \
+             the block there.",
+            Command::LookSave {
+                name: "My Neon".into(),
+                id: None,
+                path: vec![],
+                family: "Color".into(),
+                tags: vec!["neon".into(), "night".into()],
+                description: "Neon with less glow.".into(),
+            },
+        ),
+        ("Puts the whole look back as its preset has it.", Command::LookReset {}),
+        (
+            "Adds a copy of a node as a block of a group: of the look itself, or of `project.loose` to put it aside, unconnected.",
+            Command::BlockAdd { source: "m.film_grain".into(), parent: look(), index: Some(1), pos: None },
+        ),
+        ("Takes a block out.", Command::BlockRemove { parent: look(), edge }),
+        (
+            "Moves a block to another position or into another group. It keeps its settings and controls.",
+            Command::BlockMove { parent: look(), edge, to: look(), index: Some(0) },
+        ),
+        ("Copies a block next to itself.", Command::BlockDuplicate { parent: look(), edge }),
+        (
+            "Uses a block in one more group: a change inside it shows in both places.",
+            Command::BlockLink { parent: look(), edge, to: "project.group".into(), index: None },
+        ),
+        ("Gives one use of a block that is used more than once its own copy.", Command::BlockUnlink { parent: look(), edge }),
+        (
+            "Puts blocks of one group into a new group.",
+            Command::BlockGroup { parent: look(), edges: vec![edge, edge + 1], name: Some("Glow".into()), mode: Mode::Chain },
+        ),
+        ("Takes a group apart: its blocks take its place.", Command::BlockUngroup { parent: look(), edge }),
+        (
+            "Swaps a block for a copy of another node, keeping its strength, blending and place.",
+            Command::BlockReplace { parent: look(), edge, source: "c.dream_glow".into() },
+        ),
+        ("Puts a block, and everything inside it, back as its preset has it.", Command::BlockReset { path: vec![edge] }),
+        (
+            "Sets one setting of one block, and of no other. No `setting` means its strength, no `value` back to what the preset \
+             has; an empty `path` means the look's own controls.",
+            Command::BlockValue { path: vec![edge], setting: glow(), value: Some(Value::Num(0.4)) },
+        ),
+        (
+            "Sets a block's name, how it blends, where it applies (`null` for everywhere), whether it is on, and how a group's \
+             blocks combine.",
+            Command::BlockSet {
+                path: vec![edge],
+                name: None,
+                blend: Some(BlendMode::Screen),
+                mask: Some(Some(Mask { source: MaskSource::Luma, lo: 0.6, hi: 1.0, soft: 0.2, invert: false })),
+                enabled: Some(true),
+                mode: None,
+            },
+        ),
+        (
+            "Places a block on the node canvas (layout only: the picture does not change).",
+            Command::BlockPlace { parent: look(), edge, pos: Some([320.0, 80.0]) },
+        ),
+        (
+            "Gives any setting in the look a control of its own, starting where the setting is.",
+            Command::ControlAdd { path: vec![edge, inner], setting: glow(), name: "Glow".into(), group: "Yours".into() },
+        ),
+        (
+            "Makes one more setting follow a control.",
+            Command::ControlAttach { key: "glow".into(), path: vec![edge], setting: Some("size".into()) },
+        ),
+        (
+            "Gives a setting that follows a control its own value again.",
+            Command::ControlDetach { path: vec![edge], setting: Some("size".into()) },
+        ),
+        (
+            "Sets how far a control moves a setting: its value at the control's lowest and highest.",
+            Command::ControlRange { path: vec![edge, inner], setting: glow(), from: 0.1, to: 0.9, curve: neodag::Curve::Smooth },
+        ),
+        (
+            "Renames a control, moves it to another group, or changes its place in the list.",
+            Command::ControlSet { key: "glow".into(), name: Some("Halo".into()), group: None, help: None, index: Some(0) },
+        ),
+        ("Removes a control. What followed it keeps the value it has.", Command::ControlRemove { key: "glow".into() }),
+    ]
+}
+
+/// What is done to the library: the presets, blocks and effects themselves.
+fn library_examples() -> Vec<(&'static str, Command)> {
     let edge = 7;
-    let examples: Vec<(&str, Command)> = vec![
+    vec![
         (
             "Creates an empty composite node.",
             Command::NodeCreate {
@@ -220,18 +318,56 @@ fn commands() -> String {
             "Removes a macro; paths that followed it keep the value it gave them.",
             Command::MacroRemove { id: "user.my-look".into(), key: "intensity".into() },
         ),
-    ];
+        (
+            "Sets the value a macro starts at.",
+            Command::MacroValue { id: "user.my-look".into(), key: "intensity".into(), value: Value::Num(0.8) },
+        ),
+    ]
+}
+
+fn commands() -> String {
     let mut out = String::from("# NeoDAG commands\n\n");
     out += GENERATED;
     out += "Every change to a NeoDAG is one of these commands, whether it is made in NeoSet Studio or \
             from a script (`neoset run script.json`, a JSON array of commands). Edge ids come from `neoset show NODE` \
-            or from the outcome of the `neoset.path.connect` that made the path.\n\n";
-    out += "`neoset.node.insert` (a whole node) and `neoset.node.restore` (a node's whole \
-            definition, keeping its id and the paths into it, as the studio's Revert to Stock does) take `{\"node\": {…}}` \
-            in the file format.\n\n";
-    for (what, cmd) in examples {
-        let json = serde_json::to_string_pretty(&cmd).unwrap_or_default();
-        out += &format!("## `{}`\n\n{what}\n\n```json\n{json}\n```\n\n", cmd.id());
-    }
+            or from the outcome of the command that made the path.\n\n";
+    out += "## The look being worked on\n\n\
+            A look is a private copy of a preset inside the graph (`project.look` and the nodes under it). These commands \
+            change it and nothing else, one block at a time. `path` is the list of edge ids that leads from the look down to \
+            the block.\n\n";
+    examples(&mut out, look_examples());
+    out += "## The library\n\n\
+            These commands change the presets, blocks and effects themselves, for everything made with them from then on. \
+            `neoset.node.insert` (a whole node) and `neoset.node.restore` (a node's whole \
+            definition, keeping its id and the paths into it) take `{\"node\": {…}}` in the file format.\n\n";
+    examples(&mut out, library_examples());
     out
+}
+
+fn examples(out: &mut String, all: Vec<(&str, Command)>) {
+    for (what, cmd) in all {
+        let json = serde_json::to_string_pretty(&cmd).unwrap_or_default();
+        *out += &format!("### `{}`\n\n{what}\n\n```json\n{json}\n```\n\n", cmd.id());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_has_an_example_that_reads_back() {
+        let page = commands();
+        // Reading a command that does not exist fails with the names of all that do.
+        let error = serde_json::from_str::<Command>(r#"{"command": "?"}"#).expect_err("no such command").to_string();
+        let ids: Vec<&str> = error.split('`').filter(|s| s.starts_with("neoset.")).collect();
+        assert!(ids.len() > 30, "{error}");
+        for id in ids {
+            assert!(page.contains(&format!("`{id}`")), "{id} is missing");
+        }
+        for (_, cmd) in look_examples().into_iter().chain(library_examples()) {
+            let json = serde_json::to_string(&cmd).expect("written");
+            assert_eq!(serde_json::from_str::<Command>(&json).expect("read"), cmd);
+        }
+    }
 }

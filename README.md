@@ -1,22 +1,21 @@
 # LINXEN NeoSet
 
-**LINXENCraft plug-in set · #1** — agentic looks for [PhotoCraft](https://github.com/storytold/photocraft), the ArtCraft photo editor.
+**LINXENCraft plug-in set · #1** — looks made of parts you can open, for [PhotoCraft](https://github.com/storytold/photocraft), the ArtCraft photo editor.
 
-![NeoSet Studio: the stock library, a live before/after preview of the LINXEN Signature look turning a photo of a cat into glowing neon contours with a holographic sheen, its block stack, and every value of every path in the inspector](docs/images/studio.jpg)
+![NeoSet Studio: a library of presets, each shown on the photo that is open, the photo of a hornbill turned into layered paper, and the sliders of the look beside it](docs/images/studio.jpg)
 
 NeoSet builds looks the way a graphic artist thinks about them: small, precise adjustments combined into
 components, components into looks, looks into signature styles. That hierarchy is **NeoDAG**, a directed
-acyclic graph of configurations that starts at 90 *genesis* operations and goes up as far as you like.
+acyclic graph of configurations that starts at 103 *genesis* operations and goes up as far as you like.
 Every node is made of nodes below it, through *paths* that carry their own values, so one node can be
 used by many others, at different strengths, blend modes and masks, and any two looks can be blended into
 a new one. The stock library goes well past colour grades: neon contours, holographic chrome, pencil and
 charcoal drawings, oil paint, halftone and two-ink prints, photocopies, stained glass, tiny planets,
 vortices, light leaks and every kind of signal damage, each one a stack you can open and change.
 
-**NeoAgent** turns a description (“warm faded film with heavy grain”) or a reference picture into a new
-stack of your own nodes, ready to edit like any other. It runs entirely on your computer: a classifier and
-composer over an interpretable *Look Space*, with no language model, no downloaded weights, no account and
-no cloud.
+**NeoSet Studio** is where you use it. Click a preset and it is on your picture; move its sliders and you
+have made it yours; open it up and every part of it, down to the last value, can be seen, switched off,
+moved, swapped and changed on its own. Everything runs on your own computer.
 
 Every node, including the ones you make, can be exported as a **PhotoCraft filter plug-in** (one `.wasm`
 file for macOS, Windows, Linux and the web build) that is tested in PhotoCraft's own plug-in host before
@@ -27,13 +26,12 @@ block inside it, three levels deep; a whole **plug-in pack** installs in one ste
 
 | | |
 |---|---|
-| **NeoDAG** (`crates/neodag`) | The graph: nodes, paths, macros and macro links, blend modes, masks, 15 commands (every change is one), validation, the file format, stacks. |
+| **NeoDAG** (`crates/neodag`) | The graph: nodes, paths, macros and macro links, blend modes, masks, 40 commands (every change is one), looks as private copies with ready-made controls, validation, the file format, stacks. |
 | **Effects engine** (`crates/neofx`) | 103 genesis operations in 9 families (light, colour, stylize, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
 | **Stock NeoDAG** (`crates/neodag/stock`) | 418 nodes on five levels: 223 micro settings, 103 components, 72 looks, 18 signatures, and LINXEN Odyssey and LINXEN Atlas on top. [Full list](docs/stock.md). |
-| **NeoAgent** (`crates/neoagent`) | Prompt or reference picture → proposals (balanced, fine-grained, alternative; matched, closest look, from your library), each explained block by block. [Design and research](docs/neoagent.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1): its macros, an *Effect Size* control and the dials of its building blocks in the filter's dialog; packs of every look for one-step install. [Integration](docs/photocraft.md). |
-| **NeoSet Studio** (`apps/neoset-studio`) | The editor: library with live thumbnails, inspector, graph view, block stack view, live before/after preview, NeoAgent panel, undo, command palette. |
-| **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, ask NeoAgent, run command scripts, export plug-ins, generate the reference docs. |
+| **NeoSet Studio** (`apps/neoset-studio`) | The editor: presets shown on your own picture, ready-made controls, steps, blocks and nodes side by side, a map of the whole NeoDAG, a timeline of every version, in a window you arrange yourself. |
+| **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, run command scripts, export plug-ins, generate the reference docs. |
 
 ![Sixteen pictures: a photo of a cat, and the same photo through fifteen stock looks, among them LINXEN Signature, Cyber Neon, Holo Chrome, a pencil notebook page, Detective Noir, a photocopied flyer, Oil on Canvas, a tiny planet, a hologram sticker, Vapor Dream, a pop-art print, Film Burn, a pointillist garden, a charcoal study and liquid mercury](docs/images/looks.jpg)
 
@@ -77,10 +75,6 @@ cargo run --release -p neoset-studio
 # A look on your own picture (16-bit PNG out)
 cargo run --release -p neoset-cli -- render l.cyber_neon --in photo.jpg -o photo-neon.png
 
-# Ask NeoAgent, then add its first proposal to a copy of the NeoDAG
-cargo run --release -p neoset-cli -- agent moody teal and orange cinema
-cargo run --release -p neoset-cli -- agent moody teal and orange cinema --add 1 --out my.neodag.json
-
 # A PhotoCraft plug-in of any node, or a pack of every look
 cargo run --release -p neoset-cli -- plugin s.linxen_signature -o linxen-signature.wasm
 cargo run --release -p neoset-cli -- pack ~/NeoSet-Pack
@@ -95,54 +89,66 @@ On Linux the studio needs the usual desktop libraries (X11 or Wayland, `libxkbco
 
 ## Working in the studio
 
-![NeoAgent's proposal for “pencil sketch on rough paper with a torn edge”: a pencil study, a torn edge and rough paper, previewed on the photo with its stack](docs/images/studio-agent.jpg)
+![The start screen: “What will your picture become?”, with ten looks shown on a photo of a hornbill and four photos to choose from](docs/images/studio-start.jpg)
 
-The studio is laid out and styled like PhotoCraft: its Medium Gray interface (or Dark, from
-**View › Interface Brightness**), its Inter and JetBrains Mono type, a menu bar, an options bar for the
-selected node, the picture as a document tab, docks with tabs on both sides, and a status bar.
+**Start** with one of the photos that come with it or drop your own on the window, and pick a look. Or start
+from scratch and build one.
 
-- **Library** (left): every node by level, searchable by name, tag, family or description, with
-  thumbnails rendered on your picture. Click to select, Ctrl-click to mark nodes for blending,
-  double-click to pin the preview, right-click for *Use in…*, duplicate and delete. **Drag a row** onto
-  the inspector's paths, a block of the stack or a node of the graph to use it there, or onto the
-  picture to preview it.
-- **Properties** (right): the node's name, family, tags and description; its **macros** (the node's own
-  knobs); and its **paths**, in order, each with opacity, blend mode, mask, on/off and every setting of
-  the node it uses. Any number setting can follow a macro (⇄), with a range and a response curve.
-  Drag a path by its grip (⠿) to reorder it. *Inside …* opens the blocks a path is built from, and theirs,
-  so every value down to the genesis operations can be changed in place.
-- **Back to defaults, everywhere**: double-click any slider to reset it (a hint shows the value);
-  *Reset Path to Defaults* in a path's ⋯ menu; ↺ beside a changed stock value; *Revert to Stock* for a
-  whole node.
-- **Preview** (centre): renders in the background as you drag; *Before / After* splits it; *Draft*,
-  *Fine* or *Full size*; your own picture, the sample scene or a test chart. Ctrl+scroll or pinch zooms,
-  scroll pans, double-click switches between fit and 100 % (rendered at full size when zoomed in).
-  Drop a picture on the window to use it, or a `.neodag.json` file to open it.
-- **Stack** (below): the selected node as stacked blocks, genesis bricks on the ground and each block
-  resting on what it is built from. A path that skips levels shows as a pillar. Click a block to edit
-  that use of it, double-click to open it, drag it elsewhere to use it there.
-- **Graph** (below): the node with everything it is built from and what uses it, or the whole NeoDAG.
-  Drag nodes to arrange them; drag a node's ● onto another node to use it there.
-- **NeoAgent** (left tab): describe a look or drop a reference picture on the panel. Every proposal
-  comes with a picture of itself on your photo; click one to preview it full size (with its stack), and
-  add the one you like. It becomes an ordinary node, linked to the nodes it uses, with one *Intensity*
-  macro.
-- **Ctrl+K** finds any action or node. Every change can be undone; a slider drag is one step.
+**Your look is yours.** Opening a preset makes a copy of it for your picture. Nothing you do changes the
+preset, and *Save as Preset…* keeps your version in the library under *Yours*, with the preset it came
+from written under it.
 
-![The graph around Cyber Neon, in the Dark interface: the genesis operations it is built from on the left, the signatures that use it on the right](docs/images/studio-graph.jpg)
+The window is made of views. Drag a tab to move its view, **+** to bring another one there, and *Reset This
+Workspace* when you want the original order back. Three workspaces come ready:
+
+| Workspace | For | Views |
+|---|---|---|
+| **Simple** | picking a look and adjusting it | Library, Picture, Controls, Inspector, Steps, Timeline |
+| **Build** | taking a look apart, or making one | the same with Nodes and Blocks |
+| **Overview** | the whole NeoDAG | Map, Picture, Inspector, Controls |
+
+- **Library**: presets, blocks, effects and basics, each shown on your own picture. Point at one to try it,
+  click a preset to open it, click anything else to add it to your look, or drag it exactly where you
+  want it.
+- **Controls**: the sliders that matter most for the look, by name. Every preset comes with a set. Any
+  setting of any block becomes a control with a click on its diamond ◇, and a control can move several
+  settings, each as far as you like.
+- **Steps**, **Blocks** and **Nodes**: the same look as a list, as nested blocks and as a diagram with
+  wires. Drag to change the order, to group and to connect. What you select in one is selected in all.
+- **Inspector**: the one block you selected and nothing else: how strong it is, how it blends, where it
+  applies, and every setting it has.
+- **Map**: everything there is, from single operations to finished presets, as pictures joined by what is
+  made of what. Search it, filter it by kind, family or use, and sort it.
+- **Timeline**: every version of your look, with its picture. Click one to go back to it; going another
+  way from there keeps the way you left. Name or star the ones you like.
+
+Blocks explain themselves:
+
+- the **eye** shows the picture without the block for as long as you point at it; click it to switch the block off or on;
+- the **light** shows which parts of the picture the block changes;
+- the **bar** says how much the look depends on it.
+
+Double-click a slider to put it back, or click the dot beside a changed value. **Ctrl+K** finds any action or
+preset by name, **Ctrl+Z** takes back anything, and *Save Project* keeps the picture's look with its whole
+timeline.
+
+![The Build workspace: the look as a diagram of picture tiles joined by wires, with the selected block's settings beside it](docs/images/studio-build.jpg)
+
+![The Overview workspace: the whole library as a map of small pictures, with one preset selected and everything it is made of lit up](docs/images/studio-map.jpg)
+
+<sub>Photo in the studio's pictures: “Von der Decken's Hornbill”, Smithsonian's National Zoo and Conservation Biology Institute, released under CC0.</sub>
 
 ## Documentation
 
 - [Architecture](docs/architecture.md): the crates, the rules every kernel follows, how the studio is built.
 - [NeoDAG](docs/neodag.md): nodes, levels, paths, macros, blending, masks, stacks and the file format.
-- [NeoAgent](docs/neoagent.md): the options considered (cloud APIs, CLIP-family models, LLMs) and why NeoAgent is a local classifier.
 - [PhotoCraft integration](docs/photocraft.md): the plug-in, what was measured in PhotoCraft's host, and the contribution plan.
 - Reference, generated from the code: [genesis operations](docs/genesis.md), [stock NeoDAG](docs/stock.md), [commands](docs/commands.md).
 
 ## Developing
 
 ```sh
-cargo test --workspace            # engine, graph, agent, plug-in, CLI and studio (UI tests run headless)
+cargo test --workspace            # engine, graph, plug-in, CLI and studio (UI tests run headless)
 cargo clippy --workspace --all-targets
 cargo fmt --all
 scripts/build-plugin.sh --check   # rebuild the plug-in template and run it in PhotoCraft's host
@@ -153,7 +159,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules the code follows.
 ## Licence
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option, like PhotoCraft.
-NeoSet, NeoDAG, NeoAgent and LINXEN are names of the LINXEN project. The fonts and sample photos come
+NeoSet, NeoDAG and LINXEN are names of the LINXEN project. The fonts and sample photos come
 from others under their own licences: see [ATTRIBUTION.md](ATTRIBUTION.md). PhotoCraft and ArtCraft are
 the names of their own authors' projects; NeoSet is an independent project, not affiliated with or
 endorsed by them.
