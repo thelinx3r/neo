@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use neodag::graph::{Binding, BlendMode, Edge, Graph, Link, Mode, Node, NodeId, NodeKind, Origin, resolve, resolve_opacity};
+use neodag::graph::{Binding, BlendMode, Edge, EdgeId, Graph, Link, Mode, Node, NodeId, NodeKind, Origin, resolve, resolve_opacity};
 use neodag::{Category, ParamSpec, Params, Value, catalog, project};
 use neofx::{Image, Renderer};
 
@@ -160,15 +160,7 @@ impl Blend {
         project::open(&mut g, &id)?;
         let mut look = project::extract(&g);
         // The blend was a node only for a moment: nothing may point back at it.
-        let gone: Vec<NodeId> = project::nodes(&look)
-            .filter(|n| n.based_on.as_deref().is_some_and(|b| library.node(b).is_none()))
-            .map(|n| n.id.clone())
-            .collect();
-        for id in gone {
-            if let Some(n) = look.node_mut(&id) {
-                n.based_on = None;
-            }
-        }
+        forget_missing(&mut look, library);
         set(&mut look, at)?;
         Ok(look)
     }
@@ -250,6 +242,136 @@ impl Blend {
     }
 }
 
+/// Takes out what a look says about nodes that `library` does not have.
+pub(crate) fn forget_missing(look: &mut Graph, library: &Graph) {
+    let gone: Vec<NodeId> =
+        project::nodes(look).filter(|n| n.based_on.as_deref().is_some_and(|b| library.node(b).is_none())).map(|n| n.id.clone()).collect();
+    for id in gone {
+        if let Some(n) = look.node_mut(&id) {
+            n.based_on = None;
+        }
+    }
+}
+
+/// What can be put on the pad.
+#[derive(Clone, Debug)]
+pub enum Pick {
+    /// A node of the library.
+    Preset(NodeId),
+    /// A look of its own (see [`project::extract`]).
+    Look(Arc<Graph>),
+}
+
+impl Pick {
+    /// What it is called.
+    pub fn name(&self, library: &Graph) -> String {
+        let (g, id): (&Graph, &str) = match self {
+            Pick::Preset(id) => (library, id),
+            Pick::Look(look) => (look, project::LOOK),
+        };
+        g.node(id).map(|n| n.name.clone()).unwrap_or_default()
+    }
+
+    /// Its node in `g`, a copy of the library it may be added to.
+    fn settle(&self, g: &mut Graph) -> Result<NodeId> {
+        let look = match self {
+            Pick::Preset(id) => return Ok(id.clone()),
+            Pick::Look(look) => look,
+        };
+        let name = Some(self.name(g)).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Look".into());
+        *g = project::combine(g, look);
+        let id = project::save(g, &[], &project::Save { name, ..Default::default() })?;
+        *g = project::library(g);
+        Ok(id)
+    }
+}
+
+/// Mixes two picks halfway: the look to open.
+pub fn mix(library: &Graph, first: &Pick, second: &Pick, photo: &Image, renderer: &mut Renderer) -> Result<Graph> {
+    let mut lib = project::library(library);
+    let (a, b) = (first.settle(&mut lib)?, second.settle(&mut lib)?);
+    let mut look = Blend::new(&lib, &a, &b, photo, renderer)?.look(&lib, At::MIDDLE)?;
+    forget_missing(&mut look, library);
+    Ok(look)
+}
+
+/// The two looks inside an open blend.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sides {
+    /// The blocks of the first and the second look.
+    pub blocks: [EdgeId; 2],
+    pub names: [String; 2],
+    /// Which of the two draws over the other.
+    pub on_top: usize,
+}
+
+/// Finds the two looks of an open blend. `None` when it is not one (any more).
+pub fn sides(look: &Graph) -> Option<Sides> {
+    let root = look.node(project::LOOK).filter(|n| n.family == "Blend")?;
+    let mut found: [Option<(usize, &Edge)>; 2] = [None, None];
+    for (i, e) in root.inputs().iter().enumerate() {
+        // Frames follow the style too, but have no colours of their own.
+        let coloured = matches!(e.values.get(COLOURS), Some(Binding::Link(l)) if l.macro_key == COLOURS);
+        let Binding::Link(l) = &e.opacity else { continue };
+        if coloured && l.macro_key == STYLE {
+            let slot = &mut found[usize::from(l.to > l.from)];
+            slot.is_none().then(|| *slot = Some((i, e)));
+        }
+    }
+    let [Some((i, a)), Some((j, b))] = found else { return None };
+    let name = |e: &Edge| look.node(&e.source).map(|n| project::block_name(e, n).to_owned());
+    Some(Sides { blocks: [a.id, b.id], names: [name(a)?, name(b)?], on_top: usize::from(j > i) })
+}
+
+/// One of the two looks of an open blend (0 or 1), on its own again.
+pub fn side(look: &Graph, which: usize) -> Option<Graph> {
+    let name = sides(look)?.names.into_iter().nth(which)?;
+    let mut one = look.clone();
+    set(&mut one, if which == 0 { At::FIRST } else { At::SECOND }).ok()?;
+    let n = one.node_mut(project::LOOK)?;
+    n.name = name;
+    n.family.clear();
+    Some(one)
+}
+
+/// The places of `n` × `n` pictures that cover the pad: styles side by side, colours row by row.
+pub fn places(n: usize) -> Vec<At> {
+    let at = |i: usize| i as f64 / n.saturating_sub(1).max(1) as f64;
+    (0..n * n).map(|i| At { style: at(i % n), colours: at(i / n) }).collect()
+}
+
+/// One square picture of the whole pad, `side` pixels wide: the middle of the photo, with every
+/// point as the pad mixes there. `pictures` are of the [`places`] on the pad, all of one size.
+pub fn chart(pictures: &[Arc<Image>], side: usize) -> Option<Image> {
+    let n = pictures.len().isqrt();
+    let (w, h) = pictures.first().map(|p| (p.width as f32, p.height as f32))?;
+    if n < 2 || n * n != pictures.len() || pictures.iter().any(|p| (p.width as f32, p.height as f32) != (w, h)) {
+        return None;
+    }
+    let part = w.min(h);
+    let mut data = Vec::with_capacity(side * side);
+    for (j, i) in (0..side * side).map(|k| (k / side, k % side)) {
+        let (u, v) = ((i as f32 + 0.5) / side as f32, (j as f32 + 0.5) / side as f32);
+        let at = At::on_pad(f64::from(u), f64::from(1.0 - 2.0 * v));
+        let cell = |x: f64| {
+            let x = x as f32 * (n - 1) as f32;
+            let i = (x as usize).min(n - 2);
+            (i, x - i as f32)
+        };
+        let ((s, ks), (c, kc)) = (cell(at.style), cell(at.colours));
+        let (x, y) = ((w - part) / 2.0 + u * part - 0.5, (h - part) / 2.0 + v * part - 0.5);
+        let mut px = [0.0f32; 4];
+        for (ds, dc, k) in [(0, 0, (1.0 - ks) * (1.0 - kc)), (1, 0, ks * (1.0 - kc)), (0, 1, (1.0 - ks) * kc), (1, 1, ks * kc)] {
+            if k > 0.0 {
+                let q = pictures[(c + dc) * n + s + ds].sample(x, y);
+                px.iter_mut().zip(q).for_each(|(p, q)| *p += k * q);
+            }
+        }
+        data.push(px);
+    }
+    Some(Image::from_pixels(side, side, data))
+}
+
 /// How strong each side is in the middle of the pad.
 const MIDDLE_STRENGTH: f64 = 0.85;
 
@@ -267,8 +389,7 @@ pub fn set(look: &mut Graph, at: At) -> Result<()> {
 /// Where an open look stands on its pad (`None` when it is not a blend).
 pub fn place(look: &Graph) -> Option<At> {
     let v = |k| project::value_at(look, &[], Some(k)).and_then(|v| v.as_f64());
-    let is = look.node(project::LOOK).is_some_and(|n| n.family == "Blend");
-    is.then_some(())?;
+    sides(look)?;
     Some(At { style: v(STYLE)?, colours: v(COLOURS)? })
 }
 
@@ -483,6 +604,53 @@ mod tests {
         let mut r = Renderer::default();
         let d = difference(&picture_of(&whole, &id, &photo, &mut r).expect("picture"), &picture(&look, &photo, &mut r).expect("picture"));
         assert!(d < 1e-3);
+    }
+
+    #[test]
+    fn a_look_can_be_mixed_like_a_preset_and_taken_out_again() {
+        let g = neodag::stock::graph().expect("stock");
+        let photo = photo(120);
+        let ids = ids(&g);
+        let mut r = Renderer::default();
+        let mut open = g.clone();
+        project::open(&mut open, &ids[3]).expect("open");
+        let own = Arc::new(project::extract(&open));
+        let (first, second) = (Pick::Look(Arc::clone(&own)), Pick::Preset(ids[ids.len() - 4].clone()));
+        let look = mix(&g, &first, &second, &photo, &mut r).expect("mix");
+        look.validate().expect("valid");
+        assert!(project::nodes(&look).all(|n| n.based_on.as_deref().is_none_or(|b| g.node(b).is_some())));
+        let s = sides(&look).expect("two sides");
+        assert_eq!(s.names, [first.name(&g), second.name(&g)]);
+        assert_eq!(place(&look), Some(At::MIDDLE));
+        // Each side comes back as it was, and can be mixed with something else.
+        for (i, before) in [picture(&own, &photo, &mut r), picture_of(&g, &ids[ids.len() - 4], &photo, &mut r)].into_iter().enumerate() {
+            let one = side(&look, i).expect("a side");
+            assert_eq!(one.node(project::LOOK).map(|n| n.name.as_str()), Some(s.names[i].as_str()));
+            assert!(sides(&one).is_none(), "it is a look again, not a blend");
+            let d = difference(&picture(&one, &photo, &mut r).expect("picture"), &before.expect("picture"));
+            assert!(d < 1e-3, "side {i} came back {d} away");
+        }
+        let again = Pick::Look(Arc::new(side(&look, 1).expect("a side")));
+        assert!(sides(&mix(&g, &again, &Pick::Preset(ids[8].clone()), &photo, &mut r).expect("mix")).is_some());
+        // Moving a side below the other changes who draws on top, and nothing else.
+        let mut turned = look.clone();
+        let (top, low) = (s.blocks[s.on_top], usize::from(s.on_top == 0));
+        project::relocate(&mut turned, project::LOOK, top, project::LOOK, Some(0)).expect("move");
+        let t = sides(&turned).expect("still a blend");
+        assert_eq!((t.on_top, t.names), (low, s.names));
+    }
+
+    #[test]
+    fn the_chart_of_a_pad_shows_each_mix_at_its_place() {
+        let shade = |v: f32| Arc::new(Image::filled(30, 20, [v, v, v, 1.0]));
+        assert!(chart(&[shade(0.0)], 8).is_none(), "one picture is not a pad");
+        // Style makes it bright, colours do nothing.
+        let pictures: Vec<_> = places(3).iter().map(|at| shade(at.style as f32)).collect();
+        let c = chart(&pictures, 41).expect("a chart");
+        let v = |x: isize, y: isize| c.at(x, y)[0];
+        assert!(v(0, 20) < 0.05 && v(40, 20) > 0.95, "the first look at the left, the second at the right");
+        assert!((v(20, 20) - 0.5).abs() < 0.02);
+        assert!(v(20, 0) > 0.95 && v(20, 40) < 0.05, "the second one's drawing at the top");
     }
 
     #[test]

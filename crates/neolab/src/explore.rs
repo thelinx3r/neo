@@ -18,7 +18,7 @@ use neodag::project::{self, LOOK, Save};
 use neodag::{Category, ParamSpec, Params, Value, controls};
 use neofx::{Image, Renderer};
 
-use crate::blend::{At, Blend, STYLE, Side};
+use crate::blend::{At, Blend, STYLE, Side, forget_missing};
 use crate::dice::Dice;
 use crate::sight::{self, Palette, Sight};
 use crate::{Error, Result, each, is_frame, picture, picture_of, presets, words};
@@ -594,7 +594,9 @@ impl Maker<'_> {
             words.push(said);
         }
         settle(&mut g)?;
-        let look = Arc::new(project::extract(&g));
+        let mut look = project::extract(&g);
+        forget_missing(&mut look, self.library);
+        let look = Arc::new(look);
         Ok(Some(Tile { look, words, preset: None, changes: plan.to_vec() }))
     }
 

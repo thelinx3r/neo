@@ -156,7 +156,7 @@ impl Workspace {
             Workspace::Blend => {
                 let [centre, _] = t.split_left(NodeIndex::root(), 0.19, vec![Pane::Library]);
                 let [_, right] = t.split_right(centre, 0.56, vec![Pane::Blend]);
-                t.split_below(right, 0.66, vec![Pane::Controls, Pane::Inspector, Pane::Timeline]);
+                t.split_below(right, 0.71, vec![Pane::Controls, Pane::Inspector, Pane::Timeline]);
             }
             Workspace::Watch => {
                 *t = egui_dock::Tree::new(vec![Pane::Watch, Pane::Picture]);

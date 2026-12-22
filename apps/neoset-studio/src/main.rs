@@ -17,6 +17,7 @@ FILE is a picture (PNG, JPEG, WebP), a project (.neoset) or presets (.neodag.jso
 Options:
   --picture FILE      work on this picture
   --open ID           open a preset (by id) as the look
+  --blend ID          mix the opened look with this preset, in the Blend view
   --select NAME       select the look's block of this name
   --workspace W       simple, explore, blend, build, watch or overview
   --show VIEW         bring a view to the front: library, picture, controls, inspector,
@@ -39,6 +40,7 @@ fn parse() -> Result<(Options, [f32; 2]), String> {
             "-h" | "--help" => return Err(String::new()),
             "--picture" => o.picture = Some(PathBuf::from(value("--picture")?)),
             "--open" => o.open = Some(value("--open")?),
+            "--blend" => o.blend = Some(value("--blend")?),
             "--select" => o.select = Some(value("--select")?),
             "--workspace" => {
                 let v = value("--workspace")?;

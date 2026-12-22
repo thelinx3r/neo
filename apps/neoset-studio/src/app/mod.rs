@@ -50,6 +50,8 @@ pub struct Options {
     pub picture: Option<PathBuf>,
     /// Opens this library item as the look.
     pub open: Option<String>,
+    /// A preset to mix with the opened one, in the Blend view.
+    pub blend: Option<String>,
     /// Selects the first block of the look with this name.
     pub select: Option<String>,
     pub workspace: Option<Workspace>,
@@ -247,6 +249,9 @@ impl Studio {
         }
         if let Some(id) = &opts.open {
             s.open_preset(id);
+        }
+        if let Some(id) = opts.blend {
+            s.panels.blend.mix_with(id);
         }
         if let Some(name) = &opts.select {
             let all = project::places(s.doc.graph(), LOOK);
@@ -1046,7 +1051,7 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
             if !self.live {
                 let mut i = from;
                 while i < out.len() {
-                    if matches!(out[i], Intent::Peek(Peek::Item(_))) { drop(out.remove(i)) } else { i += 1 }
+                    if matches!(out[i], Intent::Peek(Peek::Item(_) | Peek::Look(_))) { drop(out.remove(i)) } else { i += 1 }
                 }
             }
         });
