@@ -220,7 +220,7 @@ impl Studio {
             screenshot_requested: false,
             screenshot_done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         };
-        s.open_sample(Sample::Cheetah);
+        s.open_sample(Sample::Hornbill);
         for p in problems {
             s.notify(Tone::Problem, p);
         }
