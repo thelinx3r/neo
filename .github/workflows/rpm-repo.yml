@@ -7,17 +7,21 @@
 # release vX.Y.Z. GitHub Pages carries the landing page, neoset.repo and the key, and keeps the
 # first repository (Pages /rpm/, packages on Pages) going, so installs made from it keep updating.
 #
-# Rebuilt after every release made by the "RPM packages" workflow, or by hand (Actions > RPM
-# repository > Run workflow). Needs GitHub Pages set to "GitHub Actions", the RPM_SIGNING_KEY secret
+# Started by the "Packages" workflow once it has published a release, or by hand (Actions > Download
+# site > Run workflow), for example after changing the landing page. It runs on main, which the
+# github-pages environment allows. Needs GitHub Pages set to "GitHub Actions", the RPM_SIGNING_KEY secret
 # and the repodata release: see packaging/rpm/README.md.
 
-name: RPM repository
+name: Download site
+run-name: "Download site: publish the repository${{ inputs.release && format(' with {0}', inputs.release) || '' }}"
 
 on:
-  workflow_run:
-    workflows: ["RPM packages"]
-    types: [completed]
   workflow_dispatch:
+    inputs:
+      release:
+        description: The release that was just published (only names the run)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -33,11 +37,6 @@ env:
 jobs:
   site:
     name: Build the repository
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -7,14 +7,20 @@
 # - A tag vX.Y.Z (or vX.Y.Z-rc.N): the same, then sign the packages and attach them to a GitHub
 #   release; model packages and model files that are new go to the "repodata" release instead,
 #   once per model version (a NeoSet without the model package downloads it from there, in the app).
-#   The "RPM repository" workflow then rebuilds the dnf/zypper repository.
+#   Then it starts the "Download site" workflow, which rebuilds the dnf/zypper repository.
 #   The tag can be pushed with git, or made by publishing a release with a new tag on the Releases
 #   page: this workflow then fills in that release.
 #
 # Releases need the RPM_SIGNING_KEY secret and a release with the tag "repodata": see
 # packaging/rpm/README.md.
 
-name: RPM packages
+name: Packages
+run-name: >-
+  ${{ startsWith(github.ref, 'refs/tags/v')
+  && format('Release {0}: build, test and publish the packages', github.ref_name)
+  || format('Packages: build and test {0}', github.event_name == 'pull_request'
+  && format('pull request #{0}, {1}', github.event.pull_request.number, github.event.pull_request.title)
+  || github.ref_name) }}
 
 on:
   push:
@@ -338,6 +344,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # To start the "Download site" workflow.
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -426,3 +434,12 @@ jobs:
               gh release upload repodata "$f"
             fi
           done
+
+      - name: Start the "Download site" workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # On main, which the github-pages environment allows (a tag is not).
+          gh workflow run rpm-repo.yml --ref "${{ github.event.repository.default_branch }}" -f release="${GITHUB_REF#refs/tags/}"
+          echo "Started: https://github.com/$GITHUB_REPOSITORY/actions/workflows/rpm-repo.yml"

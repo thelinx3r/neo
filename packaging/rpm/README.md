@@ -50,7 +50,7 @@ main [README](../../README.md#install-on-linux) and on the repository's page,
    sorts before `X.Y.Z`) and push the tag. Without git: on GitHub, open Releases › Draft a new release,
    type the new tag `vX.Y.Z`, pick the branch, and publish. GitHub makes the tag, and step 3 fills in
    that release's title, notes and files.
-3. **RPM packages** (`.github/workflows/rpm.yml`) builds the packages on AlmaLinux 9, so they run on every
+3. **Packages** (`.github/workflows/rpm.yml`) builds the packages on AlmaLinux 9, so they run on every
    distribution with glibc 2.34 or newer, and the model packages (a model made from an original is made
    again from it, and must come out byte for byte as the app expects); installs them and runs both
    programs on Fedora (x86_64 and ARM), AlmaLinux 9 and 10, openSUSE Tumbleweed and Leap 16, including
@@ -58,13 +58,17 @@ main [README](../../README.md#install-on-linux) and on the repository's page,
    the source package and the source tarballs to the GitHub release; and puts each model package and
    model file whose version is not there yet on the **repodata** release (a NeoSet installed without
    the model package, such as one built from source, downloads it from there, from inside the app).
-4. **RPM repository** (`.github/workflows/rpm-repo.yml`) then builds the repository's metadata from the
-   signed packages of the latest eight releases and the model packages, signs it, and uploads it to the
-   repodata release; it publishes the landing page, `neoset.repo` and the key on GitHub Pages; then it
-   installs NeoSet from the live repository on Fedora, AlmaLinux 9, openSUSE Tumbleweed and Leap 16,
-   downloads the model from inside the app, and updates both versions of NeoSet 0.2.0 on Fedora and
-   Tumbleweed while that release is still in the repository. It can also be run by hand (Actions › RPM repository › Run workflow), for example after
+4. **Download site** (`.github/workflows/rpm-repo.yml`), which step 3 starts once the release is
+   filled in, builds the repository's metadata from the signed packages of the latest eight releases
+   and the model packages, signs it, and uploads it to the repodata release; it publishes the landing
+   page, `neoset.repo` and the key on GitHub Pages; then it installs NeoSet from the live repository on
+   Fedora, AlmaLinux 9, openSUSE Tumbleweed and Leap 16, downloads the model from inside the app, and
+   updates both versions of NeoSet 0.2.0 on Fedora and Tumbleweed while that release is still in the
+   repository. It can also be run by hand (Actions › Download site › Run workflow), for example after
    changing the landing page.
+
+The tests (**Tests**, `.github/workflows/ci.yml`) run on every pull request and on main, once per
+change; a release does not run them again, since its tag points at code main has already tested.
 
 The repository's address is `https://github.com/thelinx3r/neo/releases/download/`: dnf and zypper read
 `repodata/repomd.xml` from the release tagged `repodata` and download each package from the release it
