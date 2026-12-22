@@ -137,7 +137,7 @@ pub fn button(ui: &mut Ui, text: &str, width: Option<f32>, enabled: bool) -> Res
 /// Something to ask for with one click.
 pub fn idea(ui: &mut Ui, text: &str) -> Response {
     let t = tokens();
-    let g = ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(12.0), t.text);
+    let g = ui.painter().layout(text.to_owned(), FontId::proportional(12.0), t.text, ui.max_rect().width() - 20.0);
     let (r, resp) = ui.allocate_exact_size(g.size() + vec2(20.0, 11.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let hot = resp.hovered() || resp.has_focus();

@@ -95,10 +95,12 @@ pub fn show(ctx: &egui::Context, st: &mut AgentState, view: &View<'_>, out: &mut
             art::ring(ui.painter(), r.response.rect.shrink(0.5), 12.0, 1.0, 0.1, 0.9);
         },
     );
-    let esc = !ctx.text_edit_focused() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+    // A menu over it (of its text box) takes the next press or Escape for itself.
+    let menu = egui::Popup::is_any_open(ctx);
+    let esc = !menu && !ctx.text_edit_focused() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
     // A press anywhere else puts it away, unless it is still at work.
     let press = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten());
-    let away = press.is_some_and(|p| !area.response.rect.contains(p)) && popup.age > 6 && st.run.is_none();
+    let away = press.is_some_and(|p| !area.response.rect.contains(p)) && popup.age > 6 && st.run.is_none() && !menu;
     popup.age = popup.age.saturating_add(1);
     if !(close || esc || away) {
         st.popup = Some(popup);
@@ -150,6 +152,7 @@ pub fn ask_box(ui: &mut egui::Ui, text: &mut String, hint: &str, focus: bool) ->
             ui.add_sized([w, 30.0], edit)
         })
         .inner;
+    widgets::edit_menu(ui, &r, text, false);
     if focus {
         r.request_focus();
     }

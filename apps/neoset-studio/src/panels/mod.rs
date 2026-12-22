@@ -85,7 +85,7 @@ pub enum Peek {
     /// The look with a library item added to it, as a click would.
     Adding(NodeId),
     Version(VersionId),
-    /// The look without this block (or with it, when it is off).
+    /// The look without this block.
     Without(Path),
     /// What this block changes, lit up.
     Lit(Path),
@@ -506,8 +506,8 @@ pub fn is_dragging(ui: &Ui) -> bool {
 /// The eye, the light and the strength bar of a block, at the right end of `rect`. Returns where
 /// they start, so names can stop there.
 ///
-/// Pointing at the eye shows the picture without the block; clicking it switches the block off
-/// and on. Pointing at the light shows which parts of the picture the block changes; clicking it
+/// Pointing at the eye hides the block from the picture; clicking it switches the block off and
+/// on. Pointing at the light shows which parts of the picture the block changes; clicking it
 /// keeps them lit. Both stay faint until the block is pointed at (`awake`), except the eye of a
 /// block that is off.
 pub fn block_tools(ui: &Ui, view: &View<'_>, path: &[EdgeId], rect: Rect, awake: bool, bar: f32, out: &mut Vec<Intent>) -> f32 {
@@ -522,15 +522,20 @@ pub fn block_tools(ui: &Ui, view: &View<'_>, path: &[EdgeId], rect: Rect, awake:
     let tip = if on {
         trf("Point: the picture without {name}. Click: switch it off", &[("name", &name)])
     } else {
-        trf("{name} is off. Point: the picture with it. Click: switch it on", &[("name", &name)])
+        trf("{name} is off. Click: switch it on", &[("name", &name)])
     };
     let weight = |full: bool| if full { Weight::Normal } else { Weight::Faint };
     let r = icons::button_at(ui, id.with("eye"), if on { Icon::Eye } else { Icon::EyeOff }, eye, &tip, weight(awake || !on));
-    if r.hovered() {
-        out.push(Intent::Peek(Peek::Without(path.to_vec())));
-    }
+    // After a click the picture shows what the click did, until the pointer has left the eye:
+    // hiding a block that was just switched on would look as if the click had failed.
+    let done = id.with("eye-clicked");
     if r.clicked() {
         out.push(set_block(path, BlockEdit { enabled: Some(!on), ..BlockEdit::default() }));
+        ui.data_mut(|d| d.insert_temp(done, true));
+    } else if !r.hovered() {
+        ui.data_mut(|d| d.remove::<bool>(done));
+    } else if on && ui.data(|d| d.get_temp::<bool>(done)).is_none() {
+        out.push(Intent::Peek(Peek::Without(path.to_vec())));
     }
     x -= side;
     let lit = view.lit == Some(path);

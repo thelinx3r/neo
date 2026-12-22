@@ -162,6 +162,34 @@ pub struct Form {
     /// Keep the key on this computer.
     pub forget: bool,
     pub problem: Option<String>,
+    /// The Paste button was pressed this many frames ago, and nothing has come yet.
+    pub pasting: Option<u8>,
+}
+
+impl Form {
+    /// Takes a key that was pasted, whatever is around it, and turns to the service it is for.
+    pub fn paste(&mut self, text: &str) {
+        self.pasting = None;
+        let key: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        if key.is_empty() {
+            self.problem = Some(tr("There is no key to paste yet. Copy it on the service's page first.").to_owned());
+            return;
+        }
+        self.key = key;
+        self.changed();
+    }
+
+    /// The key is another one than before.
+    pub fn changed(&mut self) {
+        self.problem = None;
+        // Only where the key says so itself: a key goes to the service it was made for.
+        let key = self.key.trim_start();
+        if !self.provider.fits(key)
+            && let Some(p) = Provider::of(key)
+        {
+            self.provider = p;
+        }
+    }
 }
 
 impl std::fmt::Debug for Form {

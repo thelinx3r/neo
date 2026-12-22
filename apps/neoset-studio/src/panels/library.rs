@@ -118,6 +118,7 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
             if st.order == Order::Shelves { Weight::Normal } else { Weight::On },
         );
         egui::Popup::menu(&sort).show(|ui| {
+            widgets::menu_room(ui);
             for o in Order::ALL {
                 if ui.selectable_label(st.order == o, tr(o.label())).clicked() {
                     st.order = o;

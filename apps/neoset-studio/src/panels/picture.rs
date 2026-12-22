@@ -347,12 +347,13 @@ fn toolbar(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, out: &mut Vec<In
             }
         };
         ui.menu_button(RichText::new(now).color(t.text_dim), |ui| {
+            widgets::menu_room(ui);
             if ui.selectable_label(st.against == Against::Original, tr("The original picture")).clicked() {
                 out.push(Intent::Against(Against::Original));
                 ui.close();
             }
             ui.separator();
-            ui.label(RichText::new(tr("A version from the timeline")).small().color(t.text_dim));
+            widgets::menu_note(ui, tr("A version from the timeline"));
             let mut kept: Vec<_> = view.doc.history.iter().filter(|v| v.is_milestone()).collect();
             kept.reverse();
             for v in kept.iter().take(12) {
@@ -375,16 +376,15 @@ fn toolbar(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, out: &mut Vec<In
             (Stage::UpTo, tr("Up to this block"), tr("Stop after the selected block")),
             (Stage::Only, tr("Only this block"), tr("The selected block alone, on your picture")),
         ];
-        ui.scope(|ui| {
-            ui.set_max_width(if wide { 330.0 } else { (strip.width() - 230.0).max(120.0) });
-            if widgets::segmented(ui, &items, &mut stage) {
-                out.push(Intent::Stage(stage));
-            }
-        });
+        let room = if wide { 330.0 } else { strip.width() - 230.0 };
+        if widgets::segmented_or_menu(ui, &items, &mut stage, room) {
+            out.push(Intent::Stage(stage));
+        }
     }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if wide {
             ui.menu_button(RichText::new(tr(st.quality.label())).color(t.text_dim), |ui| {
+                widgets::menu_room(ui);
                 for q in Quality::ALL {
                     if ui.selectable_label(st.quality == q, tr(q.label())).on_hover_text(tr(q.explain())).clicked() {
                         st.quality = q;
@@ -395,6 +395,7 @@ fn toolbar(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, out: &mut Vec<In
         }
         let mut zoom_to = None;
         ui.menu_button(RichText::new(format!("{:.0}%", st.zoom * 100.0)).monospace(), |ui| {
+            widgets::menu_room(ui);
             if ui.button(tr("Fit in view")).clicked() {
                 zoom_to = Some(None);
                 ui.close();

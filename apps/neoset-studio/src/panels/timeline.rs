@@ -107,7 +107,8 @@ pub fn show(ui: &mut Ui, st: &mut TimelineState, view: &View<'_>, out: &mut Vec<
     ui.horizontal(|ui| {
         let items = [(false, tr("Every step"), ""), (true, tr("Milestones"), tr("Only versions with a name or a star, and saved presets"))];
         ui.scope(|ui| {
-            ui.set_max_width(180.0);
+            // The rest is for the flag.
+            ui.set_max_width((ui.available_width() - 30.0).min(180.0));
             widgets::segmented(ui, &items, &mut st.milestones);
         });
         if let Some(v) = h.current()

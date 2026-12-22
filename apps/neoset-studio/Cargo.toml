@@ -24,7 +24,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # Only for saving `--screenshot` pictures.
 image = { workspace = true }
-eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+# `clipboard` and `links` are what makes copying, pasting and opening web pages work at all: without
+# them eframe builds, runs and quietly does nothing (tests/window.sh pastes into the real app).
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }
 # The symbols the panels use (arrows, pins, eye) come from egui's monochrome emoji font, as in PhotoCraft.
 egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
 # Dockable, re-arrangeable views (MIT).

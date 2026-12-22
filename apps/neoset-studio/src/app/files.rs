@@ -9,7 +9,7 @@ use neodag::project::{LOOK, OUT};
 use neodag::{Command, Graph, NodeId, Origin};
 use neofx::Image;
 
-use super::{PLUGIN_TEMPLATE, Studio, Tone};
+use super::{FileQuestion, PLUGIN_TEMPLATE, Studio, Tone};
 use crate::doc::{Document, own_nodes};
 use crate::i18n::{tr, trf};
 use crate::jobs::Task;
@@ -95,21 +95,17 @@ impl Studio {
 
     pub(super) fn pick_file(&mut self) {
         let all: Vec<&str> = PICTURES.into_iter().chain(["neoset", "json"]).collect();
-        let picked = rfd::FileDialog::new()
+        let window = rfd::FileDialog::new()
             .add_filter(tr("Everything NeoSet opens"), &all)
             .add_filter(tr("NeoSet projects"), &["neoset"])
             .add_filter(tr("Pictures"), &PICTURES)
-            .add_filter(tr("Presets"), &["json"])
-            .pick_file();
-        if let Some(p) = picked {
-            self.open_file(&p);
-        }
+            .add_filter(tr("Presets"), &["json"]);
+        self.ask_file(FileQuestion::Open, window, |s, _, p| s.open_file(&p));
     }
 
     pub(super) fn pick_picture(&mut self) {
-        if let Some(p) = rfd::FileDialog::new().add_filter(tr("Pictures"), &PICTURES).pick_file() {
-            self.open_picture(&p);
-        }
+        let window = rfd::FileDialog::new().add_filter(tr("Pictures"), &PICTURES);
+        self.ask_file(FileQuestion::Open, window, |s, _, p| s.open_picture(&p));
     }
 
     /// Opens whatever `p` is: a picture, a project, or a file of presets.
@@ -204,14 +200,16 @@ impl Studio {
     }
 
     pub(super) fn save_project(&mut self, elsewhere: bool) {
-        let known = self.doc.path.clone().filter(|_| !elsewhere);
-        let picked = known.or_else(|| {
-            rfd::FileDialog::new()
-                .add_filter(tr("NeoSet projects"), &["neoset"])
-                .set_file_name(format!("{}.neoset", stem(self.doc.look_name())))
-                .save_file()
-        });
-        let Some(p) = picked else { return };
+        if let Some(p) = self.doc.path.clone().filter(|_| !elsewhere) {
+            return self.write_project(p);
+        }
+        let window = rfd::FileDialog::new()
+            .add_filter(tr("NeoSet projects"), &["neoset"])
+            .set_file_name(format!("{}.neoset", stem(self.doc.look_name())));
+        self.ask_save(window, &["neoset"], |s, _, p| s.write_project(p));
+    }
+
+    fn write_project(&mut self, p: PathBuf) {
         match prefs::write(&p, &self.doc.to_project(self.picture_file.as_deref())) {
             Ok(()) => {
                 self.notify(Tone::Done, trf("Saved {name} with its whole timeline", &[("name", &file_name(&p))]));
@@ -243,9 +241,8 @@ impl Studio {
     }
 
     pub(super) fn import_presets(&mut self) {
-        if let Some(p) = rfd::FileDialog::new().add_filter(tr("Presets"), &["json"]).pick_file() {
-            self.import(&p);
-        }
+        let window = rfd::FileDialog::new().add_filter(tr("Presets"), &["json"]);
+        self.ask_file(FileQuestion::Open, window, |s, _, p| s.import(&p));
     }
 
     /// Adds the presets of a file to the library.
@@ -289,14 +286,12 @@ impl Studio {
             self.notify(Tone::Info, tr("You have no presets of your own yet: save a look as a preset first"));
             return;
         }
-        let Some(p) = rfd::FileDialog::new().add_filter(tr("Presets"), &["json"]).set_file_name("my-presets.neodag.json").save_file()
-        else {
-            return;
-        };
-        match prefs::write(&p, &neodag::io::to_json(self.doc.library(), Some(&own))) {
-            Ok(()) => self.notify(Tone::Done, trf("Saved your presets in {name}", &[("name", &file_name(&p))])),
-            Err(e) => self.notify(Tone::Problem, e),
-        }
+        let text = neodag::io::to_json(self.doc.library(), Some(&own));
+        let window = rfd::FileDialog::new().add_filter(tr("Presets"), &["json"]).set_file_name("my-presets.neodag.json");
+        self.ask_save(window, &["neodag.json", "json"], move |s, _, p| match prefs::write(&p, &text) {
+            Ok(()) => s.notify(Tone::Done, trf("Saved your presets in {name}", &[("name", &file_name(&p))])),
+            Err(e) => s.notify(Tone::Problem, e),
+        });
     }
 
     /// Puts changed built-in items back; the person's own presets stay.
@@ -391,21 +386,22 @@ impl Studio {
         some
     }
 
-    pub(super) fn export_picture(&mut self, ctx: &egui::Context) {
+    pub(super) fn export_picture(&mut self) {
         let base = match self.picture_file.as_deref() {
             Some(p) if Sample::from_file(p).is_none() => p.file_stem().map(|s| s.to_string_lossy().into_owned()),
             _ => None,
         };
         let base = base.unwrap_or_else(|| stem(&self.panels.picture.name));
         let name = if self.doc.is_blank() { base } else { format!("{base}-{}", stem(self.doc.look_name())) };
-        let Some(path) = rfd::FileDialog::new()
+        let window = rfd::FileDialog::new()
             .add_filter("PNG (16-bit)", &["png"])
             .add_filter("JPEG", &["jpg", "jpeg"])
-            .set_file_name(format!("{name}.png"))
-            .save_file()
-        else {
-            return;
-        };
+            .set_file_name(format!("{name}.png"));
+        self.ask_save(window, &["png", "jpg", "jpeg"], Self::render_to);
+    }
+
+    /// Renders the look at full size into the file at `path`.
+    fn render_to(&mut self, ctx: &egui::Context, path: PathBuf) {
         let (graph, picture) = (Arc::clone(self.doc.look()), Arc::clone(&self.picture));
         let label = trf("Rendering {name}", &[("name", &file_name(&path))]);
         let finish = self.finish_subject();
@@ -441,21 +437,25 @@ impl Studio {
             return;
         }
         let name = format!("{}.neodag.json", stem(self.doc.look_name()));
-        let Some(path) = rfd::FileDialog::new().add_filter(tr("Presets"), &["json"]).set_file_name(name).save_file() else { return };
         let text = self.as_preset().and_then(|(g, id)| {
             let file = neodag::io::bundle(&g, &id).map_err(|e| e.to_string())?;
             serde_json::to_string_pretty(&file).map_err(|e| e.to_string())
         });
-        match text.and_then(|t| prefs::write(&path, &t)) {
+        let text = match text {
+            Ok(t) => t,
+            Err(e) => return self.notify(Tone::Problem, e),
+        };
+        let window = rfd::FileDialog::new().add_filter(tr("Presets"), &["json"]).set_file_name(name);
+        self.ask_save(window, &["neodag.json", "json"], move |s, _, path| match prefs::write(&path, &text) {
             Ok(()) => {
                 let text = trf("Saved {name}. Anyone with NeoSet can open it to get this look.", &[("name", &file_name(&path))]);
-                self.notify(Tone::Done, text);
+                s.notify(Tone::Done, text);
             }
-            Err(e) => self.notify(Tone::Problem, e),
-        }
+            Err(e) => s.notify(Tone::Problem, e),
+        });
     }
 
-    pub(super) fn export_plugin(&mut self, ctx: &egui::Context) {
+    pub(super) fn export_plugin(&mut self) {
         if !self.has_look() {
             return;
         }
@@ -464,70 +464,70 @@ impl Studio {
             Err(e) => return self.notify(Tone::Problem, e),
         };
         let Some(meta) = graph.node(&node).map(photocraft_neoset::PluginMeta::for_node) else { return };
-        let Some(path) =
-            rfd::FileDialog::new().add_filter(tr("PhotoCraft plug-in"), &["wasm"]).set_file_name(format!("{}.wasm", meta.id)).save_file()
-        else {
-            return;
-        };
-        let label = trf("Making and testing {name}", &[("name", &meta.name)]);
-        self.tasks.push(Task::spawn(ctx, label, move || {
-            let name = meta.name.clone();
-            let out = photocraft_neoset::export_checked(PLUGIN_TEMPLATE, &graph, &node, meta).map_err(|e| e.to_string())?;
-            std::fs::write(&path, &out.module).map_err(|e| e.to_string())?;
-            let mut text = trf(
-                "Saved {file}: install it in PhotoCraft (Filter › Plug-ins) to get “{name}”.",
-                &[("file", &file_name(&path)), ("name", &name)],
-            );
-            if let Some(c) = out.cost {
-                text += " ";
-                text += &trf("It uses {pct}% of PhotoCraft's speed budget.", &[("pct", &format!("{:.0}", c.budget_share() * 100.0))]);
-            }
-            for w in out.warnings {
-                text += "\n• ";
-                text += &w;
-            }
-            Ok(text)
-        }));
+        let window = rfd::FileDialog::new().add_filter(tr("PhotoCraft plug-in"), &["wasm"]).set_file_name(format!("{}.wasm", meta.id));
+        self.ask_save(window, &["wasm"], move |s, ctx, path| {
+            let label = trf("Making and testing {name}", &[("name", &meta.name)]);
+            s.tasks.push(Task::spawn(ctx, label, move || {
+                let name = meta.name.clone();
+                let out = photocraft_neoset::export_checked(PLUGIN_TEMPLATE, &graph, &node, meta).map_err(|e| e.to_string())?;
+                std::fs::write(&path, &out.module).map_err(|e| e.to_string())?;
+                let mut text = trf(
+                    "Saved {file}: install it in PhotoCraft (Filter › Plug-ins) to get “{name}”.",
+                    &[("file", &file_name(&path)), ("name", &name)],
+                );
+                if let Some(c) = out.cost {
+                    text += " ";
+                    text += &trf("It uses {pct}% of PhotoCraft's speed budget.", &[("pct", &format!("{:.0}", c.budget_share() * 100.0))]);
+                }
+                for w in out.warnings {
+                    text += "\n• ";
+                    text += &w;
+                }
+                Ok(text)
+            }));
+        });
     }
 
     /// Every preset as a PhotoCraft filter, in a folder that PhotoCraft's Additional Plug-ins
     /// Folder preference installs in one go.
-    pub(super) fn export_plugin_pack(&mut self, ctx: &egui::Context) {
+    pub(super) fn export_plugin_pack(&mut self) {
         let graph = Arc::clone(self.doc.library());
         let nodes = photocraft_neoset::pack::ready_made(&graph);
         if nodes.is_empty() {
             self.notify(Tone::Info, tr("There are no presets to make plug-ins of"));
             return;
         }
-        let Some(dir) = rfd::FileDialog::new().set_title(tr("Choose a folder for the plug-in pack")).pick_folder() else { return };
-        let label = trf("Making {count} PhotoCraft plug-ins and testing each", &[("count", &nodes.len().to_string())]);
-        self.tasks.push(Task::spawn(ctx, label, move || {
-            let items = photocraft_neoset::pack::pack(PLUGIN_TEMPLATE, &graph, &nodes);
-            let mut made = 0usize;
-            for item in &items {
-                if let Ok(e) = &item.result {
-                    let path = dir.join(&item.file);
-                    std::fs::write(&path, &e.module).map_err(|err| format!("{}: {err}", path.display()))?;
-                    made += 1;
+        let window = rfd::FileDialog::new().set_title(tr("Choose a folder for the plug-in pack"));
+        self.ask_file(FileQuestion::Folder, window, move |s, ctx, dir| {
+            let label = trf("Making {count} PhotoCraft plug-ins and testing each", &[("count", &nodes.len().to_string())]);
+            s.tasks.push(Task::spawn(ctx, label, move || {
+                let items = photocraft_neoset::pack::pack(PLUGIN_TEMPLATE, &graph, &nodes);
+                let mut made = 0usize;
+                for item in &items {
+                    if let Ok(e) = &item.result {
+                        let path = dir.join(&item.file);
+                        std::fs::write(&path, &e.module).map_err(|err| format!("{}: {err}", path.display()))?;
+                        made += 1;
+                    }
                 }
-            }
-            let readme = dir.join("READ ME.txt");
-            std::fs::write(&readme, photocraft_neoset::pack::read_me(&items)).map_err(|err| format!("{}: {err}", readme.display()))?;
-            let mut text = trf(
-                "Saved {count} PhotoCraft plug-ins in {folder}. To install them all, choose this folder in PhotoCraft under Edit › \
+                let readme = dir.join("READ ME.txt");
+                std::fs::write(&readme, photocraft_neoset::pack::read_me(&items)).map_err(|err| format!("{}: {err}", readme.display()))?;
+                let mut text = trf(
+                    "Saved {count} PhotoCraft plug-ins in {folder}. To install them all, choose this folder in PhotoCraft under Edit › \
                  Preferences › Plug-ins › Use Additional Plug-ins Folder.",
-                &[("count", &made.to_string()), ("folder", &file_name(&dir))],
-            );
-            if made < items.len() {
-                text += " ";
-                text += &trf(
-                    "{count} presets stay in NeoSet: they need the whole picture at once or more than PhotoCraft allows a plug-in (the \
-                     folder's READ ME says which and why).",
-                    &[("count", &(items.len() - made).to_string())],
+                    &[("count", &made.to_string()), ("folder", &file_name(&dir))],
                 );
-            }
-            Ok(text)
-        }));
+                if made < items.len() {
+                    text += " ";
+                    text += &trf(
+                        "{count} presets stay in NeoSet: they need the whole picture at once or more than PhotoCraft allows a plug-in (the \
+                     folder's READ ME says which and why).",
+                        &[("count", &(items.len() - made).to_string())],
+                    );
+                }
+                Ok(text)
+            }));
+        });
     }
 
     /// Files dropped on the window.

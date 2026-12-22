@@ -554,7 +554,7 @@ impl Studio {
         let close = modal(ctx, "add-block", &place, 720.0, |ui| {
             let t = tokens();
             ui.horizontal(|ui| {
-                let r = widgets::search(ui, &mut a.query, tr("What should it do? Try “glow”, “grain”, “neon”…"), 300.0);
+                let r = widgets::search(ui, &mut a.query, tr("What should it do? Try “glow”, “grain”, “neon”…"), 330.0);
                 if std::mem::take(&mut a.fresh) {
                     r.request_focus();
                 }
@@ -658,6 +658,7 @@ impl Studio {
                 ui.label(RichText::new(tr("Name")).size(11.0).color(t.text_dim));
                 let r = ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6)));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tr("Preset name")));
+                widgets::edit_menu(ui, &r, &mut s.name, false);
                 if std::mem::take(&mut s.fresh) {
                     r.request_focus();
                     select_all(ui, r.id, &s.name);
@@ -666,15 +667,17 @@ impl Studio {
                 ui.add_space(4.0);
             }
             ui.label(RichText::new(tr("What it looks like (optional)")).size(11.0).color(t.text_dim));
-            ui.add(
+            let r = ui.add(
                 egui::TextEdit::multiline(&mut s.description)
                     .desired_rows(2)
                     .desired_width(f32::INFINITY)
                     .margin(egui::Margin::symmetric(8, 6)),
             );
+            widgets::edit_menu(ui, &r, &mut s.description, false);
             ui.add_space(4.0);
             ui.label(RichText::new(tr("Words to find it by, with commas between")).size(11.0).color(t.text_dim));
-            ui.add(egui::TextEdit::singleline(&mut s.tags).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6)));
+            let r = ui.add(egui::TextEdit::singleline(&mut s.tags).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6)));
+            widgets::edit_menu(ui, &r, &mut s.tags, false);
             ui.add_space(12.0);
             let mut cancel = false;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -825,6 +828,7 @@ impl Studio {
                     .desired_width(f32::INFINITY)
                     .margin(egui::Margin::symmetric(8, 6)),
             );
+            widgets::edit_menu(ui, &r, &mut name, false);
             save |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if !save {
                 r.request_focus();

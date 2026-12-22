@@ -54,12 +54,46 @@ pub fn text_at(ui: &Ui, at: Pos2, text: &str, font: FontId, color: Color32, widt
     r
 }
 
+/// How wide each choice of [`segmented`] is when there is room for its words.
+fn segments<T>(ui: &Ui, items: &[(T, &str, &str)]) -> Vec<f32> {
+    let width = |l: &str| ui.painter().layout_no_wrap(l.to_owned(), FontId::proportional(12.0), Color32::WHITE).size().x + 20.0;
+    items.iter().map(|(_, l, _)| width(l)).collect()
+}
+
+/// The same choice as [`segmented`], as a menu where there is no room for every word.
+pub fn segmented_or_menu<T: PartialEq + Copy>(ui: &mut Ui, items: &[(T, &str, &str)], current: &mut T, room: f32) -> bool {
+    if segments(ui, items).iter().sum::<f32>() + 4.0 <= room {
+        return segmented(ui, items, current);
+    }
+    let mut changed = false;
+    let now = items.iter().find(|(v, ..)| v == current).map_or("", |(_, l, _)| *l);
+    let t = tokens();
+    let g = ui.painter().layout_no_wrap(now.to_owned(), FontId::proportional(12.0), t.text);
+    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 34.0, 24.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, now));
+    ui.painter().rect_filled(rect, CornerRadius::same(t.radius), if resp.hovered() { t.hover } else { t.field });
+    ui.painter().galley(pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0), g, t.text);
+    let arrow = Rect::from_center_size(pos2(rect.right() - 13.0, rect.center().y), Vec2::splat(12.0));
+    icons::paint(ui.painter(), Icon::Down, arrow, t.text_dim);
+    egui::Popup::menu(&resp).show(|ui| {
+        for (value, label, tip) in items {
+            let r = ui.radio(value == current, *label);
+            let r = if tip.is_empty() { r } else { r.on_hover_text(*tip) };
+            if r.clicked() {
+                changed |= *current != *value;
+                *current = *value;
+                ui.close();
+            }
+        }
+    });
+    changed
+}
+
 /// A choice between a few things, shown side by side. Returns true when another was chosen.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, items: &[(T, &str, &str)], current: &mut T) -> bool {
     let t = tokens();
     let font = FontId::proportional(12.0);
-    let widths: Vec<f32> =
-        items.iter().map(|(_, l, _)| ui.painter().layout_no_wrap((*l).to_owned(), font.clone(), t.text).size().x + 20.0).collect();
+    let widths = segments(ui, items);
     let total: f32 = widths.iter().sum();
     // Too narrow for every word: share what there is.
     let k = ((ui.available_width() - 4.0) / total).min(1.0);
@@ -291,6 +325,7 @@ pub fn setting(ui: &mut Ui, row: &Row<'_>, salt: impl std::hash::Hash + std::fmt
                             .width(value_w + 18.0)
                             .selected_text(crate::panels::choice_label(&now))
                             .show_ui(ui, |ui| {
+                                menu_room(ui);
                                 for o in options {
                                     if ui.selectable_label(*o == now, crate::panels::choice_label(o)).clicked() {
                                         out.set = Some(Value::Text(o.clone()));
@@ -397,8 +432,8 @@ pub fn heading(ui: &mut Ui, text: &str) {
 /// A small rounded tag that can be switched (a filter).
 pub fn chip(ui: &mut Ui, text: &str, on: bool, color: Option<Color32>) -> Response {
     let t = tokens();
-    let g = ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(11.0), t.text);
     let dot = if color.is_some() { 11.0 } else { 0.0 };
+    let g = fit_text(ui, text, FontId::proportional(11.0), Color32::PLACEHOLDER, ui.max_rect().width() - 16.0 - dot);
     let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 16.0 + dot, 20.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
     let (fill, line, ink) = match (on, resp.hovered()) {
@@ -423,6 +458,89 @@ pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
     resp
 }
 
+/// A button that looks like a field: a magnifier, what it does, and its shortcut at the end.
+pub fn search_button(ui: &mut Ui, text: &str, shortcut: &str) -> Response {
+    let t = tokens();
+    let words = ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(12.0), t.text_dim);
+    let keys = ui.painter().layout_no_wrap(shortcut.to_owned(), FontId::proportional(11.0), t.text_dim);
+    let edge = 10.0;
+    let start = edge + 13.0 + 7.0;
+    let w = start + words.size().x + 22.0 + keys.size().x + edge;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w.max(176.0), 24.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
+    let hot = resp.hovered() || resp.has_focus();
+    let line = Stroke::new(1.0, if resp.has_focus() { t.accent } else { t.field_border });
+    ui.painter().rect(rect, CornerRadius::same(t.radius), if hot { t.hover } else { t.field }, line, StrokeKind::Inside);
+    let icon = Rect::from_center_size(pos2(rect.left() + edge + 6.5, rect.center().y), Vec2::splat(13.0));
+    icons::paint(ui.painter(), Icon::Search, icon, if hot { t.text } else { t.text_dim });
+    let middle = |g: &egui::Galley| rect.center().y - g.size().y / 2.0;
+    ui.painter().galley(pos2(rect.left() + start, middle(&words)), words, t.text_dim);
+    ui.painter().galley(pos2(rect.right() - edge - keys.size().x, middle(&keys)), keys, t.text_dim);
+    resp
+}
+
+/// What a text field offers on a right click: cut, copy, paste and select all. `secret` text can
+/// be pasted, but not taken out. Call it right after the field was drawn, with what it holds.
+pub fn edit_menu(ui: &Ui, field: &Response, text: &mut String, secret: bool) {
+    // One menu at a time: inside a menu, a second one would close the first.
+    if egui::containers::menu::is_in_menu(ui) || !ui.is_enabled() {
+        return;
+    }
+    let ctx = ui.ctx();
+    let slot = field.id.with("edit-menu");
+    let open = field.context_menu_opened();
+    let pressed = field.contains_pointer() && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary));
+    let len = text.chars().count();
+    let select = |range: std::ops::Range<usize>| {
+        let mut st = egui::TextEdit::load_state(ctx, field.id).unwrap_or_default();
+        let at = |i: usize| egui::text::CCursor::new(i.min(len));
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(at(range.start), at(range.end))));
+        st.store(ctx, field.id);
+        field.request_focus();
+    };
+    // The field takes a right press for the start of a new selection: what was selected before
+    // it is what the menu is about.
+    let kept = ui.data(|d| d.get_temp::<std::ops::Range<usize>>(slot)).unwrap_or(len..len);
+    if pressed && !kept.is_empty() {
+        select(kept.clone());
+    } else if field.has_focus() && !open {
+        let now = egui::TextEdit::load_state(ctx, field.id).and_then(|s| s.cursor.char_range());
+        if let Some(now) = now {
+            let r = now.as_sorted_char_range();
+            ui.data_mut(|d| d.insert_temp(slot, r.start.0..r.end.0));
+        }
+    } else if !open && !pressed {
+        ui.data_mut(|d| d.remove::<std::ops::Range<usize>>(slot));
+    }
+    field.context_menu(|ui| {
+        let key = |k| ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, k));
+        let (x, c, v, a) = (key(egui::Key::X), key(egui::Key::C), key(egui::Key::V), key(egui::Key::A));
+        let part: String = text.chars().skip(kept.start).take(kept.len()).collect();
+        let some = !part.is_empty() && !secret;
+        if menu_line(ui, None, tr("Cut"), &x, some).clicked() {
+            *text = text.chars().take(kept.start).chain(text.chars().skip(kept.end)).collect();
+            ui.ctx().copy_text(part.clone());
+            select(kept.start..kept.start);
+            ui.close();
+        }
+        if menu_line(ui, None, tr("Copy"), &c, some).clicked() {
+            ui.ctx().copy_text(part.clone());
+            select(kept.clone());
+            ui.close();
+        }
+        if menu_line(ui, None, tr("Paste"), &v, true).clicked() {
+            select(kept.clone());
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+            ui.close();
+        }
+        ui.separator();
+        if menu_line(ui, None, tr("Select All"), &a, len > 0).clicked() {
+            select(0..len);
+            ui.close();
+        }
+    });
+}
+
 /// A search field with a magnifier and a clear button.
 pub fn search(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> Response {
     let t = tokens();
@@ -435,6 +553,7 @@ pub fn search(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> Respons
             bottom: 4,
         }),
     );
+    edit_menu(ui, &r, text, false);
     let mag = Rect::from_center_size(pos2(r.rect.left() + 12.0, r.rect.center().y), Vec2::splat(12.0));
     icons::paint(ui.painter(), Icon::Search, mag, t.text_faint);
     if !text.is_empty() {
@@ -551,29 +670,69 @@ pub fn bar_divider(ui: &mut Ui) {
     ui.painter().line_segment([r.center_top(), r.center_bottom()], Stroke::new(1.0, t.field_border));
 }
 
+/// Where the words of a menu line start, after its icon.
+const MENU_ICON: f32 = 28.0;
+
 /// A line of a menu with an icon, and a shortcut on the right.
 pub fn menu_line(ui: &mut Ui, icon: Option<Icon>, text: &str, shortcut: &str, enabled: bool) -> Response {
     let t = tokens();
-    let mut b = egui::Button::new(RichText::new(format!("      {text}"))).min_size(vec2(170.0, 22.0));
-    if !shortcut.is_empty() {
-        b = b.shortcut_text(shortcut.to_owned());
-    }
-    let r = ui.add_enabled(enabled, b);
-    // Without the spaces that make room for the icon.
+    let enabled = enabled && ui.is_enabled();
+    let ink = if enabled { t.text } else { t.text_faint };
+    let font = FontId::proportional(12.0);
+    let words = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), ink);
+    let keys = ui.painter().layout_no_wrap(shortcut.to_owned(), font, if enabled { t.text_dim } else { t.text_faint });
+    let keys_w = if shortcut.is_empty() { 0.0 } else { keys.size().x + 24.0 };
+    let start = if icon.is_some() { MENU_ICON } else { 10.0 };
+    let need = start + words.size().x + keys_w + 10.0;
+    // At least: every line of a menu is as wide as the widest.
+    let (rect, r) = ui.allocate_at_least(vec2(need.max(170.0), 24.0), if enabled { Sense::click() } else { Sense::hover() });
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
+    if enabled && (r.hovered() || r.has_focus()) {
+        ui.painter().rect_filled(rect, CornerRadius::same(t.radius_sm), t.hover);
+    }
+    let middle = |g: &egui::Galley| rect.center().y - g.size().y / 2.0;
     if let Some(i) = icon {
-        let at = Rect::from_center_size(pos2(r.rect.left() + 14.0, r.rect.center().y), Vec2::splat(13.0));
+        let at = Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(13.0));
         icons::paint(ui.painter(), i, at, if enabled { t.icon } else { t.text_faint });
+    }
+    ui.painter().galley(pos2(rect.left() + start, middle(&words)), words, ink);
+    if !shortcut.is_empty() {
+        ui.painter().galley(pos2(rect.right() - 10.0 - keys.size().x, middle(&keys)), keys, ink);
     }
     r
 }
 
-/// A label on a picture.
+/// Gives egui's own menu lines the room around their words that [`menu_line`] has. To be called
+/// first in every menu and list that is made of them.
+pub fn menu_room(ui: &mut Ui) {
+    ui.spacing_mut().button_padding = vec2(10.0, 2.0);
+}
+
+/// A quiet line that says something, above the lines of a menu that do something.
+pub fn menu_note(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.label(RichText::new(text).small().color(tokens().text_dim));
+    });
+}
+
+/// A line of a menu that opens another one, in line with the lines that have an icon.
+pub fn menu_more(ui: &mut Ui, text: &str, body: impl FnOnce(&mut Ui)) {
+    let gap = ui.spacing().icon_spacing;
+    let room = MENU_ICON - ui.spacing().button_padding.x - gap;
+    ui.menu_button((egui::Atom::custom(egui::IdSalt::new("icon"), vec2(room, 1.0)), text), body);
+}
+
+/// A label on a picture, on more than one line where the view is narrower than its words.
 pub fn caption(p: &egui::Painter, at: Pos2, align: Align2, text: &str) {
-    let g = p.layout_no_wrap(text.to_owned(), FontId::proportional(11.5), Color32::WHITE);
+    let room = (p.clip_rect().width() - 34.0).max(60.0);
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), FontId::proportional(11.5), Color32::WHITE, room);
+    job.halign = align.x();
+    let g = p.layout_job(job);
     let r = align.anchor_size(at, g.size()).expand2(Vec2::new(7.0, 4.0));
     p.rect_filled(r, 5.0, theme::fade(Color32::BLACK, 0.6));
-    p.galley(r.min + Vec2::new(7.0, 4.0), g, Color32::WHITE);
+    // Lines that are centered or end at the right are laid out around that line, not from the left.
+    p.galley(r.min + Vec2::new(7.0, 4.0) - g.rect.min.to_vec2(), g, Color32::WHITE);
 }
 
 /// A name that can be edited in place: looks like a label until pointed at. Returns the new name
@@ -606,6 +765,7 @@ pub fn name_field(
                 .margin(egui::Margin::symmetric(4, 3)),
         )
         .on_hover_text(tr("Click to rename"));
+    edit_menu(ui, &r, &mut text, false);
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(id, text));
         return None;

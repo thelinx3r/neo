@@ -172,7 +172,7 @@ Blocks explain themselves:
 - a preset, and a block made of several effects, is a **small preview** of your own picture; a single effect is
   a **colored tile with its own icon**, one color for each kind: gold for light, pink for color, violet for
   stylize. It is the same everywhere, so you know a block again wherever you meet it;
-- the **eye** shows the picture without the block for as long as you point at it; click it to switch the block off or on;
+- the **eye** hides the block from the picture for as long as you point at it; click it to switch the block off or on;
 - the **light** shows which parts of the picture the block changes;
 - the **bar** says how much the look depends on it.
 

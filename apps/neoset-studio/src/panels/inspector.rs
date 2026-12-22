@@ -213,7 +213,8 @@ fn block(ui: &mut Ui, view: &View<'_>, path: &[EdgeId], out: &mut Vec<Intent>) {
         );
     }
     ui.add_space(8.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
         if widgets::pill(ui, tr("Reset Block")).on_hover_text(tr(Action::ResetBlock.info().help)).clicked() {
             out.push(Intent::Act(Action::ResetBlock));
         }
@@ -268,7 +269,7 @@ fn setting(ui: &mut Ui, view: &View<'_>, path: &[EdgeId], key: Option<&str>, spe
     egui::Popup::menu(&diamond).show(|ui| {
         ui.set_min_width(230.0);
         if let Some(m) = control {
-            ui.label(RichText::new(trf("Follows the control “{name}”", &[("name", tr(&m.name))])).color(tokens().text_dim));
+            widgets::menu_note(ui, &trf("Follows the control “{name}”", &[("name", tr(&m.name))]));
             if widgets::menu_line(ui, Some(Icon::DiamondFull), tr("Show that control"), "", true).clicked() {
                 out.push(Intent::ShowControl(m.key.clone()));
                 ui.close();
@@ -293,7 +294,8 @@ fn setting(ui: &mut Ui, view: &View<'_>, path: &[EdgeId], key: Option<&str>, spe
         }
         let fits: Vec<&ParamSpec> = look.iter().filter(|m| spec.can_follow(m)).collect();
         if !fits.is_empty() {
-            ui.menu_button(format!("      {}", tr("Let a control move this too")), |ui| {
+            widgets::menu_more(ui, tr("Let a control move this too"), |ui| {
+                widgets::menu_room(ui);
                 egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                     for m in fits {
                         if ui.button(tr(&m.name)).clicked() {
@@ -320,6 +322,7 @@ const BLENDS: [&[BlendMode]; 6] = [
 
 fn blend(ui: &mut Ui, path: &[EdgeId], now: BlendMode, out: &mut Vec<Intent>) {
     egui::ComboBox::from_id_salt("blend").width(118.0).height(420.0).selected_text(tr(now.label())).show_ui(ui, |ui| {
+        widgets::menu_room(ui);
         for (i, family) in BLENDS.iter().enumerate() {
             if i > 0 {
                 ui.separator();
@@ -336,6 +339,7 @@ fn blend(ui: &mut Ui, path: &[EdgeId], now: BlendMode, out: &mut Vec<Intent>) {
 fn place(ui: &mut Ui, path: &[EdgeId], now: Option<&Mask>, out: &mut Vec<Intent>) {
     let mut pick = |m: Option<Mask>| out.push(set_block(path, BlockEdit { mask: Some(m), ..BlockEdit::default() }));
     egui::ComboBox::from_id_salt("place").width(118.0).height(420.0).selected_text(masks::label(now)).show_ui(ui, |ui| {
+        widgets::menu_room(ui);
         if ui.selectable_label(now.is_none(), tr("Everywhere")).clicked() && now.is_some() {
             pick(None);
         }
@@ -356,6 +360,7 @@ fn mask(ui: &mut Ui, path: &[EdgeId], m: &Mask, out: &mut Vec<Intent>) {
     egui::Frame::new().fill(t.field).corner_radius(t.radius).inner_margin(8.0).show(ui, |ui| {
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("measure").width(130.0).selected_text(tr(masks::source_label(next.source))).show_ui(ui, |ui| {
+                widgets::menu_room(ui);
                 for s in [MaskSource::Subject, MaskSource::Luma, MaskSource::Saturation, MaskSource::Radial] {
                     if ui.selectable_label(next.source == s, tr(masks::source_label(s))).clicked() && next.source != s {
                         next = masks::first_of(s);
@@ -444,7 +449,7 @@ fn item(ui: &mut Ui, view: &View<'_>, id: &str, out: &mut Vec<Intent>) {
     ui.horizontal(|ui| {
         let (r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
         crate::glyphs::tile(ui.painter(), &Face::item(view, id).sign, r, egui::CornerRadius::same(6), t.chrome, 0.0);
-        ui.label(RichText::new(tr(&n.name)).font(theme::semibold(14.0)));
+        ui.add(egui::Label::new(RichText::new(tr(&n.name)).font(theme::semibold(14.0))).wrap());
     });
     if !n.description.is_empty() {
         ui.add(egui::Label::new(RichText::new(tr(&n.description)).color(t.text_dim)).wrap());
