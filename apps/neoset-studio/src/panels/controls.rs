@@ -86,7 +86,7 @@ pub fn show(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, out: &mut Vec<
         for (group, specs) in groups {
             let (title, note, open) = match group {
                 "" => (tr("Main"), "", true),
-                controls::BLOCKS => (tr("Blocks"), tr("the main settings of each part"), true),
+                controls::BLOCKS => (tr("Blocks"), tr("part by part"), true),
                 controls::DETAIL => (tr("Detail"), tr("finer settings"), true),
                 controls::COLOURS => (tr("Colours"), "", true),
                 other => (other, "", true),
