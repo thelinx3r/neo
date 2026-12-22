@@ -421,140 +421,271 @@ fn ripples(u: f32, v: f32, soft: f32, seed: u64) -> f32 {
 
 // ---------------------------------------------------------------- Air
 
+/// What a fleck in the air is.
+#[derive(Clone, Copy, PartialEq)]
+enum Drift {
+    Snow,
+    Dust,
+    Rain,
+    Petals,
+    Sparkles,
+    Bokeh,
+    Embers,
+}
+
+/// One thing in the air: where it is along the fall and across it, and all that does not change from
+/// one of its pixels to the next.
+struct Fleck {
+    u: f32,
+    v: f32,
+    /// How far it reaches along the fall and across it.
+    reach: [f32; 2],
+    radius: f32,
+    /// Sine and cosine of a petal's turn; a sparkle's tilt; how long an ember or a raindrop is.
+    turn: [f32; 2],
+    /// How narrow a petal is; how wide a raindrop is.
+    narrow: f32,
+    /// How soft its edge is.
+    edge: f32,
+    blurry: f32,
+    level: f32,
+    color: [f32; 3],
+    /// The colour as light.
+    light: [f32; 3],
+}
+
 /// Things falling or floating between the camera and the scene, in three depths: near ones large and
 /// out of focus, far ones small and sharp.
+///
+/// Every fleck belongs to a cell of a grid that is fixed to the picture, so any part of it finds the
+/// same ones; each is then drawn on the pixels it reaches and nowhere else.
 pub fn particles(img: &Image, p: &Params, ctx: &Ctx) -> Image {
-    let kind = p.text("kind").to_owned();
+    let kind = match p.text("kind") {
+        "dust" => Drift::Dust,
+        "rain" => Drift::Rain,
+        "petals" => Drift::Petals,
+        "sparkles" => Drift::Sparkles,
+        "bokeh" => Drift::Bokeh,
+        "embers" => Drift::Embers,
+        _ => Drift::Snow,
+    };
+    let (sa, ca) = p.f("angle").to_radians().sin_cos();
+    let bright = p.f("brightness").clamp(0.0, 2.0);
+    let flecks = flecks(img, p, ctx, kind, [sa, ca]);
+    // The flecks on each row, far to near.
+    let (w, h) = (img.width, img.height);
+    let (left, top) = (ctx.ax(0) as f32 + 0.5, ctx.ay(0) as f32 + 0.5);
+    let mut on_row: Vec<Vec<u32>> = vec![Vec::new(); h];
+    for (i, f) in flecks.iter().enumerate() {
+        let (middle, tall) = (f.u * sa + f.v * ca - top, f.reach[0] * sa.abs() + f.reach[1] * ca.abs());
+        let first = (middle - tall).ceil().max(0.0) as usize;
+        let end = ((middle + tall).floor() + 1.0).clamp(0.0, h as f32) as usize;
+        for row in on_row.iter_mut().take(end).skip(first) {
+            row.push(i as u32);
+        }
+    }
+    let mut data = img.data.clone();
+    par::rows(&mut data, w, |y, row| {
+        let ay = top + y as f32;
+        for f in on_row[y].iter().map(|i| &flecks[*i as usize]) {
+            // Along the row both distances change evenly: where are both within reach?
+            let (du, dv) = (left * ca + ay * sa - f.u, -left * sa + ay * ca - f.v);
+            let (a, b) = (within(du, ca, f.reach[0]), within(dv, -sa, f.reach[1]));
+            let first = a.0.max(b.0).ceil().max(0.0) as usize;
+            let end = (a.1.min(b.1).floor() + 1.0).clamp(0.0, w as f32) as usize;
+            for (x, o) in row.iter_mut().enumerate().take(end).skip(first) {
+                let x = x as f32;
+                *o = f.over(*o, kind, du + x * ca, dv - x * sa, [sa, ca], bright);
+            }
+        }
+    });
+    img.with_data(data)
+}
+
+/// The steps `x` for which `|start + x * step| <= reach`.
+fn within(start: f32, step: f32, reach: f32) -> (f32, f32) {
+    if step.abs() < 1e-6 {
+        return if start.abs() <= reach { (f32::MIN, f32::MAX) } else { (1.0, 0.0) };
+    }
+    let (a, b) = ((-reach - start) / step, (reach - start) / step);
+    (a.min(b), a.max(b))
+}
+
+/// Every fleck that reaches the picture, far to near.
+fn flecks(img: &Image, p: &Params, ctx: &Ctx, kind: Drift, [sa, ca]: [f32; 2]) -> Vec<Fleck> {
     let amount = p.f("amount").clamp(0.0, 1.0);
     let size = ctx.px(p.num("size")).max(0.6);
-    let (sa, ca) = p.f("angle").to_radians().sin_cos();
     let depth = p.f("depth").clamp(0.0, 1.0);
     let bright = p.f("brightness").clamp(0.0, 2.0);
     let (first, second) = (p.color("color"), p.color("color_2"));
     let seed = p.int("seed") as u64 ^ ctx.seed;
-    let c2 = *ctx;
     // Rain falls in long cells, everything else in square ones.
-    let long = if kind == "rain" { 16.0f32 } else { 1.0 };
-    let gap = match kind.as_str() {
-        "rain" => 2.6,
-        "bokeh" => 2.1,
-        "petals" => 3.4,
-        "sparkles" => 5.5,
-        "embers" => 5.0,
-        _ => 4.2,
+    let long = if kind == Drift::Rain { 16.0f32 } else { 1.0 };
+    let gap = match kind {
+        Drift::Rain => 2.6,
+        Drift::Bokeh => 2.1,
+        Drift::Petals => 3.4,
+        Drift::Sparkles => 5.5,
+        Drift::Embers => 5.0,
+        Drift::Snow | Drift::Dust => 4.2,
     };
-    map_xy(img, move |x, y, c| {
-        let (ax, ay) = (c2.ax(x) as f32 + 0.5, c2.ay(y) as f32 + 0.5);
-        // Along the fall, and across it.
-        let (u, v) = (ax * ca + ay * sa, -ax * sa + ay * ca);
-        let mut o = c;
-        for layer in 0..3u64 {
-            // Far to near.
-            let near = layer as f32 * 0.5;
-            let s = size * mix(0.45, 1.0 + 1.6 * depth, near * near + near * 0.25);
-            let cell = s * gap * mix(1.0, 1.75, near);
-            let (gu, gv) = ((u / (cell * long)).floor() as i64, (v / cell).floor() as i64);
-            for j in -1..=1 {
-                for i in -1..=1 {
-                    let (cu, cv) = (gu + i, gv + j);
-                    let r = |k: u64| noise::rand(cu, cv, seed ^ (layer + 1).wrapping_mul(0x6d2b), k);
-                    if r(1) > amount * mix(1.0, 0.55, near) {
-                        continue;
+    // The picture's corners, along the fall and across it.
+    let (x0, y0) = (ctx.ax(0) as f32, ctx.ay(0) as f32);
+    let (x1, y1) = (x0 + img.width as f32, y0 + img.height as f32);
+    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
+    let span = |f: &dyn Fn([f32; 2]) -> f32| {
+        corners.iter().fold((f32::MAX, f32::MIN), |(lo, hi), c| {
+            let v = f(*c);
+            (lo.min(v), hi.max(v))
+        })
+    };
+    let (u0, u1) = span(&|[x, y]| x * ca + y * sa);
+    let (v0, v1) = span(&|[x, y]| -x * sa + y * ca);
+    let mut all = Vec::new();
+    for layer in 0..3u64 {
+        // Far to near.
+        let near = layer as f32 * 0.5;
+        let s = size * mix(0.45, 1.0 + 1.6 * depth, near * near + near * 0.25);
+        let cell = s * gap * mix(1.0, 1.75, near);
+        let blurry = depth * (near - 0.2).max(0.0) * 0.9;
+        // No fleck reaches further than this from its cell.
+        let far = match kind {
+            Drift::Rain => [s * long, s],
+            Drift::Embers => [s * 5.0, s * 2.0],
+            _ => [s * 3.9 + 1.5; 2],
+        };
+        let cells = |lo: f32, hi: f32, far: f32, cell: f32| ((lo - far) / cell).floor() as i64..=((hi + far) / cell).floor() as i64;
+        for cv in cells(v0, v1, far[1], cell) {
+            // Each lane of rain starts somewhere else.
+            let shift = if long > 1.0 { noise::rand(cv, layer as i64, seed, 77) } else { 0.0 };
+            for cu in cells(u0 - shift * cell * long, u1, far[0], cell * long) {
+                let r = |k: u64| noise::rand(cu, cv, seed ^ (layer + 1).wrapping_mul(0x6d2b), k);
+                if r(1) > amount * mix(1.0, 0.55, near) {
+                    continue;
+                }
+                let radius = s * (0.35 + 0.65 * r(4));
+                let color = mix3(first, second, r(5));
+                let mut f = Fleck {
+                    u: (cu as f32 + r(2) + shift) * cell * long,
+                    v: (cv as f32 + 0.1 + 0.8 * r(3)) * cell,
+                    reach: [radius; 2],
+                    radius,
+                    turn: [0.0, 1.0],
+                    narrow: 1.0,
+                    edge: 0.0,
+                    blurry,
+                    level: bright * (0.45 + 0.55 * r(6)) * mix(1.0, 0.55, blurry),
+                    color,
+                    light: color.map(to_linear),
+                };
+                match kind {
+                    Drift::Rain => {
+                        f.turn[0] = s * long * (0.35 + 0.5 * r(7));
+                        f.narrow = s * (0.10 + 0.22 * near);
+                        f.reach = [f.turn[0], f.narrow];
                     }
-                    let shift = if long > 1.0 { noise::rand(cv, layer as i64, seed, 77) } else { 0.0 };
-                    let (pu, pv) = ((cu as f32 + r(2) + shift) * cell * long, (cv as f32 + 0.1 + 0.8 * r(3)) * cell);
-                    let (du, dv) = (u - pu, v - pv);
-                    let r1 = s * (0.35 + 0.65 * r(4));
-                    let blurry = depth * (near - 0.2).max(0.0) * 0.9;
-                    let col = mix3(first, second, r(5));
-                    let level = bright * (0.45 + 0.55 * r(6)) * mix(1.0, 0.55, blurry);
-                    match kind.as_str() {
-                        "rain" => {
-                            let len = s * long * (0.35 + 0.5 * r(7));
-                            if du.abs() < len && dv.abs() < s * 0.6 {
-                                let across = 1.0 - smoothstep(0.0, s * (0.10 + 0.22 * near), dv.abs());
-                                let along = (1.0 - (du / len).powi(2)).max(0.0);
-                                let k = across * along * level * 0.55;
-                                o = add_light(o, col.map(|v| to_linear(v) * k));
-                            }
-                        }
-                        "petals" => {
-                            let turn = r(8) * std::f32::consts::TAU;
-                            let (st, ct) = turn.sin_cos();
-                            let squash = 0.38 + 0.5 * r(9);
-                            let (px, py) = ((du * ct + dv * st) / r1, (-du * st + dv * ct) / (r1 * squash));
-                            // A petal: round at one end, notched at the other.
-                            let wide = 0.62 + 0.38 * smoothstep(-1.0, 0.45, px);
-                            let notch = 0.24 * smoothstep(0.45, 1.0, px) * (1.0 - smoothstep(0.0, 0.32, py.abs()));
-                            let d = ((px + notch).powi(2) + (py / wide).powi(2)).sqrt();
-                            let edge = (0.8 / r1).max(0.02 + 0.55 * blurry);
-                            let a = 1.0 - smoothstep(1.0 - edge, 1.0 + edge * 0.4, d);
-                            if a > 0.0 {
-                                let shade = 0.84 + 0.2 * (px * 0.5 + 0.5) - 0.12 * smoothstep(0.0, 0.12, 0.12 - py.abs());
-                                let t = a * mix(0.95, 0.7, blurry) * bright.min(1.0);
-                                let q = mix3(rgb(o), col.map(|v| v * shade), t);
-                                o = [q[0], q[1], q[2], o[3]];
-                            }
-                        }
-                        "sparkles" => {
-                            let q = 1.0 / r1;
-                            let turn = 0.12 * (r(8) - 0.5);
-                            let (px, py) = ((ax_of(du, dv, sa, ca).0 + turn * dv) * q, ax_of(du, dv, sa, ca).1 * q);
-                            let (mx, my) = (px.abs(), py.abs());
-                            if mx < 2.4 && my < 2.4 {
-                                let ray = |along: f32, across: f32| {
-                                    let taper = (1.0 - along / 2.4).max(0.0);
-                                    taper * taper * fast::exp(-across * 26.0 / (0.25 + taper))
-                                };
-                                let core = fast::exp(-(mx * mx + my * my) * 14.0) * 2.4;
-                                let halo = fast::exp(-(mx * mx + my * my) * 2.2) * 0.10;
-                                let k = (ray(mx, my) + ray(my, mx)) * 1.5 + core + halo;
-                                o = add_light(o, col.map(|v| to_linear(v) * k * level * 1.6));
-                            }
-                        }
-                        "bokeh" => {
-                            let d = (du * du + dv * dv).sqrt() / r1;
-                            let edge = (1.0 / r1).max(0.05);
-                            if d < 1.0 + edge {
-                                let disc = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, d);
-                                let rim = smoothstep(0.72, 0.97, d) * 0.55;
-                                let k = disc * (0.42 + rim) * level * 0.62;
-                                o = add_light(o, col.map(|v| to_linear(v) * k));
-                            }
-                        }
-                        "embers" => {
-                            let len = 1.0 + 1.6 * r(7);
-                            let d = ((du / len).powi(2) + dv * dv).sqrt() / (r1 * 0.32);
-                            let k = fast::exp(-d * d) * 3.2 + fast::exp(-d * 0.75) * 0.32;
-                            if k > 0.004 {
-                                o = add_light(o, col.map(|v| to_linear(v) * k * level));
-                            }
-                        }
-                        _ => {
-                            // Snow and dust: soft round flecks.
-                            let d = (du * du + dv * dv).sqrt() / (r1 * 0.6);
-                            let hard = mix(0.75, 0.05, blurry.clamp(0.0, 1.0).max(0.25));
-                            let a = (1.0 - smoothstep(hard, 1.0, d)) * level;
-                            if a > 0.0 {
-                                if kind == "dust" {
-                                    o = add_light(o, col.map(|v| to_linear(v) * a * 0.8));
-                                } else {
-                                    let q = mix3(rgb(o), col, (a * 0.9).min(1.0));
-                                    o = [q[0], q[1], q[2], o[3]];
-                                }
-                            }
-                        }
+                    Drift::Petals => {
+                        f.turn = (r(8) * std::f32::consts::TAU).sin_cos().into();
+                        f.narrow = 0.38 + 0.5 * r(9);
+                        f.edge = (0.8 / radius).max(0.02 + 0.55 * blurry);
+                        f.reach = [radius * (1.0 + f.edge * 0.4); 2];
                     }
+                    Drift::Sparkles => {
+                        f.turn[0] = 0.12 * (r(8) - 0.5);
+                        // Upright, whichever way it drifts.
+                        let wide = 2.4 * radius * (sa.abs() + ca.abs()) * 1.12;
+                        f.reach = [wide; 2];
+                    }
+                    Drift::Bokeh => {
+                        f.edge = (1.0 / radius).max(0.05);
+                        f.reach = [radius * (1.0 + f.edge); 2];
+                    }
+                    Drift::Embers => {
+                        // Past this the glow is too faint to see.
+                        f.turn[0] = 1.0 + 1.6 * r(7);
+                        f.reach = [5.85 * 0.32 * radius * f.turn[0], 5.85 * 0.32 * radius];
+                    }
+                    Drift::Snow | Drift::Dust => {
+                        f.radius = radius * 0.6;
+                        f.edge = mix(0.75, 0.05, blurry.clamp(0.25, 1.0));
+                        f.reach = [f.radius; 2];
+                    }
+                }
+                all.push(f);
+            }
+        }
+    }
+    all
+}
+
+impl Fleck {
+    /// The colour `o` with this in front of it, `du` along the fall and `dv` across it from its middle.
+    #[inline]
+    fn over(&self, o: [f32; 4], kind: Drift, du: f32, dv: f32, [sa, ca]: [f32; 2], bright: f32) -> [f32; 4] {
+        let glow = |k: f32| add_light(o, self.light.map(|v| v * k));
+        match kind {
+            Drift::Rain => {
+                let across = 1.0 - smoothstep(0.0, self.narrow, dv.abs());
+                let along = (1.0 - (du / self.turn[0]).powi(2)).max(0.0);
+                glow(across * along * self.level * 0.55)
+            }
+            Drift::Petals => {
+                let [st, ct] = self.turn;
+                let (px, py) = ((du * ct + dv * st) / self.radius, (-du * st + dv * ct) / (self.radius * self.narrow));
+                // A petal: round at one end, notched at the other.
+                let wide = 0.62 + 0.38 * smoothstep(-1.0, 0.45, px);
+                let notch = 0.24 * smoothstep(0.45, 1.0, px) * (1.0 - smoothstep(0.0, 0.32, py.abs()));
+                let d = ((px + notch).powi(2) + (py / wide).powi(2)).sqrt();
+                let a = 1.0 - smoothstep(1.0 - self.edge, 1.0 + self.edge * 0.4, d);
+                if a <= 0.0 {
+                    return o;
+                }
+                let shade = 0.84 + 0.2 * (px * 0.5 + 0.5) - 0.12 * smoothstep(0.0, 0.12, 0.12 - py.abs());
+                let q = mix3(rgb(o), self.color.map(|v| v * shade), a * mix(0.95, 0.7, self.blurry) * bright.min(1.0));
+                [q[0], q[1], q[2], o[3]]
+            }
+            Drift::Sparkles => {
+                let q = 1.0 / self.radius;
+                let (x, y) = (du * ca - dv * sa, du * sa + dv * ca);
+                let (mx, my) = (((x + self.turn[0] * dv) * q).abs(), (y * q).abs());
+                if mx >= 2.4 || my >= 2.4 {
+                    return o;
+                }
+                let ray = |along: f32, across: f32| {
+                    let taper = (1.0 - along / 2.4).max(0.0);
+                    taper * taper * fast::exp(-across * 26.0 / (0.25 + taper))
+                };
+                let far = mx * mx + my * my;
+                let k = (ray(mx, my) + ray(my, mx)) * 1.5 + fast::exp(-far * 14.0) * 2.4 + fast::exp(-far * 2.2) * 0.10;
+                glow(k * self.level * 1.6)
+            }
+            Drift::Bokeh => {
+                let d = (du * du + dv * dv).sqrt() / self.radius;
+                if d >= 1.0 + self.edge {
+                    return o;
+                }
+                let disc = 1.0 - smoothstep(1.0 - self.edge, 1.0 + self.edge, d);
+                glow(disc * (0.42 + smoothstep(0.72, 0.97, d) * 0.55) * self.level * 0.62)
+            }
+            Drift::Embers => {
+                let d = ((du / self.turn[0]).powi(2) + dv * dv).sqrt() / (self.radius * 0.32);
+                let k = fast::exp(-d * d) * 3.2 + fast::exp(-d * 0.75) * 0.32;
+                if k > 0.004 { glow(k * self.level) } else { o }
+            }
+            // Soft round flecks.
+            Drift::Snow | Drift::Dust => {
+                let a = (1.0 - smoothstep(self.edge, 1.0, (du * du + dv * dv).sqrt() / self.radius)) * self.level;
+                if a <= 0.0 {
+                    o
+                } else if kind == Drift::Dust {
+                    glow(a * 0.8)
+                } else {
+                    let q = mix3(rgb(o), self.color, (a * 0.9).min(1.0));
+                    [q[0], q[1], q[2], o[3]]
                 }
             }
         }
-        o
-    })
-}
-
-/// Turns fall coordinates back into upright ones (sparkles stand straight whichever way they drift).
-fn ax_of(u: f32, v: f32, sa: f32, ca: f32) -> (f32, f32) {
-    (u * ca - v * sa, u * sa + v * ca)
+    }
 }
 
 /// A night sky: stars of every brightness, thicker along a glowing band, over drifting clouds of
