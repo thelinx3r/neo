@@ -404,6 +404,10 @@ impl Studio {
         if close {
             self.dialogs.welcome = false;
             self.dialogs.start = Welcome::default();
+            // The first time, someone shows them around.
+            if !self.prefs.toured && !resume {
+                self.show_around();
+            }
         }
         if resume {
             self.resume();

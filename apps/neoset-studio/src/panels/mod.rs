@@ -2,8 +2,10 @@
 //! the person did as [`Intent`]s; the app carries them out after the frame is drawn. Views never
 //! change the look or the library themselves: every change is a [`neodag::Command`].
 
+pub mod blend;
 pub mod blocks;
 pub mod controls;
+pub mod explore;
 pub mod inspector;
 pub mod library;
 pub mod map;
@@ -11,6 +13,7 @@ pub mod nodes;
 pub mod picture;
 pub mod steps;
 pub mod timeline;
+pub mod watch;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -82,6 +85,23 @@ pub enum Peek {
     Without(Path),
     /// What this block changes, lit up.
     Lit(Path),
+    /// A look of a view's own.
+    Look(Sketch),
+}
+
+/// A look that is not (yet) the person's: one that Explore or Blend offers.
+#[derive(Clone, Debug)]
+pub struct Sketch {
+    /// Tells it apart from others (see [`picture_key`]).
+    pub key: u64,
+    pub look: Arc<Graph>,
+    pub name: String,
+}
+
+impl PartialEq for Sketch {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key && self.name == other.name
+    }
 }
 
 /// How much of the look the picture shows.
@@ -176,6 +196,8 @@ pub enum Intent {
     Open(NodeId),
     /// Add a library item to the look, after the selected block.
     Use(NodeId),
+    /// Mix the look with a preset, in the Blend view.
+    Blend(NodeId),
     Favourite(NodeId),
     ShowOnMap(NodeId),
     /// Show a control of the look in the Controls view.
@@ -277,6 +299,8 @@ impl Selection {
 #[derive(Clone, Copy)]
 pub struct View<'a> {
     pub doc: &'a Document,
+    /// The person's picture, untouched.
+    pub photo: &'a Arc<neofx::Image>,
     pub library: &'a Facts,
     pub look: &'a Facts,
     pub sel: &'a Selection,
@@ -582,6 +606,9 @@ pub fn item_menu(ui: &mut Ui, view: &View<'_>, id: &str, out: &mut Vec<Intent>) 
     };
     line(ui, Icon::Picture, "Open as my look", "Start from this: you work on your own copy", Intent::Open(id.to_owned()));
     line(ui, Icon::Plus, "Add to my look", "Use it as a block of the look you are working on", Intent::Use(id.to_owned()));
+    if sort_of(view, id) == crate::shelves::Sort::Preset && !view.doc.is_blank() {
+        line(ui, Icon::Swap, "Blend with my look", "Mix the two, and drag to where they look best together", Intent::Blend(id.to_owned()));
+    }
     ui.separator();
     let starred = view.favourites.contains(id);
     line(

@@ -92,7 +92,8 @@ On Linux the studio needs the usual desktop libraries (X11 or Wayland, `libxkbco
 ![The start screen: “What will your picture become?”, with ten looks shown on a photo of a hornbill and four photos to choose from](docs/images/studio-start.jpg)
 
 **Start** with one of the photos that come with it or drop your own on the window, and pick a look. Or start
-from scratch and build one.
+from scratch and build one. The first time, a short tour shows you around the window; *Help > Show Me
+Around* brings it back.
 
 **Your look is yours.** Opening a preset makes a copy of it for your picture. Nothing you do changes the
 preset, and *Save as Preset…* keeps your version in the library under *Yours*, with the preset it came

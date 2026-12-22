@@ -4,6 +4,7 @@ mod bars;
 mod dialogs;
 mod files;
 mod render;
+mod tour;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -19,14 +20,17 @@ use crate::actions::Action;
 use crate::doc::Document;
 use crate::i18n::{tr, trf};
 use crate::jobs::Task;
+use crate::panels::blend::BlendState;
 use crate::panels::blocks::BlocksState;
 use crate::panels::controls::ControlsState;
+use crate::panels::explore::ExploreState;
 use crate::panels::library::LibraryState;
 use crate::panels::map::MapState;
 use crate::panels::nodes::NodesState;
 use crate::panels::picture::PictureState;
 use crate::panels::steps::StepsState;
 use crate::panels::timeline::TimelineState;
+use crate::panels::watch::WatchState;
 use crate::panels::{self, Against, Ask, Facts, Intent, Path, Peek, Selection, Stage, Thumbs, View};
 use crate::prefs::{Home, Prefs};
 use crate::samples::{self, Sample};
@@ -47,6 +51,8 @@ pub struct Options {
     pub picture: Option<PathBuf>,
     /// Opens this library item as the look.
     pub open: Option<String>,
+    /// A preset to mix with the opened one, in the Blend view.
+    pub blend: Option<String>,
     /// Selects the first block of the look with this name.
     pub select: Option<String>,
     pub workspace: Option<Workspace>,
@@ -91,6 +97,16 @@ struct Panels {
     nodes: NodesState,
     timeline: TimelineState,
     map: MapState,
+    explore: ExploreState,
+    blend: BlendState,
+    watch: WatchState,
+}
+
+impl Panels {
+    /// Whether a view is still making pictures of its own.
+    fn is_busy(&self) -> bool {
+        self.explore.is_busy() || self.blend.is_busy() || self.watch.is_busy()
+    }
 }
 
 /// The studio.
@@ -131,6 +147,8 @@ pub struct Studio {
 
     panels: Panels,
     dialogs: dialogs::Dialogs,
+    tour: Option<tour::Tour>,
+    spots: tour::Spots,
     notices: Vec<Notice>,
     tasks: Vec<Task>,
     saver: files::Saver,
@@ -153,6 +171,7 @@ macro_rules! view {
     ($s:expr) => {
         crate::panels::View {
             doc: &$s.doc,
+            photo: &$s.picture,
             library: &$s.library_facts.1,
             look: &$s.look_facts.1,
             sel: &$s.sel,
@@ -215,6 +234,8 @@ impl Studio {
             spent: None,
             panels: Panels::default(),
             dialogs: dialogs::Dialogs::default(),
+            tour: None,
+            spots: tour::Spots::new(),
             notices: Vec::new(),
             tasks: Vec::new(),
             title: String::new(),
@@ -236,6 +257,9 @@ impl Studio {
         }
         if let Some(id) = &opts.open {
             s.open_preset(id);
+        }
+        if let Some(id) = opts.blend {
+            s.panels.blend.mix_with(id);
         }
         if let Some(name) = &opts.select {
             let all = project::places(s.doc.graph(), LOOK);
@@ -279,6 +303,16 @@ impl Studio {
     /// What is pointed at and shown on the picture for now.
     pub fn peek(&self) -> Option<&Peek> {
         self.peek.as_ref()
+    }
+
+    /// The grids of the Explore view.
+    pub fn explore(&self) -> &panels::explore::ExploreState {
+        &self.panels.explore
+    }
+
+    /// The film of the Watch view.
+    pub fn watch(&self) -> &panels::watch::WatchState {
+        &self.panels.watch
     }
 
     /// How much of the picture each block changes, as far as it is measured.
@@ -515,6 +549,10 @@ impl Studio {
             Intent::Use(id) => {
                 self.spent = Some(id.clone());
                 self.use_item(&id);
+            }
+            Intent::Blend(id) => {
+                self.panels.blend.mix_with(id);
+                workspace::show(&mut self.layout, Pane::Blend);
             }
             Intent::Favourite(id) => {
                 if !self.favourites.remove(&id) {
@@ -776,6 +814,7 @@ impl Studio {
             }
             Action::CommandPalette => self.dialogs.palette = Some(dialogs::Palette::default()),
             Action::StartScreen => self.dialogs.welcome = true,
+            Action::Tour => self.show_around(),
             Action::Shortcuts => self.dialogs.shortcuts = true,
             Action::About => self.dialogs.about = true,
         }
@@ -925,7 +964,8 @@ impl Studio {
         let style = dock_style(ui);
         let busy = self.render.is_busy();
         let view = view!(self);
-        let mut tabs = Tabs { view, panels: &mut self.panels, busy, live: self.prefs.live_hover, out };
+        let mut tabs = Tabs { view, panels: &mut self.panels, busy, live: self.prefs.live_hover, spots: &mut self.spots, out };
+        tabs.spots.retain(|s, _| !matches!(s, tour::Spot::Pane(_)));
         egui_dock::DockArea::new(&mut self.layout)
             .style(style)
             .show_close_buttons(false)
@@ -970,6 +1010,7 @@ impl eframe::App for Studio {
         egui::Panel::bottom("status").frame(bar(egui::Margin::symmetric(8, 2))).show(ui, |ui| self.status_bar(ui, &mut out));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.dock)).show(ui, |ui| self.dock(ui, &mut out));
         self.show_dialogs(&ctx, &mut out);
+        self.tour(&ctx);
         self.file_drops(&ctx);
 
         // What is pointed at lasts only as long as it is pointed at.
@@ -1012,6 +1053,8 @@ struct Tabs<'a, 'b> {
     panels: &'a mut Panels,
     busy: bool,
     live: bool,
+    /// Where each view is drawn, for the tour.
+    spots: &'a mut tour::Spots,
     out: &'b mut Vec<Intent>,
 }
 
@@ -1029,9 +1072,12 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Pane) {
         let t = tokens();
         let margin = match tab {
-            Pane::Picture => 0,
+            Pane::Picture | Pane::Watch => 0,
             _ => 8,
         };
+        let mut place = ui.max_rect();
+        place.min.y -= TAB_BAR;
+        self.spots.insert(tour::Spot::Pane(*tab), place);
         let out = &mut *self.out;
         egui::Frame::new().inner_margin(egui::Margin::same(margin)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
@@ -1048,11 +1094,15 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
                 Pane::Nodes => panels::nodes::show(ui, &mut self.panels.nodes, view, out),
                 Pane::Timeline => panels::timeline::show(ui, &mut self.panels.timeline, view, out),
                 Pane::Map => panels::map::show(ui, &mut self.panels.map, view, out),
+                Pane::Explore => panels::explore::show(ui, &mut self.panels.explore, view, out),
+                Pane::Blend => panels::blend::show(ui, &mut self.panels.blend, view, out),
+                Pane::Watch => panels::watch::show(ui, &mut self.panels.watch, view, out),
             }
             if !self.live {
                 let mut i = from;
                 while i < out.len() {
-                    if matches!(out[i], Intent::Peek(Peek::Item(_) | Peek::Adding(_))) { drop(out.remove(i)) } else { i += 1 }
+                    let try_on = matches!(out[i], Intent::Peek(Peek::Item(_) | Peek::Adding(_) | Peek::Look(_)));
+                    if try_on { drop(out.remove(i)) } else { i += 1 }
                 }
             }
         });
@@ -1091,6 +1141,9 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
     }
 }
 
+/// The height of a row of tabs.
+const TAB_BAR: f32 = 28.0;
+
 /// The dock in the studio's own look: flat panels, quiet tabs, a wide enough gap to grab.
 fn dock_style(ui: &egui::Ui) -> egui_dock::Style {
     let t = tokens();
@@ -1103,7 +1156,7 @@ fn dock_style(ui: &egui::Ui) -> egui_dock::Style {
     s.separator.color_hovered = theme::fade(t.accent, 0.7);
     s.separator.color_dragged = t.accent;
     s.tab_bar.bg_fill = t.tab_strip;
-    s.tab_bar.height = 28.0;
+    s.tab_bar.height = TAB_BAR;
     s.tab_bar.hline_color = t.tab_strip;
     s.tab_bar.corner_radius = square;
     s.tab.spacing = 0.0;

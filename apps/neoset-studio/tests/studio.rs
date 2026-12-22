@@ -177,6 +177,30 @@ fn the_start_screen_opens_a_preset_or_an_empty_look() {
 }
 
 #[test]
+fn the_first_look_starts_a_tour_that_never_comes_back_unasked() {
+    let folder = Folder::new("tour");
+    let opts = || Options { welcome: Some(true), home: Home::Folder(folder.0.clone()), ..Options::default() };
+    let mut h = studio(opts());
+    assert_eq!(h.state().tour_stop(), None, "it waits behind the start screen");
+    click(&mut h, "Start with Silkscreen Pop");
+    assert_eq!(h.state().tour_stop(), Some(0));
+    // Every stop finds its part of the window, and nothing is locked meanwhile.
+    for stop in 1..6 {
+        click(&mut h, "Next");
+        assert_eq!(h.state().tour_stop(), Some(stop));
+    }
+    let look = h.state().document().look_rev();
+    press(&mut h, CTRL, egui::Key::Z);
+    assert_ne!(h.state().document().look_rev(), look);
+    click(&mut h, "Start Creating");
+    assert_eq!(h.state().tour_stop(), None);
+    eframe::App::on_exit(h.state_mut(), None);
+    let mut again = studio(opts());
+    click(&mut again, "Start with Silkscreen Pop");
+    assert_eq!(again.state().tour_stop(), None);
+}
+
+#[test]
 fn a_look_saved_as_a_preset_shows_where_it_comes_from() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let stock = h.state().document().library().node("l.cyber_neon").cloned();
