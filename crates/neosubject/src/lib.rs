@@ -41,19 +41,18 @@ pub enum Method {
     #[default]
     Best,
     Instant,
+    #[serde(alias = "finest")]
     Precise,
-    Finest,
 }
 
 impl Method {
-    pub const ALL: [Method; 4] = [Method::Best, Method::Instant, Method::Precise, Method::Finest];
+    pub const ALL: [Method; 3] = [Method::Best, Method::Instant, Method::Precise];
 
     pub fn key(self) -> &'static str {
         match self {
             Method::Best => "best",
             Method::Instant => "instant",
             Method::Precise => "precise",
-            Method::Finest => "finest",
         }
     }
 
@@ -66,7 +65,6 @@ impl Method {
         match self {
             Method::Best | Method::Instant => None,
             Method::Precise => Some(Model::Precise),
-            Method::Finest => Some(Model::Finest),
         }
     }
 
@@ -112,7 +110,7 @@ pub fn find(img: &Image, method: Method, progress: &(dyn Fn(f32) -> bool + Sync)
     let found = match method {
         Method::Best => return find(img, Method::Best.settled(), progress),
         Method::Instant => instant(img, progress)?,
-        Method::Precise | Method::Finest => precise(img, method, progress)?,
+        Method::Precise => precise(img, method, progress)?,
     };
     Ok(found.map(|a| Matte::new(img.width, img.height, a)).filter(|m| !m.is_flat()))
 }

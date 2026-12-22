@@ -1,15 +1,21 @@
 //! Running the precise model.
 //!
-//! The model is *BiRefNet* (general use, Swin-T backbone) by Peng Zheng and others, MIT licence, in
-//! the ONNX file its author publishes. It runs on [`rten`], a runtime written in Rust, so nothing
-//! has to be installed next to NeoSet.
+//! The model is *BiRefNet* (general use, Swin-T backbone) by Peng Zheng and others, MIT license. It
+//! runs on [`rten`], a runtime written in Rust, so nothing has to be installed next to NeoSet.
 //!
-//! The file spells each of its twenty deformable convolutions out as some seventy basic operations
-//! that gather every sample of every kernel position at once. Run as written, that takes over 7 GB
-//! of memory. So the network is run in six parts, and the deformable convolutions between them
-//! ([`deform_conv`]) are computed here, a strip of rows at a time: the same numbers in a fraction
-//! of the memory.
+//! The author's file spells each of its twenty deformable convolutions out as some seventy basic
+//! operations that gather every sample of every kernel position at once. Run as written, that takes
+//! over 7 GB of memory. So the network is run in six parts, and the deformable convolutions between
+//! them ([`deform_conv`]) are computed here, a strip of rows at a time: the same numbers in a
+//! fraction of the memory.
+//!
+//! NeoSet's own file (made by `tools/subject-model/make.py`) leaves those operations out and stores
+//! its weights as small whole numbers with a step for each output, packed with gzip. The runtime
+//! multiplies them back as it loads them; for the deformable convolutions that happens in
+//! [`restored`].
 
+use std::fs::File;
+use std::io::{BufReader, Read};
 use std::path::Path;
 
 use rayon::prelude::*;
@@ -71,9 +77,9 @@ impl std::fmt::Debug for Network {
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 impl Network {
-    /// Loads the model file.
+    /// Loads the packed model file.
     pub fn load(path: &Path) -> Result<Self, Failure> {
-        let model = ModelOptions::with_all_ops().load_file(path)?;
+        let model = ModelOptions::with_all_ops().load(unpacked(path)?)?;
         let id = |name: &str| model.node_id(name);
         let input = id("input_image")?;
         let output = id("output_image")?;
@@ -84,29 +90,18 @@ impl Network {
             for (name, kernel) in CONVS {
                 let at = format!("/{b}/dec_att/{name}/atrous_conv");
                 let own = format!("{weights}.dec_att.{name}");
-                let [w] = model.run_n(Vec::new(), [id(&format!("{own}.atrous_conv.regular_conv.weight"))?], None)?;
-                let mut weight: NdTensor<f32, 4> = w.try_into()?;
-                // The normalisation that follows is a scale and a shift per output: folded in.
-                let vector = |what: &str| -> Result<Vec<f32>, Failure> {
-                    let [v] = model.run_n(Vec::new(), [id(&format!("{own}.bn.{what}"))?], None)?;
-                    let v: NdTensor<f32, 1> = v.try_into()?;
-                    Ok(v.into_data())
-                };
-                let (gain, mut bias, mean, var) = (vector("weight")?, vector("bias")?, vector("running_mean")?, vector("running_var")?);
-                let per = weight.len() / gain.len().max(1);
-                let data = weight.data_mut().ok_or("weights are not contiguous")?;
-                for (((w, b), g), (m, v)) in data.chunks_mut(per).zip(&mut bias).zip(&gain).zip(mean.iter().zip(&var)) {
-                    let g = g / (v + 1e-5).sqrt();
-                    w.iter_mut().for_each(|w| *w *= g);
-                    *b -= m * g;
-                }
+                let ids = [id(&format!("{own}.weight.codes"))?, id(&format!("{own}.weight.steps"))?, id(&format!("{own}.shift"))?];
+                let [codes, steps, shift] = model.run_n(Vec::new(), ids, None)?;
+                let codes: NdTensor<i8, 4> = codes.try_into()?;
+                let steps: NdTensor<f32, 1> = steps.try_into()?;
+                let bias: NdTensor<f32, 1> = shift.try_into()?;
                 convs.push(Deform {
                     kernel,
                     offsets: id(&format!("{at}/offset_conv/Conv_output_0"))?,
                     strengths: id(&format!("{at}/Mul_output_0"))?,
                     output: id(&format!("/{b}/dec_att/{name}/bn/BatchNormalization_output_0"))?,
-                    weight,
-                    bias,
+                    weight: restored(codes, &steps.into_data()),
+                    bias: bias.into_data(),
                 });
             }
             blocks.push(Block { features: id(&format!("/{b}/relu_in/Relu_output_0"))?, convs });
@@ -159,6 +154,21 @@ impl Network {
         let out: NdTensor<f32, 4> = out.try_into()?;
         Ok(Some(out.into_data()))
     }
+}
+
+/// The ONNX file inside the packed one.
+fn unpacked(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut file = Vec::new();
+    flate2::bufread::GzDecoder::new(BufReader::new(File::open(path)?)).read_to_end(&mut file)?;
+    Ok(file)
+}
+
+/// The weights behind `codes`, whose first axis has a step for each entry.
+fn restored(codes: NdTensor<i8, 4>, steps: &[f32]) -> NdTensor<f32, 4> {
+    let (shape, per) = (codes.shape(), codes.len() / steps.len().max(1));
+    let codes = codes.into_data();
+    let weights = codes.chunks(per.max(1)).zip(steps).flat_map(|(row, step)| row.iter().map(move |c| f32::from(*c) * step));
+    NdTensor::from_data(shape, weights.collect::<Vec<f32>>())
 }
 
 /// A modulated deformable convolution (stride 1, padding to keep the size): each kernel position
@@ -248,4 +258,34 @@ fn deform_conv(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+
+    #[test]
+    fn weights_come_back_as_codes_times_the_step_of_their_output() {
+        let codes = NdTensor::from_data([2, 1, 1, 3], vec![1i8, -2, 127, 4, 0, -127]);
+        let weights = restored(codes, &[0.5, 0.25]);
+        assert_eq!(weights.shape(), [2, 1, 1, 3]);
+        assert_eq!(weights.into_data(), [0.5, -1.0, 63.5, 1.0, 0.0, -31.75]);
+    }
+
+    #[test]
+    fn a_packed_file_is_unpacked_and_a_damaged_one_is_refused() {
+        let dir = std::env::temp_dir().join(format!("neosubject-{}-packed", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let (path, inside) = (dir.join("m.onnx.gz"), vec![7u8; 100_000]);
+        let mut packer = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        packer.write_all(&inside).expect("packed");
+        let packed = packer.finish().expect("packed");
+        std::fs::write(&path, &packed).expect("written");
+        assert_eq!(unpacked(&path).expect("unpacked"), inside);
+        std::fs::write(&path, &packed[..packed.len() / 2]).expect("written");
+        assert!(unpacked(&path).is_err() && Network::load(&path).is_err());
+        std::fs::remove_dir_all(dir).expect("clean up");
+    }
 }

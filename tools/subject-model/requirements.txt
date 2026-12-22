@@ -1,0 +1,5 @@
+# What make.py was written and checked with. Another version may give a file with other bytes.
+numpy==2.5.3
+onnx==1.24.0
+protobuf==7.36.1
+zlib-ng==1.1.0
