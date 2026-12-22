@@ -194,7 +194,7 @@ impl Ctx {
     }
 
     /// The context of a whole picture whose lengths follow its size (see [`LOOK_SIDE`]): what the
-    /// studio, the command line and NeoAgent render with.
+    /// studio and the command line render with.
     pub fn look(img: &Image) -> Self {
         Self { scale: look_scale(img.width, img.height), ..Self::full(img) }
     }

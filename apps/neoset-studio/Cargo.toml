@@ -1,6 +1,6 @@
 [package]
 name = "neoset-studio"
-description = "NeoSet Studio: the NeoDAG graph editor with live preview, block stack view and NeoAgent"
+description = "NeoSet Studio: looks for pictures, made of parts anyone can see, move and change"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,7 +15,6 @@ workspace = true
 [dependencies]
 neodag = { workspace = true }
 neofx = { workspace = true, features = ["parallel", "files"] }
-neoagent = { workspace = true, features = ["parallel"] }
 photocraft-neoset = { path = "../../plugins/photocraft-neoset" }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -24,6 +23,8 @@ image = { workspace = true }
 eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 # The symbols the panels use (arrows, pins, eye) come from egui's monochrome emoji font, as in PhotoCraft.
 egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
+# Dockable, re-arrangeable views (MIT).
+egui_dock = { version = "0.22", features = ["serde"] }
 rfd = "0.17"
 
 [dev-dependencies]

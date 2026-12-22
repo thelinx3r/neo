@@ -98,7 +98,7 @@ pub struct GenesisSpec {
     pub category: Category,
     pub description: String,
     pub params: Vec<P>,
-    /// Words the agent and the library search match on.
+    /// Words the library search matches on.
     pub tags: Vec<String>,
     pub reach: Reach,
     /// Needs the whole frame at once (a distortion around the centre, a mirror): it cannot run
