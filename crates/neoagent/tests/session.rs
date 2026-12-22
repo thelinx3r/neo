@@ -1,5 +1,7 @@
 //! Whole requests, with a scripted model in the place of a real one.
 
+#![expect(clippy::expect_used, reason = "a test that cannot go on should say why; clippy only knows this inside #[test] functions")]
+
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 

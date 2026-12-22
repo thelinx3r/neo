@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, RichText, Vec2, vec2};
 use neodag::project::{LOOK, is_single, locate};
 
+use super::tour::Spot;
 use super::{Studio, Tone};
 use crate::actions::Action;
 use crate::agent::art;
@@ -77,12 +78,13 @@ impl Studio {
             widgets::bar_divider(ui);
             let mut w = self.workspace;
             let items = Workspace::ALL.map(|w| (w, tr(w.label()), tr(w.explain())));
-            ui.scope(|ui| {
-                ui.set_max_width(260.0);
+            let r = ui.scope(|ui| {
+                ui.set_max_width(400.0);
                 if widgets::segmented(ui, &items, &mut w) {
                     out.push(Intent::Act(Action::Switch(w)));
                 }
             });
+            self.spots.insert(Spot::Workspaces, r.response.rect.expand(4.0));
             if workspace::is_rearranged(self.workspace, &self.layout)
                 && icons::button(ui, Icon::Reset, 22.0, tr("Put the views of this workspace back where they were"), Weight::Normal)
                     .clicked()
@@ -93,14 +95,15 @@ impl Studio {
         });
     }
 
-    fn top_right(&self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
+    fn top_right(&mut self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
         let t = tokens();
         ui.spacing_mut().item_spacing.x = 6.0;
-        if widgets::pill_primary(ui, tr("Export Picture…")).on_hover_text(tr(Action::ExportPng.info().help)).clicked() {
+        let export = widgets::pill_primary(ui, tr("Export Picture…")).on_hover_text(tr(Action::ExportPng.info().help));
+        if export.clicked() {
             out.push(Intent::Act(Action::ExportPng));
         }
         let blank = self.doc.look().node(LOOK).is_none_or(|n| n.inputs().is_empty());
-        ui.add_enabled_ui(!blank, |ui| {
+        let save = ui.add_enabled_ui(!blank, |ui| {
             if widgets::pill(ui, tr("Save as Preset…")).on_hover_text(tr(Action::SavePreset.info().help)).clicked() {
                 out.push(Intent::Act(Action::SavePreset));
             }
@@ -109,6 +112,7 @@ impl Studio {
         if agent_button(ui, self.panels.agent.is_busy(), front).clicked() {
             out.push(Intent::Act(Action::AskAgent));
         }
+        self.spots.insert(Spot::Keep, export.rect.union(save.response.rect).expand(4.0));
         if ui.available_width() > 420.0 {
             let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
             let r = ui.add(
@@ -152,62 +156,84 @@ impl Studio {
         }
     }
 
+    /// Whether an action has something to work on right now.
+    pub(super) fn can(&self, a: Action) -> bool {
+        let block = || locate(self.doc.graph(), &self.sel.path);
+        match a {
+            Action::Undo => self.doc.undo_label().is_some(),
+            Action::Redo => self.doc.redo_label().is_some(),
+            Action::ExportBundle | Action::ExportPlugin | Action::Vary | Action::SavePreset | Action::NewControl | Action::TidyNodes => {
+                !self.doc.is_blank()
+            }
+            Action::ToggleBlock
+            | Action::Duplicate
+            | Action::Group
+            | Action::GroupParallel
+            | Action::ResetBlock
+            | Action::Delete
+            | Action::KeepLit => block().is_some(),
+            Action::Ungroup => block().is_some_and(|p| !is_single(self.doc.graph(), p.node)),
+            Action::ResetLook => self.doc.origin().is_some(),
+            Action::UpdatePreset => self.doc.preset().is_some() && self.doc.is_changed(),
+            _ => true,
+        }
+    }
+
     fn menus(&self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
-        let some = !self.doc.is_blank();
-        let block = locate(self.doc.graph(), &self.sel.path);
+        let item = |ui: &mut egui::Ui, a: Action, out: &mut Vec<Intent>| menu_item(ui, a, self.can(a), out);
         ui.menu_button(tr("File"), |ui| {
-            menu_item(ui, Action::OpenImage, true, out);
-            menu_item(ui, Action::Open, true, out);
+            item(ui, Action::OpenImage, out);
+            item(ui, Action::Open, out);
             ui.menu_button(tr("Built-in Pictures"), |ui| {
                 sample_items(ui, out);
             });
             ui.separator();
-            menu_item(ui, Action::NewLook, true, out);
-            menu_item(ui, Action::SaveProject, true, out);
-            menu_item(ui, Action::SaveProjectAs, true, out);
+            item(ui, Action::NewLook, out);
+            item(ui, Action::SaveProject, out);
+            item(ui, Action::SaveProjectAs, out);
             ui.separator();
-            menu_item(ui, Action::ExportPng, true, out);
-            menu_item(ui, Action::ExportBundle, some, out);
-            menu_item(ui, Action::ExportPlugin, some, out);
+            item(ui, Action::ExportPng, out);
+            item(ui, Action::ExportBundle, out);
+            item(ui, Action::ExportPlugin, out);
         });
         ui.menu_button(tr("Edit"), |ui| {
-            let undo = self.doc.undo_label().map_or_else(|| tr("Undo").to_owned(), |l| trf("Undo {what}", &[("what", &l)]));
-            let redo = self.doc.redo_label().map_or_else(|| tr("Redo").to_owned(), |l| trf("Redo {what}", &[("what", &l)]));
-            labelled_item(ui, Action::Undo, undo.trim(), self.doc.undo_label().is_some(), out);
-            labelled_item(ui, Action::Redo, redo.trim(), self.doc.redo_label().is_some(), out);
+            let undo = self.doc.undo_label().map_or_else(|| tr("Undo").to_owned(), |l| trf("Undo: {what}", &[("what", &l)]));
+            let redo = self.doc.redo_label().map_or_else(|| tr("Redo").to_owned(), |l| trf("Redo: {what}", &[("what", &l)]));
+            labelled_item(ui, Action::Undo, undo.trim(), self.can(Action::Undo), out);
+            labelled_item(ui, Action::Redo, redo.trim(), self.can(Action::Redo), out);
             ui.separator();
-            menu_item(ui, Action::AddBlock, true, out);
+            item(ui, Action::AddBlock, out);
             for a in [Action::ToggleBlock, Action::Duplicate, Action::Group, Action::GroupParallel] {
-                menu_item(ui, a, block.is_some(), out);
+                item(ui, a, out);
             }
-            menu_item(ui, Action::Ungroup, block.as_ref().is_some_and(|p| !is_single(self.doc.graph(), p.node)), out);
-            menu_item(ui, Action::ResetBlock, block.is_some(), out);
-            menu_item(ui, Action::Delete, block.is_some(), out);
+            item(ui, Action::Ungroup, out);
+            item(ui, Action::ResetBlock, out);
+            item(ui, Action::Delete, out);
             ui.separator();
-            menu_item(ui, Action::AskAgent, true, out);
-            menu_item(ui, Action::ThreeDirections, true, out);
+            item(ui, Action::AskAgent, out);
+            item(ui, Action::ThreeDirections, out);
             ui.separator();
-            menu_item(ui, Action::Vary, some, out);
-            menu_item(ui, Action::ResetLook, self.doc.origin().is_some(), out);
+            item(ui, Action::Vary, out);
+            item(ui, Action::ResetLook, out);
         });
         ui.menu_button(tr("Library"), |ui| {
-            menu_item(ui, Action::SavePreset, some, out);
-            menu_item(ui, Action::UpdatePreset, self.doc.preset().is_some() && self.doc.is_changed(), out);
-            menu_item(ui, Action::NewControl, some, out);
+            item(ui, Action::SavePreset, out);
+            item(ui, Action::UpdatePreset, out);
+            item(ui, Action::NewControl, out);
             ui.separator();
-            menu_item(ui, Action::FocusSearch, true, out);
-            menu_item(ui, Action::ImportPresets, true, out);
-            menu_item(ui, Action::ExportPresets, true, out);
-            menu_item(ui, Action::ResetLibrary, true, out);
+            item(ui, Action::FocusSearch, out);
+            item(ui, Action::ImportPresets, out);
+            item(ui, Action::ExportPresets, out);
+            item(ui, Action::ResetLibrary, out);
             ui.separator();
-            menu_item(ui, Action::ExportPluginPack, true, out);
+            item(ui, Action::ExportPluginPack, out);
         });
         ui.menu_button(tr("View"), |ui| {
-            menu_item(ui, Action::ToggleCompare, true, out);
-            menu_item(ui, Action::KeepLit, block.is_some(), out);
-            menu_item(ui, Action::FitView, true, out);
-            menu_item(ui, Action::ActualSize, true, out);
-            menu_item(ui, Action::TidyNodes, some, out);
+            item(ui, Action::ToggleCompare, out);
+            item(ui, Action::KeepLit, out);
+            item(ui, Action::FitView, out);
+            item(ui, Action::ActualSize, out);
+            item(ui, Action::TidyNodes, out);
             ui.separator();
             let mut live = self.prefs.live_hover;
             if ui.checkbox(&mut live, tr(Action::LiveHover.info().label)).on_hover_text(tr(Action::LiveHover.info().help)).changed() {
@@ -243,11 +269,11 @@ impl Studio {
                     ui.close();
                 }
             }
-            menu_item(ui, Action::ResetWorkspace, true, out);
+            item(ui, Action::ResetWorkspace, out);
         });
         ui.menu_button(tr("Help"), |ui| {
-            for a in [Action::StartScreen, Action::Shortcuts, Action::About] {
-                menu_item(ui, a, true, out);
+            for a in [Action::StartScreen, Action::Tour, Action::Shortcuts, Action::About] {
+                item(ui, a, out);
             }
         });
     }

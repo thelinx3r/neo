@@ -15,8 +15,10 @@ workspace = true
 [dependencies]
 neoagent = { workspace = true, features = ["connect"] }
 neodag = { workspace = true }
+neolab = { workspace = true }
 neofx = { workspace = true, features = ["parallel", "files"] }
 photocraft-neoset = { path = "../../plugins/photocraft-neoset" }
+rayon = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # Only for saving `--screenshot` pictures.

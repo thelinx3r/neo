@@ -65,7 +65,14 @@ pub(super) fn file_name(p: &Path) -> String {
 
 /// Reads a picture at full precision (16-bit files keep their precision).
 pub fn read_picture(p: &Path) -> Result<Image, String> {
-    neofx::files::read(p).map_err(|e| trf("Could not open {name}: {error}", &[("name", &file_name(p)), ("error", &e)]))
+    let name = file_name(p);
+    if !p.exists() {
+        return Err(trf("There is no file {name} there any more", &[("name", &name)]));
+    }
+    neofx::files::read(p).map_err(|e| {
+        let why = e.strip_prefix(&format!("{}: ", p.display())).unwrap_or(&e);
+        trf("{name} could not be read as a picture ({error})", &[("name", &name), ("error", why)])
+    })
 }
 
 /// Writes a picture: 16-bit PNG, or JPEG.

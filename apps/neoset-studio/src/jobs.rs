@@ -13,6 +13,7 @@ use neodag::project::{self, OUT};
 use neodag::{Graph, NodeId, Params};
 use neofx::{Ctx, Image, Renderer};
 
+use crate::bench::background;
 use crate::panels::{Path, ThumbKey};
 
 /// Locks a mutex, carrying on with the data if a worker panicked while holding it.
@@ -212,7 +213,9 @@ impl Thumbnailer {
                         }
                     };
                     let rctx = Ctx::preview(&job.source, job.scale);
-                    let image = renderer.render(&job.graph, &job.node, &Params::default(), &job.source, &rctx).ok().map(|i| (*i).clone());
+                    let image = background(|| renderer.render(&job.graph, &job.node, &Params::default(), &job.source, &rctx))
+                        .ok()
+                        .map(|i| (*i).clone());
                     lock(&d).push(Thumb { key: job.key, hash: job.hash, image });
                     ctx.request_repaint();
                 }
@@ -277,7 +280,7 @@ impl Meter {
             loop {
                 let job = j.take();
                 let rctx = Ctx::preview(&job.source, job.scale);
-                let mut render = |g: &Graph| renderer.render(g, OUT, &Params::default(), &job.source, &rctx).ok();
+                let mut render = |g: &Graph| background(|| renderer.render(g, OUT, &Params::default(), &job.source, &rctx)).ok();
                 if let Some(whole) = render(&job.look) {
                     // Against what the look as a whole does to the picture.
                     let all = difference(&whole, &job.source).max(0.004);

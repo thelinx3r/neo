@@ -1,4 +1,5 @@
 //! The connections over HTTP, against a small server on this computer that answers from a script.
+#![expect(clippy::expect_used, reason = "a test that cannot go on should say why; clippy only knows this inside #[test] functions")]
 #![cfg(feature = "connect")]
 
 use std::io::{BufRead, BufReader, Read, Write};

@@ -2366,6 +2366,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "neolab"
+version = "0.1.0"
+dependencies = [
+ "neodag",
+ "neofx",
+ "rayon",
+]
+
+[[package]]
 name = "neoset-cli"
 version = "0.1.0"
 dependencies = [
@@ -2387,7 +2396,9 @@ dependencies = [
  "neoagent",
  "neodag",
  "neofx",
+ "neolab",
  "photocraft-neoset",
+ "rayon",
  "rfd",
  "serde",
  "serde_json",
