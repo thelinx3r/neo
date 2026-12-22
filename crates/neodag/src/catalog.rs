@@ -992,7 +992,7 @@ fn stylize() -> Vec<GenesisSpec> {
             "Watercolor",
             C,
             "Paints in transparent washes on white paper: colors pool and dry with dark edges, pigment settles into the grain, wet passages bleed and highlights stay bare.",
-            "watercolor watercolor aquarelle wash washes pigment bleed wet paper loose granulation splatter painted",
+            "watercolor aquarelle wash washes pigment bleed wet paper loose granulation splatter painted",
             vec![
                 px(P::number("wash", "Wash size", 1.0, 24.0, 7.0)).help("How far the picture simplifies into pools"),
                 P::number("wet", "Wetness", 0.0, 1.0, 0.5).help("How much colors run into each other"),
@@ -1637,7 +1637,7 @@ fn cutout() -> Vec<GenesisSpec> {
             "Place the Subject",
             C,
             "Lets the subject fill the frame, or puts it where you like: larger, elsewhere, turned or mirrored. The blocks after it work on it there.",
-            "place move position resize scale size enlarge center center fill frame crop zoom turn rotate mirror flip compose layout subject",
+            "place move position resize scale size enlarge center fill frame crop zoom turn rotate mirror flip compose layout subject",
             vec![
                 P::number("fill", "Fill the frame", 0.0, 1.0, 1.0).help("From where the subject is in the photo to as large as fits, in the middle"),
                 px(P::number("room", "Room around", 0.0, 400.0, 70.0)).help("Kept free around the subject when it fills the frame"),

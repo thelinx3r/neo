@@ -337,6 +337,116 @@ pub fn effect(op: &str, v: &Params) -> String {
             "Marks the busiest spots with boxes and labels."
         }
         .into(),
+        "middle_tone" => "Moves the middle tones to where you want them; black and white stay.".into(),
+        "auto_tone" => "Finds the darkest, middle and lightest tones and sets them where they belong.".into(),
+        "film_response" => "Answers light the way film does: soft in the darks and brights, with deep, rich colors.".into(),
+        "smooth_paint" => "Melts the texture into clean dabs of paint, with crisp contours.".into(),
+        "line_art" => "Draws the picture in ink: a tapering line along every contour, and solid black shadows.".into(),
+        "brushwork" => format!(
+            "Paints the picture stroke by stroke {}, broad strokes first and finer ones where there is detail.",
+            match v.text("medium") {
+                "knife" => "with a palette knife",
+                "gouache" => "in gouache",
+                "pastel" => "in soft pastel",
+                "pencil" => "in colored pencil",
+                "thread" => "in embroidery thread",
+                _ => "in oil",
+            }
+        ),
+        "watercolour" => "Paints in transparent washes that pool, bleed and dry with dark edges on white paper.".into(),
+        "print_wall" => "Pins the picture up as a wall of overlapping instant prints.".into(),
+        "torn_strips" => "Tears the picture into strips and lays them back a little out of place.".into(),
+        "wet_ground" => "Lays a wet street below the scene that mirrors it, broken by ripples.".into(),
+        "light_rays" => "Sends shafts of light through the haze.".into(),
+        "cast_light" => match v.text("kind") {
+            "blinds" => "Lets the light in through the slats of a blind.",
+            "palm" => "Lets the light in through palm fronds.",
+            "leaves" => "Lets the light fall through leaves.",
+            "water" => "Lays the light of rippling water over the picture.",
+            _ => "Lets the light in through the panes of a window.",
+        }
+        .into(),
+        "place_subject" => {
+            if n("fill") > 0.05 { "Brings the subject close, so it fills the frame." } else { "Puts the subject where you want it." }.into()
+        }
+        "backdrop" => format!(
+            "Puts the subject in front of {}.",
+            match v.text("style") {
+                "gradient" => "a background that runs from one color to another",
+                "spotlight" => "a wall lit by a spotlight",
+                "sun rays" => "bright rays in two colors",
+                "dots" => "a wall of dots",
+                "grid" => "a grid",
+                "stripes" => "stripes",
+                "blurred" => "its own surroundings, softly blurred",
+                _ => "a plain studio wall",
+            }
+        ),
+        "shape_behind" => format!(
+            "Sets {} behind the subject.",
+            match v.text("shape") {
+                "ring" => "a big ring",
+                "arch" => "an arch",
+                "square" => "a big square",
+                "diamond" => "a diamond",
+                "burst" => "a burst with points",
+                "blob" => "a soft blob",
+                "retro sun" => "a big striped sun",
+                _ => "a big circle",
+            }
+        ),
+        "pop_out" => "Puts the picture in a smaller window and lets the subject step out of it.".into(),
+        "portrait_blur" => "Blurs what is behind the subject, like a fast portrait lens.".into(),
+        "sticker" => "Cuts the subject out as a sticker with a smooth border and a soft shadow.".into(),
+        "torn_edge" => "Tears the subject out by hand, with a rough white paper edge.".into(),
+        "doodle" => format!(
+            "Draws {} around the subject by hand.",
+            match v.text("style") {
+                "rays" => "little rays",
+                "loops" => "loops",
+                "zigzag" => "a zigzag",
+                "dashes" => "dashes",
+                "sparkles" => "sparkles",
+                _ if n("lines") > 1.0 => "loose outlines",
+                _ => "a loose outline",
+            }
+        ),
+        "glow_behind" => if n("neon") > 0.0 {
+            "Bends a glowing neon tube around the subject."
+        } else {
+            "Lights the subject from behind, with a soft halo."
+        }
+        .into(),
+        "contour_rings" => "Repeats the subject's outline outwards in bands of color.".into(),
+        "repeats" => format!(
+            "Lines up {} behind the subject.",
+            match v.text("fill") {
+                "photo" => "copies of the photo",
+                "outline" => "outlines",
+                _ => "flat copies in color",
+            }
+        ),
+        "cast_shadow" => match v.text("style") {
+            "long" => "Gives the subject a long, flat poster shadow.",
+            "floor" => "Lays the subject's shadow on the floor.",
+            _ => "Throws the subject's soft shadow on the wall behind.",
+        }
+        .into(),
+        "rim_light" => "Runs colored light along the subject's edges, as if lamps stood behind it.".into(),
+        "date_stamp" => "Burns a glowing date into the corner, like a compact camera.".into(),
+        "particles" => match v.text("kind") {
+            "rain" => "Lets it rain between the camera and the scene.",
+            "petals" => "Lets petals drift through the picture.",
+            "embers" => "Lets glowing sparks rise through the picture.",
+            "dust" => "Lets fine dust float in the light.",
+            "sparkles" => "Scatters sparkles through the air.",
+            "bokeh" => "Floats soft discs of light in front of the scene.",
+            _ => "Lets it snow between the camera and the scene.",
+        }
+        .into(),
+        "night_sky" => "Fills the sky with stars and drifting clouds of color.".into(),
+        "aura" => "Bathes the picture in soft pools of four colors.".into(),
+        "prism_light" => "Throws a band of rainbow light across the picture.".into(),
         _ => String::new(),
     };
     if said.is_empty() { catalog().get(op).map(|s| s.description.clone()).unwrap_or_default() } else { said }
