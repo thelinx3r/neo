@@ -54,6 +54,12 @@ fn click(h: &mut Window, name: &str) {
     h.run_steps(4);
 }
 
+/// Brings a button further down a list into view.
+fn scroll_to(h: &mut Window, name: &str) {
+    h.get_by_role_and_label(Role::Button, name).scroll_to_me();
+    h.run_steps(8);
+}
+
 fn point_at(h: &mut Window, at: egui::Pos2) {
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(3);
@@ -156,6 +162,7 @@ fn one_click_opens_a_preset_as_a_copy_of_its_own() {
     let mut h = studio(Options { welcome: Some(false), ..Options::default() });
     assert!(h.state().document().is_blank());
     let library = h.state().document().library_rev();
+    scroll_to(&mut h, "Cyber Neon");
     click(&mut h, "Cyber Neon");
     let s = h.state();
     assert_eq!(s.document().look_name(), "Cyber Neon");
@@ -167,8 +174,8 @@ fn one_click_opens_a_preset_as_a_copy_of_its_own() {
 #[test]
 fn the_start_screen_opens_a_preset_or_an_empty_look() {
     let mut h = studio(Options::default());
-    click(&mut h, "Start with Live Wire");
-    assert_eq!(h.state().document().look_name(), "Live Wire");
+    click(&mut h, "Start with Golden Seams");
+    assert_eq!(h.state().document().look_name(), "Golden Seams");
     assert!(h.query_by_label("What will your picture become?").is_none(), "the start screen has done its job");
 
     let mut h = studio(Options::default());
@@ -183,7 +190,7 @@ fn the_first_look_starts_a_tour_that_never_comes_back_unasked() {
     let opts = || Options { welcome: Some(true), home: Home::Folder(folder.0.clone()), ..Options::default() };
     let mut h = studio(opts());
     assert_eq!(h.state().tour_stop(), None, "it waits behind the start screen");
-    click(&mut h, "Start with Silkscreen Pop");
+    click(&mut h, "Start with Neon Noir");
     assert_eq!(h.state().tour_stop(), Some(0));
     // Every stop finds its part of the window, and nothing is locked meanwhile.
     for stop in 1..6 {
@@ -197,7 +204,7 @@ fn the_first_look_starts_a_tour_that_never_comes_back_unasked() {
     assert_eq!(h.state().tour_stop(), None);
     eframe::App::on_exit(h.state_mut(), None);
     let mut again = studio(opts());
-    click(&mut again, "Start with Silkscreen Pop");
+    click(&mut again, "Start with Neon Noir");
     assert_eq!(again.state().tour_stop(), None);
 }
 
@@ -205,7 +212,7 @@ fn the_first_look_starts_a_tour_that_never_comes_back_unasked() {
 fn a_look_saved_as_a_preset_shows_where_it_comes_from() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let stock = h.state().document().library().node("l.cyber_neon").cloned();
-    let at = rect(&h, Role::Slider, "Contours").center();
+    let at = rect(&h, Role::Slider, "Neon contours").center();
     drag(&mut h, at, at - vec2(60.0, 0.0));
     assert!(h.state().document().is_changed());
     // One in the menu bar, one beside the controls: the same action.
@@ -231,7 +238,7 @@ fn a_change_to_a_saved_preset_can_go_back_into_it() {
     write(&mut h, "Mine");
     press(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
     let id = h.state().document().preset().expect("saved").id.clone();
-    let at = rect(&h, Role::Slider, "Contours").center();
+    let at = rect(&h, Role::Slider, "Neon contours").center();
     drag(&mut h, at, at - vec2(60.0, 0.0));
     let before = h.state().document().library().node(&id).cloned();
     click(&mut h, "Update");
@@ -283,7 +290,7 @@ fn is<'a>(n: &impl NodeT<'a>, start: &str) -> bool {
 #[test]
 fn moving_a_setting_of_one_block_leaves_all_others_alone() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
-    click(&mut h, "Step: Neon Night");
+    click(&mut h, "Step: Neon Scene");
     let path = h.state().selected().to_vec();
     let before = values(h.state(), &path);
     let at = rect(&h, Role::Slider, "Strength").right_center() - vec2(8.0, 0.0);
@@ -297,10 +304,10 @@ fn moving_a_setting_of_one_block_leaves_all_others_alone() {
 fn the_eye_shows_the_picture_without_a_block_and_switches_it_off_and_on() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let on = |h: &Window| project::locate(h.state().graph(), &first(h)).map(|p| p.edge.enabled);
-    let eye = "Point: the picture without Neon Night. Click: switch it off";
+    let eye = "Point: the picture without Neon Scene. Click: switch it off";
     let at = rect(&h, Role::Button, eye).center();
     // The block itself does nothing to the picture; its eye does, for as long as it is pointed at.
-    let step = rect(&h, Role::Button, "Step: Neon Night");
+    let step = rect(&h, Role::Button, "Step: Neon Scene");
     point_at(&mut h, step.center());
     assert_eq!(h.state().peek(), None);
     point_at(&mut h, at);
@@ -310,7 +317,7 @@ fn the_eye_shows_the_picture_without_a_block_and_switches_it_off_and_on() {
     assert_eq!(on(&h), Some(true), "looking changes nothing");
     click(&mut h, eye);
     assert_eq!(on(&h), Some(false));
-    click(&mut h, "Neon Night is off. Point: the picture with it. Click: switch it on");
+    click(&mut h, "Neon Scene is off. Point: the picture with it. Click: switch it on");
     assert_eq!(on(&h), Some(true));
 }
 
@@ -322,11 +329,11 @@ fn first(h: &Window) -> Vec<EdgeId> {
 #[test]
 fn the_light_shows_what_a_block_changes_and_can_stay_lit() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
-    let light = "Point: light up what Neon Night changes. Click: keep it lit";
+    let light = "Point: light up what Neon Scene changes. Click: keep it lit";
     let at = rect(&h, Role::Button, light).center();
     point_at(&mut h, at);
     assert_eq!(h.state().peek(), Some(&Peek::Lit(first(&h))));
-    let step = rect(&h, Role::Button, "Step: Neon Night").center();
+    let step = rect(&h, Role::Button, "Step: Neon Scene").center();
     point_at(&mut h, step);
     assert_eq!(h.state().peek(), None);
 }
@@ -348,7 +355,7 @@ fn a_control_moves_the_picture_in_one_step_that_undo_takes_back() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let steps = h.state().document().history.len();
     let before = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon").center();
+    let at = rect(&h, Role::Slider, "Neon colour").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     let after = values(h.state(), &[]);
     assert_ne!(after, before);
@@ -363,10 +370,10 @@ fn a_control_moves_the_picture_in_one_step_that_undo_takes_back() {
 #[test]
 fn a_slider_stays_under_the_hand_that_first_moves_it() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
-    let before = rect(&h, Role::Slider, "Neon");
+    let before = rect(&h, Role::Slider, "Neon colour");
     drag(&mut h, before.center(), before.center() - vec2(40.0, 0.0));
     assert!(h.state().document().is_changed());
-    assert_eq!(rect(&h, Role::Slider, "Neon"), before);
+    assert_eq!(rect(&h, Role::Slider, "Neon colour"), before);
 }
 
 #[test]
@@ -374,8 +381,9 @@ fn any_setting_becomes_a_control_with_a_click_on_its_diamond() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let count = |h: &Window| h.state().graph().node(LOOK).map_or(0, |n| n.settings().len());
     let before = count(&h);
-    click(&mut h, "Open Neon Night: 2 steps inside");
-    click(&mut h, "Step: Fine Scanlines");
+    click(&mut h, "Open Neon Scene: 2 steps inside");
+    click(&mut h, "Open Neon Tubing: 5 steps inside");
+    click(&mut h, "Step: Levels");
     let values_before = values(h.state(), &[]);
     let free = h.get_all_by_role(Role::Button).find(|n| is(n, "Make a control of “")).expect("a free setting");
     free.click();
@@ -389,7 +397,7 @@ fn any_setting_becomes_a_control_with_a_click_on_its_diamond() {
 fn double_clicking_a_slider_puts_it_back() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let before = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon").center();
+    let at = rect(&h, Role::Slider, "Neon colour").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     assert_ne!(values(h.state(), &[]), before);
     for pressed in [true, false, true, false] {
@@ -407,7 +415,7 @@ fn double_clicking_a_slider_puts_it_back() {
 #[test]
 fn a_look_grows_from_nothing_by_adding_blocks() {
     let mut h = studio(Options { welcome: Some(false), workspace: Some(Workspace::Build), ..Options::default() });
-    for (typed, name) in [("newsprint dots", "Newsprint Dots"), ("dark vignette", "Dark Vignette")] {
+    for (typed, name) in [("newsprint dots", "Newsprint Dots"), ("dark corners", "Dark Corners")] {
         h.get_all_by_label_contains("Add a Block…").next().expect("a button").click();
         h.run_steps(4);
         write(&mut h, typed);
@@ -422,6 +430,7 @@ fn a_look_grows_from_nothing_by_adding_blocks() {
 #[test]
 fn pointing_at_a_library_item_shows_what_a_click_would_do() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
+    scroll_to(&mut h, "Detective Noir");
     let preset = rect(&h, Role::Button, "Detective Noir").center();
     point_at(&mut h, preset);
     assert_eq!(h.state().peek(), Some(&Peek::Item("l.detective_noir".into())), "a preset takes the place of the look");
@@ -444,10 +453,13 @@ fn pointing_at_a_library_item_shows_what_a_click_would_do() {
 fn a_library_item_dragged_into_the_steps_lands_where_it_is_dropped() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let before = blocks(h.state());
+    scroll_to(&mut h, "Detective Noir");
     let from = rect(&h, Role::Button, "Detective Noir").center();
     let to = rect(&h, Role::Button, &format!("Step: {}", before[1])).center_top() + vec2(0.0, 3.0);
     drag(&mut h, from, to);
-    assert_eq!(blocks(h.state()), [before[0].as_str(), "Detective Noir", before[1].as_str()]);
+    let now = blocks(h.state());
+    assert_eq!(now[..3], [before[0].as_str(), "Detective Noir", before[1].as_str()]);
+    assert_eq!(now[2..], before[1..], "the rest stays in order");
 }
 
 #[test]
@@ -457,21 +469,25 @@ fn steps_change_places_when_dragged() {
     let from = rect(&h, Role::Button, &format!("Step: {}", before[1])).left_center() + vec2(12.0, 0.0);
     let to = rect(&h, Role::Button, &format!("Step: {}", before[0])).center_top() + vec2(0.0, 3.0);
     drag(&mut h, from, to);
-    assert_eq!(blocks(h.state()), [before[1].as_str(), before[0].as_str()]);
+    let now = blocks(h.state());
+    assert_eq!(now[..2], [before[1].as_str(), before[0].as_str()]);
+    assert_eq!(now[2..], before[2..], "the rest stays in order");
 }
 
 #[test]
 fn a_wire_pulled_to_another_input_connects_the_block_there() {
     let mut h = with("l.cyber_neon", Workspace::Build);
-    let inside = |h: &Window, i: usize| {
-        h.state().graph().node(LOOK).and_then(|n| h.state().graph().node(&n.inputs()[i].source)).map(|n| n.inputs().len())
+    let steps = |h: &Window| blocks(h.state()).len();
+    let inside = |h: &Window| {
+        let g = h.state().graph();
+        g.node(LOOK).and_then(|n| g.node(&n.inputs()[0].source)).map_or(0, |n| n.inputs().len())
     };
-    let (night, tubes) = (inside(&h, 0), inside(&h, 1));
-    let from = on_canvas(&h, rect(&h, Role::Button, "Connect Fine Scanlines")).center();
-    let to = on_canvas(&h, rect(&h, Role::Button, "Add a block to Neon Tubes")).left_center();
+    let (before, scene) = (steps(&h), inside(&h));
+    let from = on_canvas(&h, rect(&h, Role::Button, "Connect Scanlines")).center();
+    let to = on_canvas(&h, rect(&h, Role::Button, "Add a block to Neon Scene")).left_center();
     drag(&mut h, from, to);
-    assert_eq!(inside(&h, 0), night.map(|n| n - 1));
-    assert_eq!(inside(&h, 1), tubes.map(|n| n + 1));
+    assert_eq!(steps(&h), before - 1);
+    assert_eq!(inside(&h), scene + 1);
 }
 
 #[test]
@@ -492,13 +508,13 @@ fn a_deleted_block_comes_back_with_undo() {
 fn any_version_on_the_timeline_is_a_click_away() {
     let mut h = studio(Options { open: Some("l.cyber_neon".into()), show: vec![Pane::Timeline], ..Options::default() });
     let start = values(h.state(), &[]);
-    let at = rect(&h, Role::Slider, "Neon").center();
+    let at = rect(&h, Role::Slider, "Neon colour").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     click(&mut h, "Version: Opened Cyber Neon");
     assert_eq!(values(h.state(), &[]), start);
     let versions = h.state().document().history.len();
     // Going another way from here keeps the way not taken.
-    let at = rect(&h, Role::Slider, "Contours").center();
+    let at = rect(&h, Role::Slider, "Neon contours").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     assert_eq!(h.state().document().history.len(), versions + 1);
 }
@@ -674,7 +690,7 @@ fn a_project_keeps_what_was_painted() {
 fn a_project_opens_with_its_look_and_its_whole_timeline() {
     let folder = Folder::new("project");
     let mut h = with("l.cyber_neon", Workspace::Simple);
-    let at = rect(&h, Role::Slider, "Neon").center();
+    let at = rect(&h, Role::Slider, "Neon colour").center();
     drag(&mut h, at, at - vec2(80.0, 0.0));
     let file = folder.0.join("cat.neoset");
     std::fs::write(&file, h.state().document().to_project(None)).expect("written");

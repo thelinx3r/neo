@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn a_block_opens_into_what_it_is_made_of() {
-        let look = opened("l.analog_summer");
+        let look = opened("l.faded_summer");
         let film = steps(&look, Detail::Blocks, &BTreeSet::new());
         let (at, group) = film.iter().enumerate().find(|(_, s)| s.inside > 1).expect("a group");
         let open = steps(&look, Detail::Blocks, &[group.path.clone()].into());
@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn blocks_that_do_not_show_are_left_out() {
-        let mut look = opened("l.analog_summer");
+        let mut look = opened("l.faded_summer");
         let film = steps(&look, Detail::Blocks, &BTreeSet::new());
         let gone = film[1].path.clone();
         project::set_value(&mut look, &gone, None, &neodag::Value::Num(0.0)).expect("set");

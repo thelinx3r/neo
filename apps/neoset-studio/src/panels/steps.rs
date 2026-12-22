@@ -181,7 +181,10 @@ fn step(
         let tip = if open {
             trf("Close {name}", &[("name", name)])
         } else {
-            trf("Open {name}: {n} steps inside", &[("name", name), ("n", &p.node.inputs().len().to_string())])
+            match p.node.inputs().len() {
+                1 => trf("Open {name}: 1 step inside", &[("name", name)]),
+                n => trf("Open {name}: {n} steps inside", &[("name", name), ("n", &n.to_string())]),
+            }
         };
         if icons::button_at(ui, id.with("open"), if open { Icon::Down } else { Icon::Right }, r, &tip, Weight::Normal).clicked()
             && !st.open.remove(&p.edge.id)
@@ -205,7 +208,11 @@ fn step(
     }
     if group {
         let how = if p.node.mode() == Mode::Mix { tr("side by side") } else { tr("in a row") };
-        sub.push(trf("{n} steps {how}", &[("n", &p.node.inputs().len().to_string()), ("how", how)]));
+        sub.push(match p.node.inputs().len() {
+            0 => tr("empty").to_owned(),
+            1 => tr("1 step").to_owned(),
+            n => trf("{n} steps {how}", &[("n", &n.to_string()), ("how", how)]),
+        });
     } else {
         sub.push(super::block_kind(view, p.node));
     }

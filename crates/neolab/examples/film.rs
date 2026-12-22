@@ -1,5 +1,5 @@
 //! Takes presets apart and draws their steps as contact sheets, with what each step says:
-//! `cargo run -p neolab --release --example film -- photo.jpg out-folder [--effects] l.analog_summer …`.
+//! `cargo run -p neolab --release --example film -- photo.jpg out-folder [--effects] l.faded_summer …`.
 
 use std::collections::BTreeSet;
 use std::path::Path;

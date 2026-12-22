@@ -285,6 +285,31 @@ fn light() -> Vec<GenesisSpec> {
             vec![P::number("amount", "Amount", -1.0, 1.0, 0.35), px(P::number("radius", "Radius", 2.0, 80.0, 18.0))],
         )
         .reach(0.0, &[("radius", 3.0)]),
+        GenesisSpec::new(
+            "middle_tone",
+            "Middle Tone",
+            C,
+            "Moves the middle tones of an evenly lit picture to where you want them; black and white stay where they are.",
+            "middle tone midtone brightness key low high mood",
+            vec![
+                P::number("strength", "Strength", 0.0, 1.0, 1.0),
+                P::number("middle", "Middle tone", 0.1, 0.9, 0.36).help("Where the middle tone lands: higher is brighter"),
+            ],
+        ),
+        GenesisSpec::new(
+            "auto_tone",
+            "Auto Balance",
+            C,
+            "Finds the picture's own darkest, middle and lightest tones and sets them where they belong, so whatever follows works as well on a dim room as on a bright beach.",
+            "auto balance normalise exposure level even adaptive brightness correct",
+            vec![
+                P::number("strength", "Strength", 0.0, 1.0, 1.0),
+                P::number("middle", "Middle tone", 0.1, 0.9, 0.46).help("Where the picture's middle tone lands: higher is brighter"),
+                P::number("local", "Even out areas", 0.0, 1.0, 0.0).help("Opens dark areas and holds bright ones"),
+                P::number("cast", "Neutral colour", 0.0, 1.0, 0.0).help("Removes an overall colour cast"),
+            ],
+        )
+        .full_frame(),
     ]
 }
 
@@ -521,6 +546,20 @@ fn color() -> Vec<GenesisSpec> {
                     ],
                 ),
                 P::number("dither", "Dither", 0.0, 1.0, 0.5),
+            ],
+        ),
+        GenesisSpec::new(
+            "film_response",
+            "Film Response",
+            C,
+            "Answers light the way film does: a soft toe and shoulder, and colour made of dye, so rich colours turn deeper instead of brighter.",
+            "film response analog curve density dye subtractive rich deep cinematic toe shoulder",
+            vec![
+                P::number("contrast", "Contrast", 0.0, 1.0, 0.5),
+                P::number("toe", "Lifted blacks", 0.0, 0.4, 0.04),
+                P::number("shoulder", "Soft highlights", 0.0, 1.0, 0.5),
+                P::number("density", "Colour density", -1.0, 1.0, 0.35).help("Higher makes colours richer and deeper, lower thins them"),
+                P::number("crosstalk", "Layer bleed", 0.0, 1.0, 0.2).help("How much the film's colour layers share"),
             ],
         ),
     ]
@@ -891,7 +930,84 @@ fn stylize() -> Vec<GenesisSpec> {
             ],
         )
         .reach(2.0, &[("length", 1.1)])
-        .seeded()
+        .seeded(),
+        GenesisSpec::new(
+            "smooth_paint",
+            "Smooth Paint",
+            C,
+            "Melts texture into clean dabs of paint that hug every form, while contours turn crisp and flowing.",
+            "smooth paint painterly gouache anime illustration dabs clean flowing simplified brush soft",
+            vec![
+                px(P::number("radius", "Dab size", 1.0, 24.0, 7.0)),
+                px(P::number("follow", "Follow forms", 0.6, 24.0, 5.0)).help("How broad the forms are that the dabs follow"),
+                P::number("crisp", "Crispness", 0.0, 1.0, 0.6),
+                P::int("passes", "Coats", 1, 4, 2),
+            ],
+        )
+        .reach(12.0, &[("radius", 8.0), ("follow", 12.0)]),
+        GenesisSpec::new(
+            "line_art",
+            "Line Art",
+            C,
+            "Draws the picture in ink: smooth, tapering lines along every contour and solid blacks in the shadows.",
+            "line art ink drawing lines contour outline comic manga pen brush illustration sketch",
+            vec![
+                px(P::number("width", "Line width", 0.4, 12.0, 1.6)),
+                P::number("detail", "Detail", 0.0, 1.0, 0.45),
+                P::number("blacks", "Solid blacks", 0.0, 1.0, 0.45).help("How much of the shadows fills with ink; at 0 only lines remain"),
+                P::number("softness", "Softness", 0.0, 1.0, 0.15).help("From hard ink to soft charcoal"),
+                px(P::number("flow", "Flow", 0.0, 24.0, 5.0)).help("Joins broken pieces into long lines"),
+                P::number("even", "Even light", 0.0, 1.0, 0.5).help("Draws dark areas as fully as bright ones"),
+                P::choice("on", "Drawn on", &["paper", "picture"]),
+                P::color("ink", "Ink", [0.07, 0.06, 0.08]),
+                P::color("paper", "Paper", [0.96, 0.94, 0.89]),
+            ],
+        )
+        .reach(190.0, &[("width", 14.0), ("flow", 2.0)]),
+        GenesisSpec::new(
+            "brushwork",
+            "Brushwork",
+            C,
+            "Paints the picture stroke by stroke: broad strokes first and finer ones where there is detail, in oil, gouache, pastel, coloured pencil, palette knife or embroidery thread.",
+            "brushwork painting oil gouache pastel chalk pencil crayon palette knife impasto strokes brush embroidery thread impressionist canvas",
+            vec![
+                P::choice("medium", "Medium", &["oil", "knife", "gouache", "pastel", "pencil", "thread"]),
+                px(P::number("size", "Brush size", 2.0, 120.0, 26.0)).log(),
+                P::int("layers", "Layers", 1, 5, 3).help("Each layer uses a brush half as wide, only where there is detail"),
+                P::number("length", "Stroke length", 1.0, 20.0, 5.0).help("As a multiple of the brush's width"),
+                P::number("detail", "Detail", 0.0, 1.0, 0.6),
+                P::number("variation", "Colour variation", 0.0, 1.0, 0.35).help("How much each stroke's colour wanders, as mixed by hand"),
+                P::number("relief", "Paint thickness", 0.0, 1.0, 0.6),
+                px(P::number("follow", "Follow forms", 0.8, 40.0, 8.0)).help("Low traces every detail, high sweeps around big shapes"),
+                deg(P::number("angle", "Calm angle", 0.0, 180.0, 40.0)).help("Stroke direction where the picture is flat"),
+                P::number("bare", "Bare paper", 0.0, 1.0, 0.0).help("Leaves the lightest areas unpainted"),
+                P::color("ground", "Paper or cloth", [0.95, 0.93, 0.88]).help("Shows between strokes of pastel, pencil and thread"),
+                seed(),
+            ],
+        )
+        .reach(20.0, &[("size", 16.0), ("follow", 3.0)])
+        .seeded(),
+        GenesisSpec::new(
+            "watercolour",
+            "Watercolour",
+            C,
+            "Paints in transparent washes on white paper: colours pool and dry with dark edges, pigment settles into the grain, wet passages bleed and highlights stay bare.",
+            "watercolour watercolor aquarelle wash washes pigment bleed wet paper loose granulation splatter painted",
+            vec![
+                px(P::number("wash", "Wash size", 1.0, 24.0, 7.0)).help("How far the picture simplifies into pools"),
+                P::number("wet", "Wetness", 0.0, 1.0, 0.5).help("How much colours run into each other"),
+                P::number("edges", "Dried edges", 0.0, 1.0, 0.6),
+                P::number("pigment", "Pigment drift", 0.0, 1.0, 0.45),
+                P::number("granulation", "Granulation", 0.0, 1.0, 0.4).help("Pigment settling into the paper's tooth"),
+                P::number("light", "Thinness", 0.0, 1.0, 0.45).help("Thinner paint, with more white paper showing"),
+                P::number("margin", "Loose margin", 0.0, 0.3, 0.0).unit(Unit::Percent).help("How far the painting stops short of the sheet's edges"),
+                P::number("splatter", "Splatter", 0.0, 1.0, 0.0),
+                P::color("paper", "Paper", [0.985, 0.975, 0.945]),
+                seed(),
+            ],
+        )
+        .reach(40.0, &[("wash", 30.0)])
+        .seeded(),
     ]
 }
 
@@ -972,10 +1088,10 @@ fn print() -> Vec<GenesisSpec> {
             "border",
             "Print Border",
             C,
-            "Frames the picture as a print: an instant-photo mount, a plain margin, rounded corners, a film strip, or a torn or deckled edge.",
-            "border frame mount margin instant snapshot torn deckle filmstrip edge",
+            "Frames the picture as a print: an instant-photo mount, a plain margin, rounded corners, a film strip, a torn, deckled or hand-brushed edge, an arched window, a perforated postage stamp, a margin with a fine inner line, a cinema screen's black bars, or cloth stretched in a wooden embroidery hoop.",
+            "border frame mount margin instant snapshot torn deckle filmstrip edge emulsion brushed arch window stamp postage perforated keyline letterbox widescreen cinema hoop embroidery oval round",
             vec![
-                P::choice("style", "Style", &["instant", "margin", "rounded", "film_strip", "torn", "deckle"]),
+                P::choice("style", "Style", &["instant", "margin", "rounded", "film_strip", "torn", "deckle", "emulsion", "arch", "stamp", "keyline", "letterbox", "hoop"]),
                 P::number("size", "Size", 0.0, 0.25, 0.05).unit(Unit::Percent).help("Border width as a share of the picture's shorter side"),
                 P::color("color", "Border colour", [0.95, 0.94, 0.9]),
                 P::number("roughness", "Edge roughness", 0.0, 1.0, 0.5),
@@ -1002,7 +1118,45 @@ fn print() -> Vec<GenesisSpec> {
             ],
         )
         .reach(1.0, &[("cell", 3.0), ("width", 2.0)])
-        .seeded()
+        .seeded(),
+        GenesisSpec::new(
+            "print_wall",
+            "Wall of Prints",
+            C,
+            "Pins the picture up as a wall of overlapping instant prints, each showing its own part, a little turned and each developed a little differently.",
+            "wall prints collage instant snapshots photos grid pinned board memories scrapbook joiner",
+            vec![
+                px(P::number("size", "Print size", 60.0, 600.0, 230.0)).log(),
+                P::number("turn", "Turn", 0.0, 1.0, 0.45),
+                P::number("frame", "Frame", 0.0, 0.3, 0.06).unit(Unit::Percent),
+                P::number("variation", "Variation", 0.0, 1.0, 0.5).help("How differently each print was developed"),
+                P::number("shadow", "Shadow", 0.0, 1.0, 0.7),
+                P::color("card", "Card", [0.96, 0.95, 0.92]),
+                P::color("wall", "Wall", [0.30, 0.24, 0.20]),
+                seed(),
+            ],
+        )
+        .seeded(),
+        GenesisSpec::new(
+            "torn_strips",
+            "Torn Strips",
+            C,
+            "Tears the picture into strips and lays them back a little out of place, with white torn edges and shadows. Every other strip can be printed another way.",
+            "torn strips tear ripped paper collage split layered scrap mixed media",
+            vec![
+                px(P::number("size", "Strip size", 30.0, 900.0, 260.0)).log(),
+                deg(P::number("angle", "Angle", -90.0, 90.0, -12.0)),
+                px(P::number("shift", "Shift", 0.0, 200.0, 28.0)),
+                px(P::number("tear", "Torn edge", 0.5, 40.0, 9.0)),
+                P::number("shadow", "Shadow", 0.0, 1.0, 0.6),
+                P::choice("other", "Every other strip", &["same", "mono", "duotone", "negative"]),
+                P::color("dark", "Dark ink", [0.10, 0.08, 0.25]).help("For duotone strips"),
+                P::color("light", "Light ink", [0.98, 0.86, 0.72]).help("For duotone strips"),
+                seed(),
+            ],
+        )
+        .reach(4.0, &[("shift", 1.0)])
+        .seeded(),
     ]
 }
 
@@ -1212,7 +1366,24 @@ fn distort() -> Vec<GenesisSpec> {
             ],
         )
         .reach(2.0, &[("distance", 2.0), ("particle", 6.0)])
-        .seeded()
+        .seeded(),
+        GenesisSpec::new(
+            "wet_ground",
+            "Wet Reflection",
+            C,
+            "Still water or a wet street: below a line, the scene lies mirrored, broken by ripples and fading with distance.",
+            "wet reflection water mirror puddle rain street lake ripples flooded",
+            vec![
+                P::number("line", "Waterline", 0.2, 0.98, 0.68).help("How far down the picture the reflection starts"),
+                P::number("strength", "Strength", 0.0, 1.0, 0.9),
+                P::number("ripple", "Ripples", 0.0, 1.0, 0.45),
+                P::number("smear", "Smear", 0.0, 1.0, 0.35),
+                P::color("tint", "Water", [0.72, 0.84, 0.95]),
+                seed(),
+            ],
+        )
+        .full_frame()
+        .seeded(),
     ]
 }
 
@@ -1386,6 +1557,64 @@ fn optics() -> Vec<GenesisSpec> {
             ],
         )
         .reach(20.0, &[("length", 1.0)]),
+        GenesisSpec::new(
+            "light_rays",
+            "Light Rays",
+            C,
+            "Shafts of light streaming from a point: out of the picture's own bright areas, and through haze in the air.",
+            "light rays god beams shafts sun volumetric haze streaming heavenly glow divine",
+            vec![
+                P::number("center_x", "Source X", -0.5, 1.5, 0.75),
+                P::number("center_y", "Source Y", -0.5, 1.5, -0.1),
+                P::number("length", "Length", 0.0, 1.0, 0.7),
+                P::number("threshold", "Threshold", 0.0, 1.0, 0.55).help("How bright a part must be to throw light"),
+                P::number("intensity", "Strength", 0.0, 3.0, 0.9),
+                P::number("haze", "Haze", 0.0, 2.0, 0.5).help("Light caught by the air itself, whatever the picture"),
+                P::number("streaks", "Streaks", 0.0, 1.0, 0.6),
+                P::color("tint", "Tint", [1.0, 0.88, 0.68]),
+                seed(),
+            ],
+        )
+        .full_frame()
+        .seeded(),
+        GenesisSpec::new(
+            "prism_light",
+            "Prism Light",
+            C,
+            "A band of split white light crossing the picture, as a prism or a glass of water throws it.",
+            "prism light rainbow spectrum refraction caustic crystal sunlight iridescent",
+            vec![
+                P::number("position", "Position", -1.0, 1.0, 0.0),
+                deg(P::number("angle", "Angle", 0.0, 180.0, 118.0)),
+                P::number("width", "Width", 0.02, 1.0, 0.09),
+                P::number("intensity", "Strength", 0.0, 2.0, 0.7),
+                P::number("bend", "Bend", 0.0, 1.0, 0.4),
+                P::int("bands", "Bands", 1, 6, 2),
+                seed(),
+            ],
+        )
+        .seeded(),
+        GenesisSpec::new(
+            "cast_light",
+            "Cast Light",
+            C,
+            "Sunlight shaped on its way in: window panes, blinds, palm fronds, leaves or rippling water, with everything else in soft shade.",
+            "window light shadow panes blinds palm leaves foliage gobo sunlight water caustics dappled projected",
+            vec![
+                P::choice("kind", "Through", &["panes", "blinds", "palm", "leaves", "water"]),
+                px(P::number("size", "Size", 60.0, 2000.0, 520.0)).log(),
+                deg(P::number("angle", "Angle", -90.0, 90.0, -14.0)),
+                P::number("slant", "Slant", -1.0, 1.0, 0.35),
+                px(P::number("softness", "Softness", 0.0, 120.0, 12.0)),
+                P::number("darkness", "Shade", 0.0, 1.0, 0.55),
+                P::number("light", "Light", 0.0, 1.0, 0.45),
+                P::number("center_x", "Centre X", 0.0, 1.0, 0.5),
+                P::number("center_y", "Centre Y", 0.0, 1.0, 0.45),
+                P::color("tint", "Light colour", [1.0, 0.86, 0.62]),
+                seed(),
+            ],
+        )
+        .seeded(),
     ]
 }
 
@@ -1852,7 +2081,7 @@ fn glitch() -> Vec<GenesisSpec> {
             ],
         )
         .reach(1.0, &[("smooth", 3.0)])
-        .seeded()
+        .seeded(),
     ]
 }
 
@@ -1904,6 +2133,23 @@ fn film() -> Vec<GenesisSpec> {
         )
         .reach(0.0, &[("size", 3.0)])
         .seeded(),
+        GenesisSpec::new(
+            "date_stamp",
+            "Date Stamp",
+            C,
+            "The glowing date a compact camera burnt into the corner of a print.",
+            "date stamp camera compact nineties digital timestamp memory orange corner",
+            vec![
+                P::int("year", "Year", 0, 99, 98),
+                P::int("month", "Month", 1, 12, 7),
+                P::int("day", "Day", 1, 31, 14),
+                px(P::number("size", "Size", 10.0, 160.0, 44.0)).log(),
+                px(P::number("inset", "Inset", 0.0, 300.0, 60.0)),
+                P::choice("corner", "Corner", &["bottom_right", "bottom_left"]),
+                P::color("color", "Colour", [1.0, 0.45, 0.12]),
+                P::number("glow", "Glow", 0.0, 1.0, 0.5),
+            ],
+        ),
     ]
 }
 
@@ -1979,7 +2225,61 @@ fn generate() -> Vec<GenesisSpec> {
             ],
         )
         .full_frame()
-        .seeded()
+        .seeded(),
+        GenesisSpec::new(
+            "particles",
+            "Particles",
+            C,
+            "Things falling or floating between the camera and the scene: snow, rain, petals, embers, dust, sparkles or soft discs of light, large and blurred up close, small and sharp far off.",
+            "particles snow rain petals blossom embers sparks dust sparkles glitter bokeh lights falling floating weather",
+            vec![
+                P::choice("kind", "Kind", &["snow", "rain", "petals", "embers", "dust", "sparkles", "bokeh"]),
+                P::number("amount", "Amount", 0.0, 1.0, 0.4),
+                px(P::number("size", "Size", 0.6, 120.0, 12.0)).log(),
+                deg(P::number("angle", "Direction", 0.0, 360.0, 100.0)),
+                P::number("depth", "Depth", 0.0, 1.0, 0.6).help("How much larger and softer near ones are"),
+                P::number("brightness", "Brightness", 0.0, 2.0, 1.0),
+                P::color("color", "Colour", [1.0, 1.0, 1.0]),
+                P::color("color_2", "Second colour", [0.9, 0.95, 1.0]),
+                seed(),
+            ],
+        )
+        .seeded(),
+        GenesisSpec::new(
+            "night_sky",
+            "Night Sky",
+            C,
+            "Stars of every brightness, thickest along a glowing band, over drifting clouds of colour. Blend it into the dark or light parts of a picture.",
+            "night sky stars starry galaxy nebula cosmos cosmic space milky constellation universe",
+            vec![
+                P::number("stars", "Stars", 0.0, 1.0, 0.5),
+                px(P::number("size", "Star size", 0.4, 12.0, 2.4)).log(),
+                P::number("nebula", "Nebula", 0.0, 1.5, 0.8),
+                deg(P::number("angle", "Angle", 0.0, 180.0, 35.0)),
+                P::color("sky", "Sky", [0.02, 0.025, 0.09]),
+                P::color("cloud_1", "First cloud", [0.55, 0.18, 0.62]),
+                P::color("cloud_2", "Second cloud", [0.10, 0.42, 0.75]),
+                seed(),
+            ],
+        )
+        .seeded(),
+        GenesisSpec::new(
+            "aura",
+            "Aura",
+            C,
+            "Soft pools of four colours melting into each other, for washes of coloured light.",
+            "aura gradient mesh pastel colour wash glow dreamy blend soft holographic",
+            vec![
+                P::color("c1", "First colour", [1.0, 0.55, 0.65]),
+                P::color("c2", "Second colour", [1.0, 0.80, 0.50]),
+                P::color("c3", "Third colour", [0.55, 0.60, 1.0]),
+                P::color("c4", "Fourth colour", [0.75, 0.50, 0.95]),
+                P::number("scale", "Size", 0.2, 3.0, 1.0),
+                P::number("swirl", "Swirl", 0.0, 1.0, 0.5),
+                seed(),
+            ],
+        )
+        .seeded(),
     ]
 }
 

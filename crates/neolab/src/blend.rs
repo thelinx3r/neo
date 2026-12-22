@@ -504,7 +504,7 @@ fn lateness(c: Category) -> f32 {
         Category::Film => 3.5,
         Category::Print => 4.0,
         // What is cut out is the finished picture, paint, ink and all.
-        Category::Cutout => 4.25,
+        Category::Cutout => 4.2,
         Category::Glitch => 4.5,
     }
 }

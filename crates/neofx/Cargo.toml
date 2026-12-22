@@ -25,3 +25,7 @@ image = { workspace = true, optional = true }
 
 [dev-dependencies]
 image = { workspace = true }
+
+[[example]]
+name = "picture_sheet"
+required-features = ["files"]

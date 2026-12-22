@@ -41,7 +41,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use neodag::{Command, Graph, ParamKind, ParamSpec, Params, Value};
-use neofx::{Ctx, Image, Renderer};
+use neofx::{Ctx, Image, Matte, Renderer};
+use neosubject::{Method, Model};
 
 /// The PhotoCraft plug-in every exported filter is made from (built by `scripts/build-plugin.sh`).
 const PLUGIN_TEMPLATE: &[u8] = include_bytes!("../../../plugins/photocraft-neoset/dist/neoset.wasm");
@@ -56,6 +57,11 @@ Commands:
   stack NODE [--depth N]              how a node is built, as a stack of blocks
   render NODE -o OUT [--in PICTURE]   render a node onto a picture (default: the sample scene)
          [--chart] [--size WxH] [--set KEY=VALUE]…
+         [--subject HOW]              how the subject is found when the node works on one: best
+                                      (default), instant, precise, finest, none (the whole picture)
+                                      or a grey picture that is white where the subject is
+  finders                             the ways to find a subject, and which are on this computer
+  finders get|remove precise|finest   download a finder (free, from its author), or delete it
   run SCRIPT.json [--out GRAPH]       run NeoDAG commands from a file (an array, or {\"commands\": […]})
   plugin NODE -o OUT.wasm             make a PhotoCraft filter plug-in of a node
          [--id ID] [--name NAME]
@@ -133,6 +139,7 @@ fn main() -> ExitCode {
         "show" => load(&args).and_then(|g| show(&g, &args)),
         "stack" => load(&args).and_then(|g| stack(&g, &args)),
         "render" => load(&args).and_then(|g| render(&g, &args)),
+        "finders" => finders(&args),
         "run" => load(&args).and_then(|g| run(g, &args)),
         "plugin" => load(&args).and_then(|g| plugin(&g, &args)),
         "pack" => load(&args).and_then(|g| pack(&g, &args)),
@@ -187,11 +194,13 @@ fn level_name(level: u32) -> String {
         0 => "genesis".into(),
         1 => "micro".into(),
         2 => "component".into(),
-        3 => "look".into(),
-        4 => "signature".into(),
-        5 => "opus".into(),
         n => format!("level {n}"),
     }
+}
+
+/// What a node is called in lists: a finished look by that name, anything else by its level.
+fn kind_name(n: &neodag::Node, level: u32) -> String {
+    if neodag::stock::is_preset(n) { "look".into() } else { level_name(level) }
 }
 
 fn list(g: &Graph, args: &Args) {
@@ -209,7 +218,7 @@ fn list(g: &Graph, args: &Args) {
         .collect();
     rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
     for (level, n) in &rows {
-        say!("{:<26} {:<10} {:<28} {}", n.id, level_name(*level), n.name, n.description);
+        say!("{:<26} {:<10} {:<28} {}", n.id, kind_name(n, *level), n.name, n.description);
     }
     eprintln!("{} nodes", rows.len());
 }
@@ -230,7 +239,7 @@ fn hex(c: [f32; 3]) -> String {
 
 fn show(g: &Graph, args: &Args) -> Result<(), String> {
     let n = node_arg(g, args)?;
-    say!("{} ({})  ·  {}", n.name, n.id, level_name(g.level(&n.id)));
+    say!("{} ({})  ·  {}", n.name, n.id, kind_name(n, g.level(&n.id)));
     if !n.description.is_empty() {
         say!("{}", n.description);
     }
@@ -339,11 +348,75 @@ fn picture(args: &Args) -> Result<Image, String> {
     }
 }
 
+/// The picture with its subject, as `--subject` asks for it.
+fn with_subject(img: Image, how: Option<&str>) -> Result<Image, String> {
+    let method = match how {
+        // The sample scene knows its subject.
+        None if img.subject.is_some() => return Ok(img),
+        None => Method::Best,
+        Some("none") => return Ok(img.with_subject(None)),
+        Some(h) => match Method::from_key(h) {
+            Some(m) => m,
+            None => {
+                let grey = neofx::files::read(Path::new(h)).map_err(|e| format!("--subject {h}: {e}"))?;
+                let m = grey.data.iter().map(|p| (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) * p[3]).collect();
+                return Ok(img.with_subject(Some(Arc::new(Matte::new(grey.width, grey.height, m)))));
+            }
+        },
+    };
+    let found = neosubject::find(&img, method, &|_| true).map_err(|e| format!("finding the subject: {e}"))?;
+    match &found {
+        Some(_) => eprintln!("subject found ({})", method.settled().key()),
+        None => eprintln!("nothing stands out in this picture: all of it counts as the subject"),
+    }
+    Ok(img.with_subject(found.map(Arc::new)))
+}
+
+fn finders(args: &Args) -> Result<(), String> {
+    let model = || match args.words.get(1).map(String::as_str) {
+        Some("precise") => Ok(Model::Precise),
+        Some("finest") => Ok(Model::Finest),
+        _ => Err("which finder? precise or finest".to_owned()),
+    };
+    match args.words.first().map(String::as_str) {
+        None => {
+            let used = Method::Best.settled();
+            for m in Method::ALL.into_iter().filter(|m| *m != Method::Best) {
+                let state = match m.model() {
+                    None => "built in".to_owned(),
+                    Some(x) if x.installed() => "on this computer".to_owned(),
+                    Some(x) => format!("a free download of {} ({})", x.size_label(), x.credit()),
+                };
+                say!("{:<10} {state}{}", m.key(), if m == used { ", in use" } else { "" });
+            }
+            Ok(())
+        }
+        Some("get") => {
+            let model = model()?;
+            eprintln!("{} from {}", model.size_label(), model.url());
+            let last = std::sync::atomic::AtomicU32::new(0);
+            let progress = |k: f32| {
+                let tenth = (k * 10.0) as u32;
+                if last.fetch_max(tenth, std::sync::atomic::Ordering::Relaxed) < tenth {
+                    eprintln!("{}%", tenth * 10);
+                }
+                true
+            };
+            neosubject::download(model, &progress).map_err(|e| e.to_string())?;
+            say!("ready: {}", model.path().unwrap_or_default().display());
+            Ok(())
+        }
+        Some("remove") => model()?.remove().map_err(|e| e.to_string()),
+        Some(other) => Err(format!("finders {other}? get or remove")),
+    }
+}
+
 fn render(g: &Graph, args: &Args) -> Result<(), String> {
     let n = node_arg(g, args)?;
     let out = PathBuf::from(args.need("--out")?);
     let values = settings(n, args.all("--set"))?;
-    let input = Arc::new(picture(args)?);
+    let img = picture(args)?;
+    let input = Arc::new(if g.needs_subject(&n.id) { with_subject(img, args.opt("--subject"))? } else { img });
     let t = Instant::now();
     let img = Renderer::new(1 << 30).render(g, &n.id, &values, &input, &Ctx::look(&input)).map_err(|e| e.to_string())?;
     let took = t.elapsed();
@@ -440,8 +513,10 @@ fn check(args: &Args) -> Result<(), String> {
         *by_level.entry(*l).or_default() += 1;
     }
     let summary: Vec<String> = by_level.iter().map(|(l, n)| format!("{n} {}", level_name(*l))).collect();
-    say!("valid NeoDAG: {}", summary.join(", "));
-    let frame: Vec<&str> = g.nodes().filter(|n| !n.is_genesis() && g.needs_full_frame(&n.id)).map(|n| n.id.as_str()).collect();
+    let looks = g.nodes().filter(|n| neodag::stock::is_preset(n)).count();
+    say!("valid NeoDAG: {}; {looks} finished looks", summary.join(", "));
+    let needs_all = |id: &str| g.unmeasured(id).as_ref().unwrap_or(&g).needs_full_frame(id);
+    let frame: Vec<&str> = g.nodes().filter(|n| !n.is_genesis() && needs_all(&n.id)).map(|n| n.id.as_str()).collect();
     if !frame.is_empty() {
         say!("{} nodes need the whole frame and cannot become PhotoCraft plug-ins: {}", frame.len(), frame.join(", "));
     }

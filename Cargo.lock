@@ -1862,6 +1862,7 @@ version = "0.1.0"
 dependencies = [
  "neodag",
  "neofx",
+ "neosubject",
  "photocraft-neoset",
  "serde_json",
 ]

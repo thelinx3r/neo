@@ -198,7 +198,10 @@ fn the_built_module_carries_a_working_look() {
     assert_eq!(look.run(&mut buf, w, h, 4, RGBA, &params(&json!({}), 0, 0, w, h, w, h)), Ok(()));
     assert!(mean_diff(&img, &buf) > 0.01);
     assert!(buf.iter().all(|v| v.is_finite()));
-    assert!(buf.as_chunks::<4>().0.iter().zip(img.as_chunks::<4>().0).all(|(o, i)| (o[3] - i[3]).abs() < 1e-6));
+    // Its torn strips take their transparency with them, so alpha stays within what was there.
+    let alpha = |v: &[f32]| v.iter().skip(3).step_by(4).fold((1.0f32, 0.0f32), |(lo, hi), a| (lo.min(*a), hi.max(*a)));
+    let ((lo, hi), (was_lo, was_hi)) = (alpha(&buf), alpha(&img));
+    assert!(lo >= was_lo - 1e-6 && hi <= was_hi + 1e-6, "alpha {lo}..{hi}");
 }
 
 /// Cutting the picture into bands, as PhotoCraft does, gives exactly the picture NeoSet renders
@@ -206,37 +209,51 @@ fn the_built_module_carries_a_working_look() {
 #[test]
 fn bands_join_without_seams_and_match_the_whole_render() {
     let g = stock();
+    let ids: Vec<String> = g
+        .nodes()
+        .filter(|n| !n.is_genesis() || n.id == "g.blur")
+        .filter(|n| !g.unmeasured(&n.id).as_ref().unwrap_or(&g).needs_full_frame(&n.id))
+        .map(|n| n.id.clone())
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let worst = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+            s.spawn(|| {
+                while let Some(root) = ids.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    if let Some(e) = band_seam(&g, root) {
+                        worst.lock().expect("no other thread failed").push(e);
+                    }
+                }
+            });
+        }
+    });
+    let worst = worst.into_inner().expect("no thread failed");
+    assert!(worst.is_empty(), "bands differ from the whole render:\n{}", worst.join("\n"));
+}
+
+/// What is wrong with `root` rendered in bands, if anything.
+fn band_seam(g: &Graph, root: &str) -> Option<String> {
     // Tall enough that inner bands get real pixels as padding, even at the largest overlap.
     let (w, h) = (40, 600);
     let img = picture(w, h);
     // Lengths follow the canvas; this small one is shown at 25× so lengths are about as many
     // pixels as on a 1000-pixel picture.
     let user = json!({ SIZE_KEY: 2500.0 });
-    let mut renderer = Renderer::new(0);
     let input = Arc::new(Image::from_pixels(w, h, img.as_chunks::<4>().0.to_vec()));
-    let mut worst = Vec::new();
-    let ids: Vec<String> = g.nodes().filter(|n| !n.is_genesis() || n.id == "g.blur").map(|n| n.id.clone()).collect();
-    for root in ids {
-        if g.needs_full_frame(&root) {
-            continue;
-        }
-        let look = look_of(&g, &root);
-        // The reference: NeoSet's own renderer on the whole picture.
-        let defaults = Params::defaults(look.graph.node(&root).map(|n| n.settings()).unwrap_or(&[]));
-        let ctx = Ctx { scale: look.scale(25.0, [w as f64, h as f64]) as f32, ..Ctx::full(&input) };
-        let whole = renderer.render(&look.graph, &root, &defaults, &input, &ctx);
-        let Ok(whole) = whole else {
-            worst.push(format!("{root}: render failed"));
-            continue;
-        };
-        let whole: Vec<f32> = whole.data.iter().flatten().copied().collect();
-        let banded = run_in_bands(&look, &img, w, h, 48, &user);
-        let d = max_diff(&whole, &banded);
-        if d > 2e-3 {
-            worst.push(format!("{root}: {d:.4} (overlap {})", look.overlap()));
-        }
-    }
-    assert!(worst.is_empty(), "bands differ from the whole render:\n{}", worst.join("\n"));
+    let look = look_of(g, root);
+    // The reference: NeoSet's own renderer on the whole picture.
+    let defaults = Params::defaults(look.graph.node(root).map(|n| n.settings()).unwrap_or(&[]));
+    let ctx = Ctx { scale: look.scale(25.0, [w as f64, h as f64]) as f32, ..Ctx::full(&input) };
+    let Ok(whole) = Renderer::new(0).render(&look.graph, root, &defaults, &input, &ctx) else {
+        return Some(format!("{root}: render failed"));
+    };
+    let whole: Vec<f32> = whole.data.iter().flatten().copied().collect();
+    let d = max_diff(&whole, &run_in_bands(&look, &img, w, h, 48, &user));
+    // A look that reaches further than the host's padding says so when it is exported: its longest
+    // strokes may stop a little early at a band's edge.
+    let allowed = if look.reach() > MAX_OVERLAP { 0.2 } else { 2e-3 };
+    (d > allowed).then(|| format!("{root}: {d:.4} (reach {:.0}, overlap {})", look.reach(), look.overlap()))
 }
 
 #[test]
@@ -247,7 +264,8 @@ fn every_band_safe_stock_node_exports_as_a_valid_plugin() {
     let mut refused = Vec::new();
     for id in g.nodes().map(|n| n.id.clone()).collect::<Vec<_>>() {
         let out = export(&t, &g, &id, meta(&format!("com.linxen.neoset.{}", id.replace('.', "-")), "NeoSet Test"));
-        if g.needs_full_frame(&id) {
+        let banded = g.unmeasured(&id);
+        if banded.as_ref().unwrap_or(&g).needs_full_frame(&id) {
             assert!(out.is_err(), "{id} needs the whole frame but exported");
             refused.push(id);
             continue;
@@ -255,8 +273,10 @@ fn every_band_safe_stock_node_exports_as_a_valid_plugin() {
         let out = out.and_then(|e| {
             assert_eq!(e.module.len(), t.len(), "an export never changes the module size");
             assert_eq!(&e.module[..20], &t[..20]);
-            assert_eq!(e.warnings.is_empty(), neofx::max_reach(&g, &id) <= MAX_OVERLAP, "{id}: {:?}", e.warnings);
-            read_payload(&e.module)
+            let look = read_payload(&e.module)?;
+            let warned = usize::from(look.reach() > MAX_OVERLAP) + usize::from(banded.is_some());
+            assert_eq!(e.warnings.len(), warned, "{id}: {:?}", e.warnings);
+            Ok(look)
         });
         assert!(out.is_ok(), "{id}: {:?}", out.err());
         let Ok(look) = out else { continue };

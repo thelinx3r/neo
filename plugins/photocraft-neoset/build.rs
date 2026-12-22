@@ -26,7 +26,8 @@ fn main() {
 }
 
 fn default_block() -> Result<Vec<u8>, String> {
-    let g = neodag::stock::graph().map_err(|e| e.to_string())?;
+    let stock = neodag::stock::graph().map_err(|e| e.to_string())?;
+    let g = stock.unmeasured(ROOT).unwrap_or(stock);
     let node = g.node(ROOT).ok_or("the default node is missing from the stock library")?;
     let meta = payload::PluginMeta::for_node(node);
     let doc = payload::Payload {

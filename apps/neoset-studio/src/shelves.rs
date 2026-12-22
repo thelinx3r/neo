@@ -1,12 +1,12 @@
 //! How the library is laid out for people: four kinds of things, each on shelves with plain
 //! names.
 //!
-//! | Kind | What it is | Level in the NeoDAG |
+//! | Kind | What it is | In the NeoDAG |
 //! |---|---|---|
-//! | Preset | a finished look | 3 and up |
-//! | Block | a part of a look, made of several effects | 2 |
-//! | Effect | one effect, tuned and ready | 1 |
-//! | Basic | a raw tool with every setting | 0 (genesis) |
+//! | Preset | a finished look | a genre as its family, or your own of level 3 and up |
+//! | Block | a part of a look, made of several effects | level 2 and up |
+//! | Effect | one effect, tuned and ready | level 1 |
+//! | Basic | a raw tool with every setting | level 0 (genesis) |
 
 use neodag::{Category, Node, Origin};
 
@@ -25,11 +25,15 @@ pub enum Sort {
 impl Sort {
     pub const ALL: [Sort; 4] = [Sort::Preset, Sort::Block, Sort::Effect, Sort::Basic];
 
-    pub fn of_level(level: u32) -> Self {
+    /// What `n`, of this level, is. Ours are what they were made to be, however many levels they
+    /// stand on; a node from the person goes by how much is in it.
+    pub fn of(n: &Node, level: u32) -> Self {
         match level {
             0 => Sort::Basic,
+            _ if neodag::stock::is_preset(n) => Sort::Preset,
             1 => Sort::Effect,
             2 => Sort::Block,
+            _ if n.origin == Origin::Stock => Sort::Block,
             _ => Sort::Preset,
         }
     }
@@ -63,154 +67,23 @@ impl Sort {
     }
 }
 
-/// A shelf of presets: its name and the tags that put a preset on it.
-struct Shelf {
-    name: &'static str,
-    tags: &'static [&'static str],
-}
-
-/// The shelves of finished looks, in the order they are tried: the first with a matching tag
-/// (looked up tag by tag, the preset's most telling tag first) holds the preset.
-const SHELVES: [Shelf; 11] = [
-    Shelf { name: "Cut-out and collage", tags: &["cutout", "collage", "sticker", "scrapbook", "subject", "fashion"] },
-    Shelf {
-        name: "Neon and night",
-        tags: &["neon", "cyberpunk", "night", "noir", "electric", "futuristic", "festival", "starry", "retro", "vaporwave", "synth", "80s"],
-    },
-    Shelf {
-        name: "Film and memory",
-        tags: &[
-            "film",
-            "analog",
-            "instant",
-            "old",
-            "darkroom",
-            "sepia",
-            "antique",
-            "toy",
-            "cinema",
-            "cinematic",
-            "editorial",
-            "flash",
-            "infrared",
-            "duotone",
-        ],
-    },
-    Shelf {
-        name: "Drawing and painting",
-        tags: &[
-            "charcoal",
-            "graphite",
-            "pencil",
-            "ink",
-            "watercolour",
-            "oil",
-            "painting",
-            "impasto",
-            "pointillism",
-            "sketchbook",
-            "woodcut",
-            "linocut",
-            "engraving",
-            "drawing",
-            "pen",
-            "museum",
-            "notebook",
-        ],
-    },
-    Shelf {
-        name: "Print and paper",
-        tags: &[
-            "print",
-            "zine",
-            "poster",
-            "halftone",
-            "letterpress",
-            "silkscreen",
-            "comic",
-            "photocopy",
-            "receipt",
-            "stencil",
-            "paper",
-            "blueprint",
-            "pop",
-            "ascii",
-            "type",
-            "map",
-        ],
-    },
-    Shelf {
-        name: "Glitch and signal",
-        tags: &[
-            "glitch",
-            "vhs",
-            "corrupted",
-            "signal",
-            "static",
-            "interference",
-            "ghost",
-            "shattered",
-            "sort",
-            "broken",
-            "tape",
-            "datamosh",
-            "pulse",
-        ],
-    },
-    Shelf {
-        name: "Screens and pixels",
-        tags: &["pixels", "pixel", "crt", "led", "screen", "dither", "terminal", "console", "lcd", "hud", "scope", "thermal"],
-    },
-    Shelf {
-        name: "Glass, light and metal",
-        tags: &["glass", "crystal", "prism", "stained", "chrome", "mercury", "holographic", "foil", "sparkle", "rainbow", "gem"],
-    },
-    Shelf { name: "Textile and surface", tags: &["knit", "tapestry", "stitch", "embroidery", "mosaic", "woven", "moss", "fibre"] },
-    Shelf {
-        name: "Bent and unreal",
-        tags: &[
-            "planet",
-            "kaleidoscope",
-            "whirlpool",
-            "melt",
-            "op",
-            "spiral",
-            "concentric",
-            "dispersion",
-            "miniature",
-            "dream",
-            "surreal",
-            "dreamscape",
-            "psychedelic",
-            "liquid",
-        ],
-    },
-    Shelf { name: "More looks", tags: &[] },
-];
+/// A stock preset stands on the shelf of its genre.
+const GENRES: [(&str, &str); 9] = neodag::stock::GENRES;
 
 /// The person's own presets.
 pub const OWN: &str = "Yours";
-/// Flagship looks made of several others.
-pub const SIGNATURE: &str = "Signature collection";
+/// Presets of no genre of ours: from a file, or an older NeoSet.
+const MORE: &str = "More looks";
 
 /// The shelf a library node stands on.
 pub fn shelf(n: &Node, facts: &Facts) -> &'static str {
-    let sort = Sort::of_level(facts.level(&n.id));
     if n.origin != Origin::Stock && !n.is_genesis() {
         return OWN;
     }
-    if sort != Sort::Preset {
+    if Sort::of(n, facts.level(&n.id)) != Sort::Preset {
         return facts.category.get(&n.id).copied().flatten().map_or("Other", Category::label);
     }
-    if facts.level(&n.id) > 3 || n.family == "Signature" {
-        return SIGNATURE;
-    }
-    for t in &n.tags {
-        if let Some(s) = SHELVES.iter().find(|s| s.tags.contains(&t.as_str())) {
-            return s.name;
-        }
-    }
-    "More looks"
+    GENRES.iter().find(|(g, _)| *g == n.family).map_or(MORE, |(g, _)| g)
 }
 
 /// Where a shelf stands among the others.
@@ -218,10 +91,10 @@ pub fn shelf_order(name: &str) -> usize {
     if name == OWN {
         return 0;
     }
-    if let Some(i) = SHELVES.iter().position(|s| s.name == name) {
+    if let Some(i) = GENRES.iter().position(|(g, _)| *g == name) {
         return 1 + i;
     }
-    if name == SIGNATURE {
+    if name == MORE {
         return 19;
     }
     20 + Category::ALL.iter().position(|c| c.label() == name).unwrap_or(Category::ALL.len())
@@ -249,11 +122,11 @@ mod tests {
         let g = neodag::stock::graph().expect("stock");
         let facts = Facts::of(&g);
         let mut count: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for n in g.nodes().filter(|n| facts.level(&n.id) >= 3) {
+        for n in g.nodes().filter(|n| Sort::of(n, facts.level(&n.id)) == Sort::Preset) {
             count.entry(shelf(n, &facts)).or_default().push(&n.name);
         }
-        assert!(count.len() >= 9, "{count:?}");
-        assert!(count.get("More looks").is_none_or(|v| v.len() <= 4), "{count:?}");
+        assert_eq!(count.len(), GENRES.len(), "{count:?}");
+        assert!(!count.contains_key(MORE), "{count:?}");
         assert!(count.values().all(|v| v.len() <= 20), "{count:?}");
     }
 
