@@ -277,6 +277,17 @@ fn light() -> Vec<GenesisSpec> {
         )
         .reach(0.0, &[("radius", 3.0)]),
         GenesisSpec::new(
+            "middle_tone",
+            "Middle Tone",
+            C,
+            "Moves the middle tones of an evenly lit picture to where you want them; black and white stay where they are.",
+            "middle tone midtone brightness key low high mood",
+            vec![
+                P::number("strength", "Strength", 0.0, 1.0, 1.0),
+                P::number("middle", "Middle tone", 0.1, 0.9, 0.36).help("Where the middle tone lands: higher is brighter"),
+            ],
+        ),
+        GenesisSpec::new(
             "auto_tone",
             "Auto Balance",
             C,

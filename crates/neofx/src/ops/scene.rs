@@ -111,6 +111,29 @@ pub fn auto_tone(img: &Image, p: &Params, _: &Ctx) -> Image {
     })
 }
 
+/// Where the middle tone of an ordinary, evenly lit photo is.
+const ORDINARY_MIDDLE: f32 = 0.44;
+
+/// [`auto_tone`] without the measuring: the picture is taken as evenly lit already, and its middle
+/// tone moves to where it should be. Looks at one pixel at a time, so it also runs where only a
+/// part of the picture is at hand.
+pub fn middle_tone(img: &Image, p: &Params, _: &Ctx) -> Image {
+    let strength = p.f("strength").clamp(0.0, 1.0);
+    let middle = p.f("middle").clamp(0.1, 0.9);
+    let gamma = (middle.ln() / ORDINARY_MIDDLE.ln()).clamp(0.45, 1.9);
+    map(img, |c| {
+        let mut o = c;
+        let l = luma(c).clamp(1e-4, 1.0);
+        let k = fast::pow(l, gamma) / l;
+        for i in 0..3 {
+            let by_level = fast::pow(c[i].clamp(1e-5, 1.0), gamma);
+            let v = 0.5 * c[i] * k + 0.5 * by_level;
+            o[i] = mix(c[i], shoulder(v.max(0.0)), strength);
+        }
+        o
+    })
+}
+
 /// How film answers light: a soft toe and shoulder, and colour made of dye, so richer colours turn
 /// deeper instead of brighter.
 pub fn film_response(img: &Image, p: &Params, _: &Ctx) -> Image {
@@ -592,6 +615,38 @@ pub fn night_sky(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     })
 }
 
+/// A picture of something that changes only slowly from place to place: `f(x, y)` (canvas pixels)
+/// is worked out every `step` pixels, on a lattice fixed to the canvas so every band of a picture
+/// finds the same points, and drawn evenly between them.
+fn slow_field(img: &Image, ctx: &Ctx, step: i64, f: impl Fn(f64, f64) -> [f32; 3] + Sync + Send) -> Image {
+    let step = step.max(1);
+    let (w, h) = (img.width, img.height);
+    let (x0, y0) = (ctx.ax(0), ctx.ay(0));
+    let (gx, gy) = (x0.div_euclid(step), y0.div_euclid(step));
+    let gw = ((x0 + w as i64).div_euclid(step) - gx + 2) as usize;
+    let gh = ((y0 + h as i64).div_euclid(step) - gy + 2) as usize;
+    let points = par::build(gw, gh, [0.0f32; 3], |j, row| {
+        for (i, o) in row.iter_mut().enumerate() {
+            *o = f(((gx + i as i64) * step) as f64 + 0.5, ((gy + j as i64) * step) as f64 + 0.5);
+        }
+    });
+    let data = par::build(w, h, [0.0f32, 0.0, 0.0, 1.0], |y, row| {
+        let ay = y0 + y as i64;
+        let j = (ay.div_euclid(step) - gy) as usize;
+        let ty = ay.rem_euclid(step) as f32 / step as f32;
+        let (top, bottom) = (&points[j * gw..(j + 1) * gw], &points[(j + 1) * gw..(j + 2) * gw]);
+        for (x, o) in row.iter_mut().enumerate() {
+            let ax = x0 + x as i64;
+            let i = (ax.div_euclid(step) - gx) as usize;
+            let tx = ax.rem_euclid(step) as f32 / step as f32;
+            for k in 0..3 {
+                o[k] = mix(mix(top[i][k], top[i + 1][k], tx), mix(bottom[i][k], bottom[i + 1][k], tx), ty);
+            }
+        }
+    });
+    img.with_data(data)
+}
+
 /// Soft pools of four colours melting into each other, for washes of coloured light.
 pub fn aura(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let cols = [p.color("c1"), p.color("c2"), p.color("c3"), p.color("c4")].map(|c| c.map(to_linear));
@@ -600,7 +655,6 @@ pub fn aura(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let seed = p.int("seed") as u64 ^ ctx.seed;
     let (cw, ch) = (ctx.canvas[0], ctx.canvas[1]);
     let short = cw.min(ch).max(1.0);
-    let c2 = *ctx;
     let warp = noise::FbmNoise::new(2, seed ^ 0x51);
     let spots: Vec<[f64; 2]> = (0..8)
         .map(|i| {
@@ -608,8 +662,10 @@ pub fn aura(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             [(r(1) - 0.5) * 1.5 * cw / short, (r(2) - 0.5) * 1.5 * ch / short]
         })
         .collect();
-    gen_xy(img, move |x, y| {
-        let (nx, ny) = ((c2.ax(x) as f64 + 0.5 - cw * 0.5) / short, (c2.ay(y) as f64 + 0.5 - ch * 0.5) / short);
+    // The pools are a good part of the picture wide: a point every hundredth of that will do.
+    let step = (short * scale.min(1.0) * 0.01) as i64;
+    slow_field(img, ctx, step, move |ax, ay| {
+        let (nx, ny) = ((ax - cw * 0.5) / short, (ay - ch * 0.5) / short);
         let wx = nx + swirl * 0.8 * f64::from(warp.at(nx * 1.1, ny * 1.1));
         let wy = ny + swirl * 0.8 * f64::from(warp.at(nx * 1.1 + 21.0, ny * 1.1 - 7.0));
         let mut acc = [0.0f32; 3];
@@ -622,7 +678,7 @@ pub fn aura(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             }
             sum += k;
         }
-        [to_srgb(acc[0] / sum), to_srgb(acc[1] / sum), to_srgb(acc[2] / sum), 1.0]
+        [to_srgb(acc[0] / sum), to_srgb(acc[1] / sum), to_srgb(acc[2] / sum)]
     })
 }
 
@@ -727,9 +783,8 @@ pub fn print_wall(img: &Image, p: &Params, ctx: &Ctx) -> Image {
                 let mut f = rgb(c);
                 let (warm, lift, dull) = (r(5) * vary, r(6) * vary, (r(7) + 0.5) * vary);
                 let l = luma(c);
-                for k in 0..3 {
-                    f[k] = mix(f[k], l, dull * 0.35);
-                    f[k] = f[k] * (1.0 + lift * 0.45) + 0.05 * dull;
+                for v in &mut f {
+                    *v = mix(*v, l, dull * 0.35) * (1.0 + lift * 0.45) + 0.05 * dull;
                 }
                 f[0] *= 1.0 + warm * 0.30;
                 f[2] *= 1.0 - warm * 0.34;
@@ -888,7 +943,7 @@ pub fn date_stamp(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         let mut halo = 0.0f32;
         if glow > 0.0 {
             for i in 0..12 {
-                let (s, k) = (i as f32 * 0.5236).sin_cos();
+                let (s, k) = (i as f32 * std::f32::consts::FRAC_PI_6).sin_cos();
                 halo += cover(ax + k * size * 0.22, ay + s * size * 0.22, soft + 0.12)
                     + 0.6 * cover(ax + k * size * 0.5, ay + s * size * 0.5, soft + 0.2);
             }
@@ -897,4 +952,140 @@ pub fn date_stamp(img: &Image, p: &Params, ctx: &Ctx) -> Image {
         let k = a * 4.5 + halo * 1.5;
         if k <= 0.0 { c } else { add_light(c, colour.map(|v| v * k)) }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neodag::{Value, catalog};
+
+    fn with(op: &str, set: &[(&str, Value)]) -> Params {
+        let mut p = catalog().get(op).map(|s| Params::defaults(&s.params)).unwrap_or_default();
+        for (k, v) in set {
+            p.set(k, v.clone());
+        }
+        p
+    }
+
+    fn mean(img: &Image) -> f32 {
+        img.data.iter().map(|c| luma(*c)).sum::<f32>() / img.data.len() as f32
+    }
+
+    fn diff(a: &Image, b: &Image) -> f32 {
+        a.data.iter().zip(&b.data).map(|(a, b)| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>()).sum::<f32>() / a.data.len() as f32
+    }
+
+    fn options(op: &str, key: &str) -> Vec<String> {
+        let spec = catalog().get(op).and_then(|s| s.params.iter().find(|p| p.key == key)).expect("setting");
+        match &spec.kind {
+            neodag::ParamKind::Choice { options, .. } => options.clone(),
+            _ => panic!("{op}.{key} is not a choice"),
+        }
+    }
+
+    #[test]
+    fn auto_balance_brings_dim_and_bright_photos_together() {
+        let img = crate::sample::scene(120, 80);
+        let shade = |k: f32| img.with_data(img.data.iter().map(|c| [c[0] * k, c[1] * k, c[2] * k, c[3]]).collect());
+        let (dim, bright) = (shade(0.35), shade(1.0));
+        let p = with("auto_tone", &[]);
+        let level = |i: &Image| mean(&auto_tone(i, &p, &Ctx::full(i)));
+        let (before, after) = ((mean(&dim) - mean(&bright)).abs(), (level(&dim) - level(&bright)).abs());
+        assert!(after < 0.2 * before, "{before} apart before, {after} after");
+    }
+
+    #[test]
+    fn middle_tone_moves_the_middle_and_keeps_the_ends() {
+        let img = Image::from_pixels(3, 1, vec![[0.0, 0.0, 0.0, 1.0], [0.4, 0.4, 0.4, 1.0], [1.0, 1.0, 1.0, 1.0]]);
+        let at = |m: f64| middle_tone(&img, &with("middle_tone", &[("middle", Value::Num(m))]), &Ctx::full(&img)).data;
+        let (low, high) = (at(0.3), at(0.6));
+        assert!(low[1][0] < 0.4 && high[1][0] > 0.4, "{} {}", low[1][0], high[1][0]);
+        for o in [&low, &high] {
+            assert!(o[0][0] < 0.02 && o[2][0] > 0.95, "{o:?}");
+        }
+    }
+
+    #[test]
+    fn rays_only_add_light() {
+        let img = crate::sample::scene(120, 80);
+        let ctx = Ctx::full(&img);
+        let off = light_rays(&img, &with("light_rays", &[("intensity", Value::Num(0.0)), ("haze", Value::Num(0.0))]), &ctx);
+        assert!(diff(&img, &off) < 1e-3);
+        let on = light_rays(&img, &with("light_rays", &[]), &ctx);
+        assert!(on.data.iter().zip(&img.data).all(|(o, i)| luma(*o) >= luma(*i) - 0.01));
+        assert!(mean(&on) > mean(&img));
+    }
+
+    #[test]
+    fn every_cast_light_lights_some_of_the_picture_and_shades_the_rest() {
+        let img = Image::from_pixels(240, 160, vec![[0.5, 0.5, 0.5, 1.0]; 240 * 160]);
+        let ctx = Ctx::look(&img);
+        let mut seen: Vec<Image> = Vec::new();
+        for kind in options("cast_light", "kind") {
+            let out = cast_light(&img, &with("cast_light", &[("kind", Value::Text(kind.clone()))]), &ctx);
+            let l: Vec<f32> = out.data.iter().map(|c| luma(*c)).collect();
+            let share = |f: &dyn Fn(&f32) -> bool| l.iter().filter(|v| f(v)).count() as f32 / l.len() as f32;
+            assert!(share(&|v| *v > 0.51) > 0.03 && share(&|v| *v < 0.45) > 0.1, "{kind}: no light, or no shade");
+            assert!(seen.iter().all(|s| diff(s, &out) > 0.01), "{kind} is like another kind");
+            seen.push(out);
+        }
+    }
+
+    #[test]
+    fn more_particles_change_more_and_none_change_nothing() {
+        let img = crate::sample::scene(200, 140);
+        let ctx = Ctx::full(&img);
+        for kind in options("particles", "kind") {
+            let at = |n: f64| particles(&img, &with("particles", &[("kind", Value::Text(kind.clone())), ("amount", Value::Num(n))]), &ctx);
+            assert!(diff(&img, &at(0.0)) < 1e-4, "{kind}");
+            assert!(diff(&img, &at(0.8)) > diff(&img, &at(0.2)), "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_slow_field_looks_the_same_on_a_coarse_lattice_and_in_a_corner_of_the_canvas() {
+        let img = crate::sample::scene(300, 200);
+        let ctx = Ctx::full(&img);
+        let wave = |x: f64, y: f64| {
+            let v = |k: f64| (0.5 + 0.4 * ((x + k * y) / 90.0).sin()) as f32;
+            [v(0.3), v(0.7), v(-0.5)]
+        };
+        let (exact, coarse) = (slow_field(&img, &ctx, 1, wave), slow_field(&img, &ctx, 5, wave));
+        assert!(exact.data.iter().zip(&coarse.data).all(|(a, b)| (0..3).all(|k| (a[k] - b[k]).abs() < 0.004)));
+        let part = Image::from_pixels(50, 40, vec![[0.0; 4]; 2000]);
+        let there = slow_field(&part, &Ctx { origin: [123, 77], ..ctx }, 5, wave);
+        assert!((0..2000).all(|i| (0..3).all(|k| (there.data[i][k] - coarse.data[(77 + i / 50) * 300 + 123 + i % 50][k]).abs() < 1e-6)));
+    }
+
+    #[test]
+    fn a_wet_street_leaves_the_scene_above_it_dry() {
+        let img = crate::sample::scene(120, 100);
+        let out = wet_ground(&img, &with("wet_ground", &[("line", Value::Num(0.6))]), &Ctx::full(&img));
+        assert!(out.data[..120 * 58] == img.data[..120 * 58]);
+        assert!(out.data[120 * 70..] != img.data[120 * 70..]);
+    }
+
+    #[test]
+    fn a_date_stamp_is_small_and_in_its_corner() {
+        let img = Image::from_pixels(300, 200, vec![[0.3, 0.3, 0.3, 1.0]; 300 * 200]);
+        let out = date_stamp(&img, &with("date_stamp", &[]), &Ctx::look(&img));
+        let touched: Vec<usize> = (0..img.data.len()).filter(|i| diff_at(&img, &out, *i) > 0.1).collect();
+        assert!(!touched.is_empty() && touched.len() < img.data.len() / 10, "{} pixels", touched.len());
+        assert!(touched.iter().all(|i| i / 300 > 100), "the date sits at the bottom");
+    }
+
+    fn diff_at(a: &Image, b: &Image, i: usize) -> f32 {
+        (0..3).map(|k| (a.data[i][k] - b.data[i][k]).abs()).sum()
+    }
+
+    #[test]
+    fn collages_are_torn_anew_with_another_seed() {
+        let img = crate::sample::scene(160, 120);
+        let ctx = Ctx::full(&img);
+        for (op, f) in [("torn_strips", torn_strips as super::super::Kernel), ("print_wall", print_wall)] {
+            let at = |seed: f64| f(&img, &with(op, &[("seed", Value::Num(seed))]), &ctx);
+            assert!(at(1.0).data == at(1.0).data, "{op}");
+            assert!(diff(&at(1.0), &at(2.0)) > 0.005, "{op}");
+        }
+    }
 }

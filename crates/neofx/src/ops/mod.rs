@@ -56,6 +56,7 @@ pub const POINTWISE: &[&str] = &[
     "invert",
     "color_fill",
     "film_response",
+    "middle_tone",
 ];
 
 /// The kernel of an operation.
@@ -181,6 +182,7 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "watercolour" => paint::watercolour,
         // Light, air and paper
         "auto_tone" => scene::auto_tone,
+        "middle_tone" => scene::middle_tone,
         "film_response" => scene::film_response,
         "light_rays" => scene::light_rays,
         "prism_light" => scene::prism_light,

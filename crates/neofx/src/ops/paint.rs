@@ -672,7 +672,7 @@ fn stroke_rows(
     let bristles = (s.half / ctx.px(1.15).max(0.4)).clamp(2.0, 16.0);
     let lane = f64::from(r(1)) * 997.0;
     let hair = noise::ValueNoise::new(own);
-    let tooth = noise::ValueNoise::new(seed ^ 0x700_7);
+    let tooth = noise::ValueNoise::new(seed ^ 0x7007);
     let grain = f64::from(ctx.px(1.5).max(0.8));
     let load = 0.75 + 0.5 * r(2);
     let (dir_x, dir_y) = {
@@ -700,8 +700,8 @@ fn stroke_rows(
                     if r2 > 1.0 {
                         // The thread's shadow on what lies below.
                         let dark = 0.22 * (1.0 - smoothstep(1.0, 2.4, r2));
-                        for k in 0..3 {
-                            o[k] *= 1.0 - dark;
+                        for v in o.iter_mut().take(3) {
+                            *v *= 1.0 - dark;
                         }
                         continue;
                     }
@@ -955,5 +955,110 @@ impl Drops {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neodag::{Value, catalog};
+
+    fn with(op: &str, set: &[(&str, Value)]) -> Params {
+        let mut p = catalog().get(op).map(|s| Params::defaults(&s.params)).unwrap_or_default();
+        for (k, v) in set {
+            p.set(k, v.clone());
+        }
+        p
+    }
+
+    fn flat(c: [f32; 3]) -> Image {
+        Image::from_pixels(96, 64, vec![[c[0], c[1], c[2], 1.0]; 96 * 64])
+    }
+
+    fn mean(img: &Image) -> [f32; 3] {
+        let n = img.data.len() as f32;
+        [0, 1, 2].map(|k| img.data.iter().map(|c| c[k]).sum::<f32>() / n)
+    }
+
+    /// How much neighbours differ: fine detail.
+    fn detail(img: &Image) -> f32 {
+        let w = img.width;
+        let d = |i: usize| (luma(img.data[i]) - luma(img.data[i + 1])).abs();
+        (0..img.data.len()).filter(|i| i % w + 1 < w).map(d).sum::<f32>() / img.data.len() as f32
+    }
+
+    #[test]
+    fn every_medium_paints_the_picture_it_is_given() {
+        let img = crate::sample::scene(240, 160);
+        let ctx = Ctx::full(&img);
+        let spec = catalog().get("brushwork").expect("spec");
+        let neodag::ParamKind::Choice { options, .. } = &spec.params.iter().find(|p| p.key == "medium").expect("medium").kind else {
+            panic!("medium is a choice")
+        };
+        let mut seen: Vec<Image> = Vec::new();
+        for m in options {
+            let p = with("brushwork", &[("medium", Value::Text(m.clone())), ("size", Value::Num(12.0))]);
+            let out = brushwork(&img, &p, &ctx);
+            let (a, b) = (mean(&img), mean(&out));
+            assert!((0..3).all(|k| (a[k] - b[k]).abs() < 0.2), "{m} repaints the picture in other colours: {a:?} {b:?}");
+            assert!(out.data == brushwork(&img, &p, &ctx).data, "{m} paints the same picture twice");
+            assert!(seen.iter().all(|s| s.data != out.data), "{m} looks like another medium");
+            seen.push(out);
+        }
+    }
+
+    #[test]
+    fn a_bigger_brush_leaves_less_detail() {
+        let img = crate::sample::scene(240, 160);
+        let ctx = Ctx::full(&img);
+        let at = |size: f64| {
+            let p = with("brushwork", &[("size", Value::Num(size)), ("relief", Value::Num(0.0)), ("detail", Value::Num(0.0))]);
+            detail(&brushwork(&img, &p, &ctx))
+        };
+        assert!(at(40.0) < at(8.0));
+    }
+
+    #[test]
+    fn lines_follow_edges_and_leave_empty_paper_empty() {
+        let p = with("line_art", &[("blacks", Value::Num(0.0))]);
+        let empty = flat([0.6, 0.6, 0.6]);
+        let paper = line_art(&empty, &p, &Ctx::full(&empty));
+        assert!(paper.data.iter().all(|c| (luma(*c) - luma(paper.data[0])).abs() < 0.02), "lines on an empty sheet");
+        let mut two = flat([0.85, 0.85, 0.85]);
+        for (i, c) in two.data.iter_mut().enumerate() {
+            if i % 96 < 48 {
+                *c = [0.15, 0.15, 0.15, 1.0];
+            }
+        }
+        let out = line_art(&two, &p, &Ctx::full(&two));
+        let row = |x: usize| luma(out.data[32 * 96 + x]);
+        let at_edge = (42..54).map(row).fold(1.0f32, f32::min);
+        assert!(at_edge < row(90) - 0.3, "no line along the edge: {at_edge} against {}", row(90));
+    }
+
+    #[test]
+    fn smoothing_flattens_texture_but_keeps_edges() {
+        let mut img = flat([0.0; 3]);
+        for (i, c) in img.data.iter_mut().enumerate() {
+            let (x, y) = (i % 96, i / 96);
+            let v = if x < 48 { 0.2 } else { 0.8 } + if (x + y) % 2 == 0 { 0.04 } else { -0.04 };
+            *c = [v, v, v, 1.0];
+        }
+        let out = smooth_paint(&img, &with("smooth_paint", &[]), &Ctx::full(&img));
+        assert!(detail(&out) < 0.5 * detail(&img), "{} {}", detail(&out), detail(&img));
+        let row = |x: usize| luma(out.data[32 * 96 + x]);
+        assert!(row(56) - row(40) > 0.5, "the edge went soft");
+    }
+
+    #[test]
+    fn a_watercolour_stops_short_of_the_sheet_and_never_paints_white() {
+        let img = crate::sample::scene(240, 160);
+        let ctx = Ctx::full(&img);
+        let p = with("watercolour", &[("margin", Value::Num(0.12)), ("splatter", Value::Num(0.0))]);
+        let out = watercolour(&img, &p, &ctx);
+        assert!(luma(out.data[0]) > 0.85, "the corner is bare paper: {:?}", out.data[0]);
+        let white = flat([1.0; 3]);
+        let left = watercolour(&white, &with("watercolour", &[("splatter", Value::Num(0.0))]), &Ctx::full(&white));
+        assert!(mean(&left).iter().all(|v| *v > 0.85), "highlights stay paper: {:?}", mean(&left));
     }
 }

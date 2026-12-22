@@ -1005,7 +1005,12 @@ fn reset_edge(g: &mut Graph, parent: &str, edge: EdgeId, depth: usize) -> Result
         }
         let v = was.and_then(|b| b.eval(&base_macros, &Params::defaults(&base_macros))).and_then(|v| spec.coerce(&v).ok());
         match now {
-            Some(Binding::Link(l)) => Some(rerange(l, pn.settings(), &values, spec, &v.unwrap_or_else(|| spec.default_value()))),
+            Some(link @ Binding::Link(l)) => {
+                let goal = v.unwrap_or_else(|| spec.default_value());
+                // A colour cannot be re-ranged, so its control lets go of it only where it has to.
+                let there = link.eval(pn.settings(), &values).and_then(|v| spec.coerce(&v).ok()) == Some(goal.clone());
+                Some(if there { link.clone() } else { rerange(l, pn.settings(), &values, spec, &goal) })
+            }
             _ => v.map(Binding::Const),
         }
     };
@@ -1278,7 +1283,7 @@ mod tests {
             for (k, v) in &a.values.0 {
                 match (v.as_f64(), b.values.0.get(k).and_then(Value::as_f64)) {
                     (Some(x), Some(y)) => assert!((x - y).abs() < 1e-5, "{} {k}: {x} {y}", a.name()),
-                    _ => assert_eq!(Some(v), b.values.0.get(k)),
+                    _ => assert_eq!(Some(v), b.values.0.get(k), "{} {k}", a.name()),
                 }
             }
         }

@@ -444,7 +444,8 @@ fn check(args: &Args) -> Result<(), String> {
     let summary: Vec<String> = by_level.iter().map(|(l, n)| format!("{n} {}", level_name(*l))).collect();
     let looks = g.nodes().filter(|n| neodag::stock::is_preset(n)).count();
     say!("valid NeoDAG: {}; {looks} finished looks", summary.join(", "));
-    let frame: Vec<&str> = g.nodes().filter(|n| !n.is_genesis() && g.needs_full_frame(&n.id)).map(|n| n.id.as_str()).collect();
+    let needs_all = |id: &str| g.unmeasured(id).as_ref().unwrap_or(&g).needs_full_frame(id);
+    let frame: Vec<&str> = g.nodes().filter(|n| !n.is_genesis() && needs_all(&n.id)).map(|n| n.id.as_str()).collect();
     if !frame.is_empty() {
         say!("{} nodes need the whole frame and cannot become PhotoCraft plug-ins: {}", frame.len(), frame.join(", "));
     }

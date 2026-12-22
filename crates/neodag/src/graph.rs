@@ -968,6 +968,31 @@ impl Graph {
         count.into_iter().max_by_key(|(c, n)| (*n, std::cmp::Reverse(*c))).map(|(c, _)| c)
     }
 
+    /// `root` for a host that only hands over bands of the picture: each *Auto Balance* in it, which
+    /// measures the whole picture first, becomes a *Middle Tone*, which aims for the same middle tone
+    /// and takes the picture as evenly lit already. `None` when nothing in `root` measures.
+    pub fn unmeasured(&self, root: &str) -> Option<Graph> {
+        const MEASURES: &str = "g.auto_tone";
+        const TAKES_AS_IS: &str = "g.middle_tone";
+        let kept: BTreeSet<&str> = self.nodes.get(TAKES_AS_IS)?.settings().iter().map(|s| s.key.as_str()).collect();
+        let mut inside = self.descendants(root);
+        if !inside.contains(MEASURES) {
+            return None;
+        }
+        inside.insert(root.to_owned());
+        // The two start from different middle tones, so one left at its default is written down.
+        let middle = self.nodes.get(MEASURES)?.settings().iter().find(|s| s.key == "middle")?.default_value();
+        let mut g = self.clone();
+        for id in &inside {
+            for e in g.node_mut(id).and_then(Node::inputs_mut).into_iter().flatten().filter(|e| e.source == MEASURES) {
+                TAKES_AS_IS.clone_into(&mut e.source);
+                e.values.retain(|k, _| kept.contains(k.as_str()));
+                e.values.entry("middle".to_owned()).or_insert_with(|| Binding::Const(middle.clone()));
+            }
+        }
+        Some(g)
+    }
+
     /// Whether any operation inside needs the whole frame.
     pub fn needs_full_frame(&self, id: &str) -> bool {
         self.genesis_ops(id).iter().filter_map(|op| catalog().get(op)).any(|s| s.full_frame)
@@ -1176,6 +1201,18 @@ mod tests {
             i.push(Edge::to("g.white_balance").link("temperature", "strength", 0.0, 0.8));
         }
         n
+    }
+
+    #[test]
+    fn a_graph_for_bands_measures_nothing_and_keeps_every_control() {
+        let g = crate::stock::graph().expect("stock");
+        let root = "l.cyber_neon";
+        assert!(g.genesis_ops(root).contains("auto_tone"));
+        let b = g.unmeasured(root).expect("a graph without measuring");
+        b.validate().expect("valid");
+        assert!(!b.genesis_ops(root).contains("auto_tone") && b.genesis_ops(root).contains("middle_tone"));
+        assert_eq!(b.node(root), g.node(root), "only the measuring step changes");
+        assert!(b.unmeasured(root).is_none() && g.unmeasured("g.blur").is_none());
     }
 
     #[test]
