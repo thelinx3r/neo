@@ -181,7 +181,7 @@ fn late_summer() -> Vec<Reply> {
     vec![Scripted::calls(&[(
         "apply",
         json!({"title": "Late summer", "why": "Low sun and a little haze",
-            "changes": [{"do": "add", "use": "m.warm", "as": "sun"}, {"do": "add", "use": "m.mist", "as": "haze"}],
+            "changes": [{"do": "add", "use": "m.warm", "as": "sun"}, {"do": "add", "use": "m.fog", "as": "haze"}],
             "panel": {"title": "Late summer", "dials": [
                 {"name": "Sun warmth", "start": 0.6, "moves": [{"block": "sun", "setting": "opacity", "from": 0, "to": 1}]},
                 {"name": "Haze", "start": 0.3, "moves": [{"block": "haze", "setting": "opacity", "from": 0, "to": 1}]}],
@@ -210,18 +210,18 @@ fn directions() -> Vec<Reply> {
 fn a_wish_becomes_controls_and_its_undo_leaves_later_work_alone() {
     let mut a = agent(blank());
     a.ask("make it feel like late summer", late_summer());
-    assert_eq!(a.blocks(), ["Warm", "Mist Filter"]);
+    assert_eq!(a.blocks(), ["Warm", "Fog"]);
     assert_eq!(a.h.state().document().look_name(), "Late summer");
     assert!((a.strength("Warm") - 0.6).abs() < 1e-6);
     assert_eq!(a.versions(), 2, "one step on the timeline");
     // The card has its controls; a named place moves both of them, as one step.
     click(&mut a.h, "Morning");
-    assert!((a.strength("Warm") - 0.2).abs() < 1e-6 && (a.strength("Mist Filter") - 0.8).abs() < 1e-6);
+    assert!((a.strength("Warm") - 0.2).abs() < 1e-6 && (a.strength("Fog") - 0.8).abs() < 1e-6);
     assert_eq!(a.versions(), 3);
     // Something by hand on top, then the change alone is taken back, and put on again.
     let vignette = json!([{"do": "add", "use": "m.vignette"}]);
     a.ask("darker edges", vec![Scripted::calls(&[("apply", json!({"title": "Dark edges", "why": "", "changes": vignette}))])]);
-    assert_eq!(a.blocks(), ["Warm", "Mist Filter", "Dark Vignette"]);
+    assert_eq!(a.blocks(), ["Warm", "Fog", "Dark Vignette"]);
     click(&mut a.h, "Take back “Late summer” and nothing else");
     assert_eq!(a.blocks(), ["Dark Vignette"]);
     assert!(!a.change("Late summer").on);
@@ -229,7 +229,7 @@ fn a_wish_becomes_controls_and_its_undo_leaves_later_work_alone() {
     click(&mut a.h, "Put Back");
     let mut all = a.blocks();
     all.sort();
-    assert_eq!(all, ["Dark Vignette", "Mist Filter", "Warm"]);
+    assert_eq!(all, ["Dark Vignette", "Fog", "Warm"]);
     assert!((a.strength("Warm") - 0.2).abs() < 1e-6, "as it was when it was taken back");
 }
 

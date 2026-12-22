@@ -1,17 +1,22 @@
 //! The look as text: every block with its handle, its settings, and what it does to the picture.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use neodag::project::{self, LOOK, LOOSE, VIA};
-use neodag::{BlendMode, EdgeId, Graph, MaskSource, Mode, Value, controls};
+use neodag::{Binding, BlendMode, EdgeId, Graph, MaskSource, Mode, Node, Value, controls};
 
+use crate::measure::Touch;
 use crate::menu;
+
+/// What each block of the look, by its path id, does to the picture it gets.
+pub type Touches = BTreeMap<EdgeId, Touch>;
 
 /// Most lines an outline takes.
 const MAX_LINES: usize = 90;
 
 /// The whole look: its controls, then its blocks in the order they run.
-pub fn look(g: &Graph) -> String {
+pub fn look(g: &Graph, touches: &Touches) -> String {
     let Some(look) = g.node(LOOK) else { return "There is no look yet.".into() };
     let mut out = format!("Look \"{}\"", look.name);
     if let Some(base) = project::origin(g) {
@@ -35,7 +40,7 @@ pub fn look(g: &Graph) -> String {
     }
     let mut lines = 0;
     for e in look.inputs() {
-        block(g, &[e.id], 0, &mut lines, &mut out);
+        block(g, &[e.id], 0, touches.get(&e.id), &mut lines, &mut out);
     }
     if let Some(loose) = g.node(LOOSE).filter(|n| !n.inputs().is_empty()) {
         let _ = writeln!(out, "({} more blocks are put aside and change nothing)", loose.inputs().len());
@@ -46,14 +51,16 @@ pub fn look(g: &Graph) -> String {
 /// One block and what is inside it, with everything that can be set.
 pub fn closer(g: &Graph, path: &[EdgeId]) -> Option<String> {
     if path.is_empty() {
-        return Some(look(g));
+        return Some(look(g, &Touches::new()));
     }
     let mut out = String::new();
-    block(g, path, 0, &mut 0, &mut out);
+    block(g, path, 0, None, &mut 0, &mut out);
     let p = project::locate(g, path)?;
-    let inner = project::wrapped_effect(g, p.node);
-    for node in std::iter::once(p.node).chain(inner.map(|(_, n)| n)) {
-        for s in node.settings().iter().filter(|s| !s.key.starts_with(VIA)) {
+    for s in p.node.settings().iter().filter(|s| !s.key.starts_with(VIA)) {
+        let _ = writeln!(out, "  can set {}", menu::setting_line(s));
+    }
+    if let Some((e, inner)) = project::wrapped_effect(g, p.node) {
+        for s in inner.settings().iter().filter(|s| is_free(p.node, e, &s.key)) {
             let _ = writeln!(out, "  can set {}", menu::setting_line(s));
         }
     }
@@ -83,7 +90,15 @@ fn plain(v: &Value) -> String {
     }
 }
 
-fn block(g: &Graph, path: &[EdgeId], depth: usize, lines: &mut usize, out: &mut String) {
+/// Whether a setting of the effect inside `block` is worth telling: not one that the block's own
+/// setting of that name hides, nor one that another of the block's settings moves.
+fn is_free(block: &Node, inner: &neodag::Edge, key: &str) -> bool {
+    let shadowed = || block.settings().iter().any(|s| s.key == key);
+    let moved = || matches!(inner.values.get(key), Some(Binding::Link(l)) if !l.macro_key.starts_with(VIA));
+    !key.starts_with(VIA) && !shadowed() && !moved()
+}
+
+fn block(g: &Graph, path: &[EdgeId], depth: usize, touch: Option<&Touch>, lines: &mut usize, out: &mut String) {
     let Some(p) = project::locate(g, path) else { return };
     if *lines >= MAX_LINES {
         if *lines == MAX_LINES {
@@ -102,9 +117,17 @@ fn block(g: &Graph, path: &[EdgeId], depth: usize, lines: &mut usize, out: &mut 
     if !p.edge.enabled {
         out.push_str(" OFF");
     }
+    if let Some(t) = touch {
+        let _ = write!(out, " ({})", t.line());
+    }
+    let follows = |path: &[EdgeId], key: Option<&str>| {
+        controls::trace(g, path, key)
+            .and_then(|l| g.node(LOOK)?.settings().iter().find(|m| m.key == l.macro_key).map(|m| format!(" (follows \"{}\")", m.name)))
+    };
     let mut facts: Vec<String> = Vec::new();
-    if p.strength < 0.995 {
-        facts.push(format!("opacity {}", short(f64::from(p.strength))));
+    let by = follows(path, None);
+    if p.strength < 0.995 || by.is_some() {
+        facts.push(format!("opacity {}{}", short(f64::from(p.strength)), by.unwrap_or_default()));
     }
     if p.edge.blend != BlendMode::Normal {
         facts.push(format!("blend {}", p.edge.blend.label().to_ascii_lowercase()));
@@ -123,21 +146,20 @@ fn block(g: &Graph, path: &[EdgeId], depth: usize, lines: &mut usize, out: &mut 
             None => format!("only the {}", if m.invert { "background" } else { "subject" }),
         });
     }
-    let mut set = |path: &[EdgeId]| {
+    let mut set = |path: &[EdgeId], told: &dyn Fn(&str) -> bool| {
         let Some(p) = project::locate(g, path) else { return };
-        for s in p.node.settings().iter().filter(|s| !s.key.starts_with(VIA)) {
+        for s in p.node.settings().iter().filter(|s| told(&s.key)) {
             let Some(v) = p.values.0.get(&s.key) else { continue };
-            let by = controls::trace(g, path, Some(&s.key))
-                .and_then(|l| g.node(LOOK)?.settings().iter().find(|m| m.key == l.macro_key).map(|m| format!(" (follows \"{}\")", m.name)));
+            let by = follows(path, Some(&s.key));
             // Inside a group only what was chosen matters; the rest are defaults.
             if depth == 0 || by.is_some() || p.edge.values.contains_key(&s.key) {
                 facts.push(format!("{} {}{}", s.key, plain(v), by.unwrap_or_default()));
             }
         }
     };
-    set(path);
+    set(path, &|k| !k.starts_with(VIA));
     if let Some((e, _)) = project::wrapped_effect(g, p.node) {
-        set(&[path, &[e.id]].concat());
+        set(&[path, &[e.id]].concat(), &|k| is_free(p.node, e, k));
     }
     if !facts.is_empty() {
         let _ = write!(out, ": {}", facts.join(", "));
@@ -148,7 +170,7 @@ fn block(g: &Graph, path: &[EdgeId], depth: usize, lines: &mut usize, out: &mut 
     out.push('\n');
     if !single && depth < 3 {
         for e in p.node.inputs() {
-            block(g, &[path, &[e.id]].concat(), depth + 1, lines, out);
+            block(g, &[path, &[e.id]].concat(), depth + 1, None, lines, out);
         }
     }
 }

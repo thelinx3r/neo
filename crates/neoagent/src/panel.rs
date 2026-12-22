@@ -126,10 +126,26 @@ impl Plan {
         Ok(Some(Self { title: words(v.get("title"), 40), controls: dials, pad, stops }))
     }
 
+    /// Puts every control where the settings it moves stand in `g` now, so that adding the panel
+    /// leaves the picture as it is (as far as its moves agree on a place).
+    pub fn settle(&mut self, g: &Graph, names: &Names) {
+        for c in &mut self.controls {
+            let places: Vec<f64> = c.moves.iter().filter_map(|m| place(g, names, m)).collect();
+            if !places.is_empty() {
+                c.start = places.iter().sum::<f64>() / places.len() as f64;
+            }
+        }
+    }
+
     /// Adds the panel's controls to the look in `g`. Nothing changes unless all of them work.
     pub fn build(&self, g: &mut Graph, names: &Names) -> Result<Panel, String> {
         let mut next = g.clone();
         let mut out = Panel { title: self.title.clone(), ..Panel::default() };
+        let busy = |g: &Graph| -> Vec<String> {
+            let all = g.node(LOOK).map_or(&[][..], |n| n.settings()).iter().map(|m| m.key.clone());
+            all.filter(|k| !controls::targets(g, k).is_empty()).collect()
+        };
+        let before = busy(&next);
         for c in &self.controls {
             let mut spec = ParamSpec::number("dial", &c.name, 0.0, 1.0, c.start).in_group(&self.title);
             if c.ends.iter().all(|e| !e.is_empty()) {
@@ -140,6 +156,11 @@ impl Plan {
                 attach(&mut next, names, &key, m).map_err(|e| format!("dial \"{}\": {e}", c.name))?;
             }
             out.dials.push(Dial { key, name: c.name.clone(), ends: c.ends.clone(), start: c.start });
+        }
+        // Controls whose settings have all gone over to the new ones would do nothing any more.
+        let after = busy(&next);
+        for key in before.iter().filter(|k| !after.contains(k)) {
+            controls::remove(&mut next, key).map_err(|e| e.to_string())?;
         }
         let at = |name: &str| out.dials.iter().position(|d| d.name.eq_ignore_ascii_case(name.trim()));
         let pad = self.pad.as_ref().and_then(|(x, y)| Some([at(x)?, at(y)?]).filter(|[x, y]| x != y));
@@ -158,35 +179,82 @@ impl Plan {
     }
 }
 
-fn attach(g: &mut Graph, names: &Names, key: &str, m: &Move) -> Result<(), String> {
+/// The setting a move is about: the path to it, and what it takes. An empty path means one of the
+/// look's own controls.
+fn moved(g: &Graph, names: &Names, m: &Move) -> Result<(Vec<EdgeId>, ParamSpec), String> {
     let path = change::find(g, names, &m.block)?;
-    if path.is_empty() {
-        return Err("a dial moves settings of blocks, not of the look itself".into());
+    let node = project::node_at(g, &path).ok_or("that block is gone")?;
+    if m.setting.eq_ignore_ascii_case(OPACITY) {
+        if path.is_empty() {
+            return Err("a dial cannot move the opacity of the whole look: move that of its blocks".into());
+        }
+        return Ok((path, controls::strength_spec("")));
     }
-    if g.edge(LOOK, path[0]).is_none() {
+    // A single effect in a block of its own: its settings are the block's.
+    let inner = project::wrapped_effect(g, node).map(|(e, n)| ([path.as_slice(), &[e.id]].concat(), n));
+    match (change::setting(node, &m.setting), inner) {
+        (Ok(s), _) => Ok((path, s.clone())),
+        (Err(e), Some((at, effect))) => Ok((at, change::setting(effect, &m.setting).map_err(|_| e)?.clone())),
+        (Err(e), None) => Err(e),
+    }
+}
+
+/// Where a dial would have to stand for the setting to keep the value it has.
+fn place(g: &Graph, names: &Names, m: &Move) -> Option<f64> {
+    let (path, spec) = moved(g, names, m).ok()?;
+    let setting = (!m.setting.eq_ignore_ascii_case(OPACITY)).then_some(spec.key.as_str());
+    let now = project::value_at(g, &path, setting)?.as_f64()?;
+    let far = m.to - m.from;
+    (far.abs() > 1e-9).then(|| ((now - m.from) / far).clamp(0.0, 1.0))
+}
+
+fn attach(g: &mut Graph, names: &Names, key: &str, m: &Move) -> Result<(), String> {
+    let (path, spec) = moved(g, names, m)?;
+    let (lo, hi) = spec.range().ok_or_else(|| format!("{} is not a number, so a dial cannot move it", spec.name))?;
+    let Some(first) = path.first() else { return take_over(g, key, m, &spec) };
+    if g.edge(LOOK, *first).is_none() {
         return Err(format!("{} is not connected to the look", m.block));
     }
-    let node = project::node_at(g, &path).ok_or("that block is gone")?.clone();
-    let strength = m.setting.eq_ignore_ascii_case(OPACITY);
-    let (path, spec) = if strength {
-        (path, controls::strength_spec(""))
-    } else {
-        // A single effect in a block of its own: its settings are the block's.
-        let inner = project::wrapped_effect(g, &node).map(|(e, n)| ([path.as_slice(), &[e.id]].concat(), n.clone()));
-        match (change::setting(&node, &m.setting), inner) {
-            (Ok(s), _) => (path, s.clone()),
-            (Err(e), Some((at, effect))) => (at, change::setting(&effect, &m.setting).map_err(|_| e)?.clone()),
-            (Err(e), None) => return Err(e),
-        }
-    };
-    let (lo, hi) = spec.range().ok_or_else(|| format!("{} is not a number, so a dial cannot move it", spec.name))?;
-    let setting = (!strength).then_some(spec.key.as_str());
+    let setting = (!m.setting.eq_ignore_ascii_case(OPACITY)).then_some(spec.key.as_str());
     let link = Link { macro_key: key.to_owned(), from: m.from.clamp(lo, hi), to: m.to.clamp(lo, hi), curve: Curve::Linear };
     if (link.from - link.to).abs() < 1e-9 {
         return Err(format!("{} of {} goes from {} to {}, which moves nothing", spec.key, m.block, m.from, m.to));
     }
     controls::detach(g, &path, setting).map_err(|e| e.to_string())?;
     controls::thread(g, &path, setting, Binding::Link(link)).map_err(|e| e.to_string())
+}
+
+/// Makes everything that follows the look's own control `old` follow the dial instead, as if the
+/// dial moved that control from one of its ends to the other.
+fn take_over(g: &mut Graph, key: &str, m: &Move, old: &ParamSpec) -> Result<(), String> {
+    if old.key == key {
+        return Err("a dial cannot move itself".into());
+    }
+    let (Some(a), Some(b)) = (old.to_unit(m.from), old.to_unit(m.to)) else {
+        return Err(format!("{} is not a number, so a dial cannot move it", old.name));
+    };
+    if (a - b).abs() < 1e-9 {
+        return Err(format!("{} goes from {} to {}, which moves nothing", old.key, m.from, m.to));
+    }
+    let targets = controls::targets(g, &old.key);
+    if targets.is_empty() {
+        return Err(format!("nothing follows \"{}\", or another dial of this panel has taken it over", old.name));
+    }
+    for t in targets {
+        // Where the setting stands at a place of the old control.
+        let at = |x: f64| match t.link.curve {
+            Curve::Direct => old.from_unit(x).unwrap_or(x),
+            c => t.link.from + (t.link.to - t.link.from) * c.apply(x),
+        };
+        // Over its whole way the old curve still holds; over a part of it a straight line is close.
+        let whole = a.min(b) < 1e-9 && a.max(b) > 1.0 - 1e-9 && a < b;
+        let curve = if whole && t.link.curve != Curve::Direct { t.link.curve } else { Curve::Linear };
+        let link = Link { macro_key: key.to_owned(), from: at(a), to: at(b), curve };
+        let setting = t.setting.as_deref();
+        controls::detach(g, &t.path, setting).map_err(|e| e.to_string())?;
+        controls::thread(g, &t.path, setting, Binding::Link(link)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// The blocks a control of the look moves, outermost first and each once.
@@ -241,6 +309,39 @@ mod tests {
         Command::BlockValue { path: vec![], setting: Some("sun_warmth".into()), value: Some(Value::Num(1.0)) }.apply(&mut g).expect("set");
         assert!((amount(&g) - 0.8).abs() < 1e-9);
         assert_eq!(moved_by(&g, "sun_warmth").len(), 2);
+    }
+
+    #[test]
+    fn a_dial_can_take_over_a_control_the_look_has() {
+        let mut g = neodag::stock::graph().expect("stock");
+        Command::LookOpen { id: "l.dark_cocoa".into() }.apply(&mut g).expect("open");
+        let looks = |g: &Graph| g.node(LOOK).expect("look").settings().iter().map(|m| m.key.clone()).collect::<Vec<_>>();
+        let (key, moves) = looks(&g)
+            .into_iter()
+            .map(|k| (k.clone(), controls::targets(&g, &k)))
+            .find(|(k, t)| t.len() > 1 && change::setting(g.node(LOOK).expect("look"), k).is_ok_and(|s| s.range() == Some((0.0, 1.0))))
+            .expect("a control that moves several settings");
+        let mut there = g.clone();
+        Command::BlockValue { path: vec![], setting: Some(key.clone()), value: Some(Value::Num(0.2)) }.apply(&mut there).expect("set");
+        let dial = |block: &str, setting: &str| json!({"name": "Evening", "start": 0, "moves": [{"block": block, "setting": setting, "from": 0.2, "to": 0.9}]});
+        let mut plan = Plan::read(Some(&json!({"title": "Evening", "dials": [dial("look", &key)]}))).expect("read").expect("some");
+        let mut built = g.clone();
+        let panel = plan.build(&mut built, &Names::new()).expect("build");
+        built.validate().expect("valid");
+        assert!(!looks(&built).contains(&key), "the old control would do nothing, so it goes");
+        assert_eq!(controls::targets(&built, &panel.dials[0].key).len(), moves.len());
+        for t in &moves {
+            let value = |g: &Graph| project::value_at(g, &t.path, t.setting.as_deref()).and_then(|v| v.as_f64()).expect("a number");
+            assert!((value(&built) - value(&there)).abs() < 1e-6, "{:?}", t.setting);
+        }
+        // Settled, it stands where the old control stood, and the look stays as it is.
+        plan.settle(&g, &Names::new());
+        let now = project::value_at(&g, &[], Some(&key)).and_then(|v| v.as_f64()).expect("a number");
+        assert!((plan.controls[0].start - (now - 0.2) / 0.7).abs() < 1e-6, "{}", plan.controls[0].start);
+        // One control cannot follow two dials.
+        let twice = json!({"title": "x", "dials": [dial("look", &key), dial("look", &key)]});
+        let twice = Plan::read(Some(&twice)).expect("read").expect("some");
+        assert!(twice.build(&mut g.clone(), &Names::new()).unwrap_err().contains("another dial"));
     }
 
     #[test]

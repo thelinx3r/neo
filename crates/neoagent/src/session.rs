@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use neodag::project::{self, LOOK, OUT};
-use neodag::{Command, EdgeId, Graph, Params, controls, diff};
+use neodag::{Command, EdgeId, Graph, Params, Value, controls, diff};
 use neofx::{Ctx, Image, Renderer};
 use serde_json::Value as Json;
 
@@ -18,10 +18,10 @@ use crate::brief;
 use crate::cards::{Answer, Card, Change, Choice, Kind, Options, Version};
 use crate::change::{self, Names, Reasons, Step};
 use crate::cost::{Price, Usage};
-use crate::measure::{self, Readings};
+use crate::measure::{self, Readings, Touch};
 use crate::menu;
 use crate::model::{Call, Failure, Heard, Item, Model, Part};
-use crate::outline;
+use crate::outline::{self, Touches};
 use crate::panel::{Panel, Plan};
 use crate::picture::{self, DRAFT_SIDE, PHOTO_SIDE};
 use crate::tools;
@@ -32,6 +32,8 @@ const ROUNDS: usize = 12;
 const FINISH_BY: usize = 3;
 /// Most drafts kept.
 const DRAFTS: usize = 24;
+/// Most blocks of a look whose own effect is measured.
+const MEASURED: usize = 40;
 /// Most library items tried out at once.
 const TRIES: usize = 16;
 /// Providers keep a conversation ready for about this long; afterwards a long one is dear to
@@ -111,7 +113,12 @@ struct Draft {
     panel: Option<Panel>,
     image: Arc<Image>,
     readings: Readings,
+    /// What each of its blocks does.
+    touches: Touches,
     fresh: bool,
+    /// The answer of the model that made it, counted over the conversation. The model sees the
+    /// draft only after that.
+    made: usize,
 }
 
 /// What a call came to.
@@ -143,6 +150,10 @@ pub struct Session {
     last: Instant,
     read: u64,
     earlier: Vec<String>,
+    /// How many answers the model has given.
+    answers: usize,
+    /// Whether it was told to finish.
+    late: bool,
 }
 
 impl Default for Session {
@@ -193,6 +204,8 @@ impl Session {
             last: Instant::now(),
             read: 0,
             earlier: Vec::new(),
+            answers: 0,
+            late: false,
         }
     }
 
@@ -256,7 +269,9 @@ impl Session {
                 }
                 !stop.load(Ordering::Acquire)
             };
+            self.late = round > ROUNDS - FINISH_BY;
             let reply = model.send(std::mem::take(&mut items), &mut hear)?;
+            self.answers += 1;
             usage += reply.usage;
             self.read = reply.usage.read() + reply.usage.output;
             tell(Event::Spent(reply.usage));
@@ -282,6 +297,10 @@ impl Session {
             }
             if let Some(card) = done {
                 self.pending = items;
+                if matches!(card, Card::Change(_)) {
+                    // What it knows of the look is out of date, even if the person takes this back.
+                    self.seen = None;
+                }
                 return Ok(Outcome { card, usage });
             }
             if reply.calls.is_empty() {
@@ -333,7 +352,7 @@ impl Session {
             image: Arc::clone(&d.image),
             fresh: d.fresh,
             panel: d.panel.clone(),
-            reasons: d.reasons.clone(),
+            reasons: working(d),
         };
         let was = self.render(&r.graph).unwrap_or_else(|_| Arc::clone(&self.small));
         let card = match (good.as_slice(), &r.wish) {
@@ -388,10 +407,14 @@ impl Session {
                 parts.push(photo(&r.photo, PHOTO_SIDE)?);
             }
             parts.push(Part::Text(brief::opening(r, &self.photo, &self.earlier)));
-            parts.push(Part::Text(brief::subject(&r.photo)));
+        }
+        if !self.open || outlined {
+            let shown = if r.show_photo { picture::outline(&r.photo) } else { None };
+            parts.push(Part::Text(brief::subject(&r.photo, shown.is_some())));
+            if let Some(img) = shown {
+                parts.push(photo(&img, picture::OUTLINE_SIDE)?);
+            }
             self.open = true;
-        } else if outlined {
-            parts.push(Part::Text(brief::subject(&r.photo)));
         }
         if self.seen.as_ref().is_none_or(|s| !s.same(base)) {
             let blank = r.graph.node(LOOK).is_none_or(|n| n.inputs().is_empty());
@@ -404,7 +427,8 @@ impl Session {
                 }
                 measure::read(&img, &self.small)
             };
-            parts.push(Part::Text(brief::look_now(&r.graph, &readings, &self.photo)));
+            let touches = if blank { Touches::new() } else { self.touches(&r.graph).map_err(Failure::Other)? };
+            parts.push(Part::Text(brief::look_now(&r.graph, &readings, &self.photo, &touches)));
             self.seen = Some(base.clone());
         }
         if let Some(reference) = &r.reference {
@@ -423,6 +447,39 @@ impl Session {
     fn render(&mut self, g: &Graph) -> Result<Arc<Image>, String> {
         let ctx = Ctx::look(&self.small);
         self.renderer.render(g, OUT, &Params::default(), &self.small, &ctx).map_err(|e| e.to_string())
+    }
+
+    /// What each block of the look in `g` does to the picture that reaches it. Every step was drawn
+    /// for the look itself already, so this costs little.
+    fn touches(&mut self, g: &Graph) -> Result<Touches, String> {
+        let mut out = Touches::new();
+        let mut before = measure::sample(&self.small);
+        for e in g.node(LOOK).map_or(&[][..], |n| n.inputs()).iter().take(MEASURED) {
+            let after = measure::sample(&*self.render(&project::until(g, &[e.id]))?);
+            if e.enabled
+                && let Some(t) = measure::touch(&before, &after)
+            {
+                out.insert(e.id, t);
+            }
+            before = after;
+        }
+        Ok(out)
+    }
+
+    /// What each dial does to the picture on its way from one end to the other.
+    fn reach(&mut self, d: &Draft) -> Result<Vec<(String, Touch)>, String> {
+        let mut out = Vec::new();
+        for dial in d.panel.iter().flat_map(|p| &p.dials) {
+            let mut end = |x: f64| {
+                let mut g = (*d.graph).clone();
+                let set = Command::BlockValue { path: Vec::new(), setting: Some(dial.key.clone()), value: Some(Value::Num(x)) };
+                set.apply(&mut g).map_err(|e| e.to_string())?;
+                self.render(&g).map(|i| measure::sample(&i))
+            };
+            let t = measure::touch(&end(0.0)?, &end(1.0)?).unwrap_or_default();
+            out.push((dial.name.clone(), t));
+        }
+        Ok(out)
     }
 
     fn carry_out(&mut self, call: &Call, r: &Request, base: &Version, tell: &mut dyn FnMut(Event)) -> Result<Did, String> {
@@ -458,7 +515,11 @@ impl Session {
                 let known: Vec<&str> = self.order.iter().map(String::as_str).collect();
                 Err(format!(
                     "there is no draft {from:?}; {}",
-                    if known.is_empty() { "none was made yet".into() } else { format!("there are {}", known.join(", ")) }
+                    if known.is_empty() {
+                        "none was made for this request yet, and those of earlier requests are gone".into()
+                    } else {
+                        format!("there are {}", known.join(", "))
+                    }
                 ))
             }
         }
@@ -566,7 +627,9 @@ impl Session {
     }
 
     /// Applies changes and a panel to a copy of `g`.
-    fn edit(&self, v: &Json, mut d: Draft) -> Result<Draft, String> {
+    ///
+    /// With `keep`, a panel is made to stand where the settings are, so the picture stays as it is.
+    fn edit(&self, v: &Json, mut d: Draft, keep: bool) -> Result<Draft, String> {
         let steps = match v.get("changes") {
             None | Some(Json::Null) => Vec::new(),
             Some(c) => Step::read_all(c)?,
@@ -577,10 +640,13 @@ impl Session {
         }
         let mut g = (*d.graph).clone();
         change::apply(&mut g, &steps, &mut d.names, &mut d.reasons)?;
-        if let Some(plan) = plan {
+        if let Some(mut plan) = plan {
             // A new panel takes the place of the draft's earlier one.
             for dial in d.panel.take().into_iter().flat_map(|p| p.dials) {
                 controls::remove(&mut g, &dial.key).map_err(|e| e.to_string())?;
+            }
+            if keep {
+                plan.settle(&g, &d.names);
             }
             let panel = plan.build(&mut g, &d.names).map_err(|e| format!("the panel could not be made, so nothing was changed: {e}"))?;
             d.panel = Some(panel);
@@ -600,12 +666,14 @@ impl Session {
             }
         }
         d.graph = Arc::new(g);
+        d.made = self.answers;
         Ok(d)
     }
 
     fn see(&mut self, mut d: Draft) -> Result<Draft, String> {
         d.image = self.render(&d.graph)?;
         d.readings = measure::read(&d.image, &self.small);
+        d.touches = self.touches(&d.graph)?;
         Ok(d)
     }
 
@@ -617,7 +685,9 @@ impl Session {
             panel: None,
             image: Arc::clone(&self.small),
             readings: self.photo.clone(),
+            touches: Touches::new(),
             fresh,
+            made: 0,
         }
     }
 
@@ -641,15 +711,28 @@ impl Session {
                 Err(_) => return Err(format!("{e}. \"from\" can also be photo, look, or the id of a library item")),
             },
         };
-        let d = self.edit(v, start)?;
+        let mut d = self.edit(v, start, false)?;
+        d.made = self.answers;
         let d = self.see(d)?;
         tell(Event::Drafted(name.clone(), Arc::clone(&d.image)));
         let mut text = format!("Draft \"{name}\": {}", d.readings.against(&self.photo));
         if d.readings.is_broken() {
             text.push_str(" There is next to nothing left of the picture; this cannot be shown as it is.");
         }
+        if !d.fresh && r.graph.node(LOOK).is_some_and(|n| !n.inputs().is_empty()) {
+            let was = self.render(&r.graph)?;
+            text.push_str(&format!(" Change from the look as it is now {:.0}%.", measure::apart(&d.image, &was) * 100.0));
+        }
+        for (id, _) in d.touches.iter().filter(|(_, t)| t.is_nothing()) {
+            let name = project::locate(&d.graph, &[*id]).map(|p| p.name().to_owned()).unwrap_or_default();
+            text.push_str(&format!(" Careful: #{id} {name} changes nothing anyone can see; make it work or take it out."));
+        }
+        for (name, t) in self.reach(&d)? {
+            let weak = if t.is_weak() { ": too little for a dial, so move more or stronger settings, or leave it out" } else { "" };
+            text.push_str(&format!(" From end to end the dial \"{name}\" {}{weak}.", t.line()));
+        }
         text.push('\n');
-        text.push_str(&outline::look(&d.graph));
+        text.push_str(&outline::look(&d.graph, &d.touches));
         for (n, id) in &d.names {
             text.push_str(&format!("\"{n}\" is #{id}. "));
         }
@@ -680,6 +763,7 @@ impl Session {
         let list = v.get("options").and_then(Json::as_array).ok_or("\"options\" must be a list of 2 or 3")?;
         let mut choices: Vec<Choice> = Vec::new();
         let mut pictures: Vec<(String, Arc<Image>)> = Vec::new();
+        let mut unseen: Vec<String> = Vec::new();
         for o in list.iter().take(3) {
             let name = o.get("draft").and_then(change::text).ok_or("every option needs a \"draft\"")?;
             let (graph, d) = self.source(&name, r)?;
@@ -691,6 +775,9 @@ impl Session {
             }
             if let Some((other, _)) = pictures.iter().find(|(_, p)| measure::apart(p, &d.image) < least) {
                 return Err(format!("the drafts {other:?} and {name:?} look nearly the same; make them clearly different, then show them"));
+            }
+            if d.made == self.answers && !self.late {
+                unseen.push(format!("{name:?}"));
             }
             pictures.push((name.clone(), Arc::clone(&d.image)));
             let title = words(o, "title", 32);
@@ -710,11 +797,14 @@ impl Session {
                 image: Arc::clone(&d.image),
                 fresh: d.fresh,
                 panel: d.panel.clone(),
-                reasons: d.reasons.clone(),
+                reasons: working(d),
             });
         }
         if choices.len() < 2 {
             return Err("there must be 2 or 3 options".into());
+        }
+        if !unseen.is_empty() {
+            return Err(not_seen(&unseen.join(" and "), "show"));
         }
         let was = self.render(&r.graph)?;
         Ok(Card::Options(Options { kind, title: words(v, "title", 80), base: base.clone(), was, choices, next: next(v) }))
@@ -722,11 +812,21 @@ impl Session {
 
     fn apply(&mut self, v: &Json, r: &Request, base: &Version) -> Result<Card, String> {
         let from = v.get("draft").and_then(change::text);
-        let start = match &from {
-            Some(name) => self.source(name, r)?.1.cloned().unwrap_or_else(|| self.blank(Arc::clone(&r.graph), false)),
-            None => self.blank(Arc::clone(&r.graph), false),
+        let draft = match &from {
+            Some(name) => self.source(name, r)?.1.cloned(),
+            None => None,
         };
-        let d = self.edit(v, start)?;
+        if let (Some(name), Some(d)) = (&from, &draft)
+            && d.made == self.answers
+            && !self.late
+        {
+            return Err(not_seen(&format!("{name:?}"), "apply"));
+        }
+        // A draft that gets only dials now is to stay as the model saw it.
+        let more = v.get("changes").and_then(Json::as_array).is_some_and(|c| !c.is_empty());
+        let drafted = draft.as_ref().filter(|_| !more && v.get("panel").is_some_and(|p| !p.is_null())).map(|d| Arc::clone(&d.image));
+        let start = draft.unwrap_or_else(|| self.blank(Arc::clone(&r.graph), false));
+        let d = self.edit(v, start, drafted.is_some())?;
         let after = Version(Arc::clone(&d.graph));
         if after.same(base) {
             return Err("this changes nothing: give \"changes\", or the name of a draft".into());
@@ -741,6 +841,27 @@ impl Session {
                 "this changes the settings but nothing anyone can see, so it was not applied. Go further, or change something else.".into(),
             );
         }
+        if !self.late {
+            if let Some(drafted) = drafted {
+                let off = measure::apart(&d.image, &drafted);
+                if off > 0.04 {
+                    return Err(format!(
+                        "with these dials at their starts the picture is {:.0}% off the draft you saw, so it was not applied. Give each move ends \
+                         between which the setting's value in the draft lies, at the same place for all moves of a dial.",
+                        off * 100.0
+                    ));
+                }
+            }
+            let weak: Vec<String> = self.reach(&d)?.into_iter().filter(|(_, t)| t.is_weak()).map(|(n, _)| format!("\"{n}\"")).collect();
+            if !weak.is_empty() {
+                return Err(format!(
+                    "from one end to the other {} would hardly change the picture, so it was not applied. Move more or stronger settings, or leave \
+                     that dial out.",
+                    weak.join(" and ")
+                ));
+            }
+        }
+        let reasons = working(&d);
         let (title, why) = (words(v, "title", 48), words(v, "why", 160));
         Ok(Card::Change(Box::new(Change {
             title: if title.is_empty() { "Changed the look".into() } else { title },
@@ -751,11 +872,24 @@ impl Session {
             was,
             image: d.image,
             fresh: d.fresh,
-            reasons: d.reasons,
+            reasons,
             panel: d.panel,
             next: next(v),
         })))
     }
+}
+
+/// What the model said about its blocks, without those that turned out to do nothing.
+fn working(d: &Draft) -> Reasons {
+    let idle = |id: &EdgeId| d.touches.get(id).is_some_and(Touch::is_nothing);
+    d.reasons.iter().filter(|(id, _)| !idle(id)).map(|(id, why)| (*id, why.clone())).collect()
+}
+
+fn not_seen(drafts: &str, tool: &str) -> String {
+    format!(
+        "you asked for this before you could see {drafts}. The picture is in this message: look at it as the person will. If it is right, call \
+         {tool} again; if not, put it right first."
+    )
 }
 
 fn answer(v: &Json, r: &Request) -> Result<Card, String> {

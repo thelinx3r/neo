@@ -303,7 +303,7 @@ fn late_summer(_: &Studio) -> Vec<Reply> {
                     {"setting": "center_x", "value": 0.86}, {"setting": "center_y", "value": -0.12}, {"setting": "length", "value": 0.75},
                     {"setting": "threshold", "value": 0.55}, {"setting": "streaks", "value": 0.7}, {"setting": "tint", "value": "#ffcc7a"}],
                     "why": "Sun through the leaves, from the upper right"},
-                {"do": "add", "use": "m.mist", "as": "haze", "why": "Warm air between you and the bird"},
+                {"do": "add", "use": "m.fog", "as": "haze", "why": "Warm air between you and the bird"},
                 {"do": "add", "use": "m.leak_warm", "as": "leak", "opacity": 0.4, "why": "A little light gets into the camera"},
                 {"do": "add", "use": "m.grain_fine", "as": "grain", "opacity": 0.8, "why": "Grain like film left in the sun"}],
             "panel": {"title": "Late summer", "dials": [

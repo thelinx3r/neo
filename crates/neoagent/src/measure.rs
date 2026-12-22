@@ -78,8 +78,98 @@ pub fn apart(a: &Image, b: &Image) -> f32 {
     distance(&a, &b)
 }
 
+/// How far apart two colors look; a hundredth or two can just be told.
+fn far(x: &[f32; 3], y: &[f32; 3]) -> f32 {
+    ((x[0] - y[0]).powi(2) + 4.0 * ((x[1] - y[1]).powi(2) + (x[2] - y[2]).powi(2))).sqrt()
+}
+
+/// Pixels picked from all over a picture. They are picked, not averaged, so grain and fine lines
+/// count for what they are.
+#[derive(Clone, Debug)]
+pub struct Sample {
+    size: (usize, usize),
+    data: Vec<[f32; 3]>,
+}
+
+pub fn sample(img: &Image) -> Sample {
+    let step = (img.width.max(img.height) / 320).max(1);
+    let mut data = Vec::new();
+    for y in (0..img.height).step_by(step) {
+        data.extend((0..img.width).step_by(step).map(|x| rgb_to_oklab(img.data[y * img.width + x])));
+    }
+    Sample { size: (img.width, img.height), data }
+}
+
+/// What a step does to a picture: how much, where, and which way.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Touch {
+    /// How different the picture looks, 0 to 1, measured as [`Readings::change`] is.
+    pub change: f32,
+    /// The share of the picture that looks different at all.
+    pub share: f32,
+    /// The share that looks plainly different, such as where a glint or a speck of dust sits.
+    pub plain: f32,
+    /// How much lighter, warmer and more colorful it is.
+    pub light: f32,
+    pub warmth: f32,
+    pub colour: f32,
+}
+
+/// Compares a picture before and after a step; `None` when they are not of one size.
+pub fn touch(before: &Sample, after: &Sample) -> Option<Touch> {
+    if before.size != after.size || before.data.is_empty() {
+        return None;
+    }
+    let n = before.data.len() as f32;
+    let mut t = Touch::default();
+    for (a, b) in before.data.iter().zip(&after.data) {
+        let d = far(a, b);
+        t.change += d * 2.0;
+        t.share += f32::from(d > 0.015);
+        t.plain += f32::from(d > 0.1);
+        t.light += b[0] - a[0];
+        t.warmth += b[2] - a[2] + 0.5 * (b[1] - a[1]);
+        t.colour += b[1].hypot(b[2]) - a[1].hypot(a[2]);
+    }
+    let change = (t.change / n).min(1.0);
+    Some(Touch { change, share: t.share / n, plain: t.plain / n, light: t.light / n, warmth: t.warmth / n, colour: t.colour / n })
+}
+
+impl Touch {
+    /// Whether nobody could see it.
+    pub fn is_nothing(&self) -> bool {
+        self.share < 0.0005
+    }
+
+    /// Whether it is too little for a dial of its own: faint all over, and plain nowhere.
+    pub fn is_weak(&self) -> bool {
+        self.change < 0.012 && self.plain < 0.002
+    }
+
+    /// What it does in a few words, such as "changes 12%, darker, warmer".
+    pub fn line(&self) -> String {
+        if self.is_nothing() {
+            return "changes NOTHING anyone can see".into();
+        }
+        let few = |x: f32| if x < 0.01 { "under 1%".to_owned() } else { percent(x) };
+        let mut out = format!("changes {}", few(self.change));
+        if self.share < 0.5 {
+            let _ = write!(out, " in {} of the picture", few(self.share));
+        }
+        for (x, least, up, down) in [
+            (self.light, 0.015, "lighter", "darker"),
+            (self.warmth, 0.008, "warmer", "cooler"),
+            (self.colour, 0.008, "more color", "less color"),
+        ] {
+            if x.abs() > least {
+                let _ = write!(out, ", {}", if x > 0.0 { up } else { down });
+            }
+        }
+        out
+    }
+}
+
 fn distance(a: &Labs, b: &Labs) -> f32 {
-    let far = |x: &[f32; 3], y: &[f32; 3]| ((x[0] - y[0]).powi(2) + 4.0 * ((x[1] - y[1]).powi(2) + (x[2] - y[2]).powi(2))).sqrt();
     (a.data.iter().zip(&b.data).map(|(x, y)| far(x, y)).sum::<f32>() / a.data.len().max(1) as f32 * 2.0).min(1.0)
 }
 
@@ -239,5 +329,33 @@ mod tests {
         let r = read(&warm, &photo);
         assert!(r.warmth > own.warmth && r.kept > 0.7, "{r:?}");
         assert!(r.warnings(&own).is_empty(), "{:?}", r.warnings(&own));
+    }
+
+    #[test]
+    fn a_touch_says_how_much_where_and_which_way() {
+        let photo = neofx::sample::scene(320, 200);
+        let was = sample(&photo);
+        let own = touch(&was, &was).expect("one size");
+        assert!(own.is_nothing() && own.line().contains("NOTHING"), "{own:?}");
+        let mut dark = photo.clone();
+        for p in dark.data.iter_mut().take(320 * 20) {
+            *p = [p[0] * 0.3, p[1] * 0.3, p[2] * 0.3, p[3]];
+        }
+        let t = touch(&was, &sample(&dark)).expect("one size");
+        assert!(t.share > 0.05 && t.share < 0.12 && t.light < 0.0, "{t:?}");
+        assert!(t.line().contains("of the picture"), "{}", t.line());
+        assert!(touch(&was, &sample(&neofx::sample::scene(100, 100))).is_none());
+        // A few bright glints are worth a dial; a veil that can hardly be told is not.
+        let with = |f: &dyn Fn(usize, f32) -> f32| {
+            let mut img = photo.clone();
+            for (i, p) in img.data.iter_mut().enumerate() {
+                *p = [f(i, p[0]), f(i, p[1]), f(i, p[2]), p[3]];
+            }
+            touch(&was, &sample(&img)).expect("one size")
+        };
+        let glints = with(&|i, v| if i % 200 == 0 { 1.0 - v.round() } else { v });
+        let veil = with(&|_, v| v * 1.004);
+        assert!(glints.change < 0.012 && !glints.is_weak(), "{glints:?}");
+        assert!(veil.is_weak(), "{veil:?}");
     }
 }

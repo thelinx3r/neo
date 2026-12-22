@@ -46,7 +46,7 @@ fn changes() -> Json {
             "opacity": {"type": "number", "description": "how much of the block shows, 0 to 1"},
             "blend": {"type": "string", "enum": change::blend_names(), "description": "how it is laid over what comes before it"},
             "where": object(&["by"], json!({
-                "by": {"type": "string", "enum": change::area_names(), "description": "subject: only what the photo is of; background: only what is behind it; or from..to of brightness (0 black, 1 white), colorfulness (0 gray, 1 vivid) or distance (0 the center of the frame, 1 its corners)"},
+                "by": {"type": "string", "enum": change::area_names(), "description": "subject: only what the photo is of; background: only what is behind it; or from..to of brightness (0 black, 1 white), colorfulness (0 gray, 1 vivid) or distance (0 the center of the frame, 1 its corners), measured on the picture as it reaches this block"},
                 "from": {"type": "number", "description": "0 to 1; not for subject and background"},
                 "to": {"type": "number", "description": "0 to 1; not for subject and background"},
                 "soft": {"type": "number", "description": "how soft the border is, 0 to 0.5"},
@@ -70,9 +70,9 @@ fn panel() -> Json {
                 "name": text("what a person would call it, 1 to 3 words, such as Sun warmth"),
                 "low": text("its lowest end in 1 or 2 words"),
                 "high": text("its highest end in 1 or 2 words"),
-                "start": {"type": "number", "description": "where it stands now, 0 to 1"},
+                "start": {"type": "number", "description": "where it stands now, 0 to 1: the settings it moves take the values they have there"},
                 "moves": list(object(&["block", "setting", "from", "to"], json!({
-                    "block": text("a block's handle or \"as\" name"),
+                    "block": text("a block's handle or \"as\" name, or \"look\" for a control the look already has, which the dial then takes the place of"),
                     "setting": text("one of its number settings, or opacity"),
                     "from": {"type": "number", "description": "the setting's value when the dial is at 0"},
                     "to": {"type": "number", "description": "the setting's value when the dial is at 1"}
@@ -117,7 +117,7 @@ pub fn all() -> Vec<Tool> {
         },
         Tool {
             name: DRAFT,
-            about: "Makes or changes a draft nobody sees yet, and returns how it looks: the picture, readings, and an outline with the handle of every block. Call it several times in one turn to make several drafts at once.",
+            about: "Makes or changes a draft nobody sees yet, and returns how it looks: the picture, readings, and an outline with the handle of every block and how much each changes the picture. Call it several times in one turn to make several drafts at once.",
             input: object(
                 &["name", "from"],
                 json!({
@@ -130,7 +130,7 @@ pub fn all() -> Vec<Tool> {
         },
         Tool {
             name: SHOW,
-            about: "Shows 2 or 3 drafts to the person as live pictures of their photo to choose from. This ends your turn; what they choose becomes their look.",
+            about: "Shows 2 or 3 drafts, which you have looked at, to the person as live pictures of their photo to choose from. This ends your turn; what they choose becomes their look.",
             input: object(
                 &["kind", "options"],
                 json!({
@@ -154,7 +154,7 @@ pub fn all() -> Vec<Tool> {
                 json!({
                     "title": text("what changed, at most 5 words, such as Warmer evening light"),
                     "why": text("one sentence of at most 16 words: what it does for this photo"),
-                    "draft": text("the draft to use, when you made one"),
+                    "draft": text("the draft to use, when you made one and have looked at it"),
                     "changes": changes(),
                     "panel": panel(),
                     "next": next()
