@@ -184,6 +184,30 @@ fn the_start_screen_opens_a_preset_or_an_empty_look() {
 }
 
 #[test]
+fn the_first_look_starts_a_tour_that_never_comes_back_unasked() {
+    let folder = Folder::new("tour");
+    let opts = || Options { welcome: Some(true), home: Home::Folder(folder.0.clone()), ..Options::default() };
+    let mut h = studio(opts());
+    assert_eq!(h.state().tour_stop(), None, "it waits behind the start screen");
+    click(&mut h, "Start with Neon Noir");
+    assert_eq!(h.state().tour_stop(), Some(0));
+    // Every stop finds its part of the window, and nothing is locked meanwhile.
+    for stop in 1..6 {
+        click(&mut h, "Next");
+        assert_eq!(h.state().tour_stop(), Some(stop));
+    }
+    let look = h.state().document().look_rev();
+    press(&mut h, CTRL, egui::Key::Z);
+    assert_ne!(h.state().document().look_rev(), look);
+    click(&mut h, "Start Creating");
+    assert_eq!(h.state().tour_stop(), None);
+    eframe::App::on_exit(h.state_mut(), None);
+    let mut again = studio(opts());
+    click(&mut again, "Start with Neon Noir");
+    assert_eq!(again.state().tour_stop(), None);
+}
+
+#[test]
 fn a_look_saved_as_a_preset_shows_where_it_comes_from() {
     let mut h = with("l.cyber_neon", Workspace::Simple);
     let stock = h.state().document().library().node("l.cyber_neon").cloned();
@@ -400,6 +424,28 @@ fn a_look_grows_from_nothing_by_adding_blocks() {
     assert_eq!(blocks(h.state()).len(), 2);
     press(&mut h, CTRL, egui::Key::Z);
     assert_eq!(blocks(h.state()).len(), 1);
+}
+
+#[test]
+fn pointing_at_a_library_item_shows_what_a_click_would_do() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    scroll_to(&mut h, "Detective Noir");
+    let preset = rect(&h, Role::Button, "Detective Noir").center();
+    point_at(&mut h, preset);
+    assert_eq!(h.state().peek(), Some(&Peek::Item("l.detective_noir".into())), "a preset takes the place of the look");
+    h.get_by_role_and_label(Role::RadioButton, "Effects").click();
+    h.run_steps(4);
+    let effect = rect(&h, Role::Button, "Airy Highlights").center();
+    point_at(&mut h, effect);
+    assert!(matches!(h.state().peek(), Some(Peek::Adding(_))), "an effect joins the look");
+    // Once it is in, the picture shows the look itself, until the pointer goes to another item.
+    let before = blocks(h.state()).len();
+    click_at(&mut h, effect);
+    assert_eq!(blocks(h.state()).len(), before + 1);
+    assert_eq!(h.state().peek(), None);
+    let next = rect(&h, Role::Button, "Brighten").center();
+    point_at(&mut h, next);
+    assert!(matches!(h.state().peek(), Some(Peek::Adding(_))));
 }
 
 #[test]

@@ -20,6 +20,8 @@ pub struct ControlsState {
     /// The new control is scrolled to and marked.
     pub reveal: Option<String>,
     query: String,
+    /// The preset the list was last shown for: another one starts at the top.
+    shown: Option<String>,
 }
 
 /// More controls than this get a search field.
@@ -52,7 +54,13 @@ pub fn show(ui: &mut Ui, st: &mut ControlsState, view: &View<'_>, out: &mut Vec<
         st.query.clear();
     }
     let q = st.query.trim().to_lowercase();
-    egui::ScrollArea::vertical().id_salt("controls").auto_shrink([false; 2]).show(ui, |ui| {
+    let mut scroll = egui::ScrollArea::vertical().id_salt("controls").auto_shrink([false; 2]);
+    let from = view.doc.origin().map(|o| o.id.clone());
+    if st.shown != from {
+        st.shown = from;
+        scroll = scroll.vertical_scroll_offset(0.0);
+    }
+    scroll.show(ui, |ui| {
         if q.is_empty() {
             overall(ui, view, out);
         }
@@ -123,7 +131,10 @@ fn header(ui: &mut Ui, view: &View<'_>, out: &mut Vec<Intent>) {
         Some(o) if changed => trf("Made from {name}", &[("name", tr(&o.name))]),
         Some(_) => tr("Change anything: the preset itself stays as it is").to_owned(),
         None if blank => tr("Nothing in it yet").to_owned(),
-        None => tr("Made from scratch").to_owned(),
+        None => match neolab::blend::sides(view.doc.look()) {
+            Some(s) => trf("A mix of {a} and {b}", &[("a", tr(&s.names[0])), ("b", tr(&s.names[1]))]),
+            None => tr("Made from scratch").to_owned(),
+        },
     };
     // Always the same height: a slider must not move away from under the hand that first drags it.
     ui.horizontal(|ui| {

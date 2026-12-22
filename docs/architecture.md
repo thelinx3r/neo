@@ -3,11 +3,11 @@
 NeoSet is a Rust workspace of small crates with one direction of dependency:
 
 ```
-neodag ──► neofx
-   │          │
+neodag ──► neofx ──► neolab
+   │          │         │
    └──────────┴──► photocraft-neoset (WebAssembly plug-in, and its exporter)
-              │
-              ├──► neoset-studio (egui / eframe)
+              │         │
+              ├─────────┴──► neoset-studio (egui / eframe)
               └──► neoset (command line)
 ```
 
@@ -15,6 +15,7 @@ neodag ──► neofx
 |---|---|---|
 | `neodag` | serde | The graph model. No pixels: nodes, paths, settings, commands, files, stacks, and the look being worked on with its controls. |
 | `neofx` | neodag (rayon optional, image optional) | The kernels and the renderer. |
+| `neolab` | neodag, neofx (rayon optional) | Finding a look by eye: variations, blends of two looks, and a look taken apart step by step. No interface. |
 | `photocraft-neoset` | neodag, neofx (wasmi on native) | The PhotoCraft plug-in module and the exporter that makes and checks one for any node. |
 | `neoset-studio` | all of the above, eframe 0.37, egui_dock 0.22 | The editor. |
 | `neoset-cli` | all of the above | The command line. |
@@ -68,6 +69,25 @@ Hot paths avoid generic library maths: sRGB transfer uses 4096-entry tables, `po
 the PhotoCraft plug-in 2–4× cheaper inside the WebAssembly interpreter (see
 [PhotoCraft integration](photocraft.md)) and changes no picture by more than 1/255.
 
+## Finding a look by eye (`neolab`)
+
+Everything here works on whole looks (a project taken out of its library, `neodag::project::extract`) and on
+renders of the person's own picture. Nothing is learned or downloaded.
+
+- `sight.rs` describes a picture in a few numbers (tones, colours, texture, where things are), so two can be
+  compared. One unit is what two presets of the library usually differ by. `likeness` says whether the photo can
+  still be recognised, `palette` reads the colour a look gives to each tone.
+- `explore.rs` makes the grids. A `Survey` tries every preset on the photo once; the first grid is nine that suit
+  it and differ from each other. A grid around a look plans several times as many changes as it needs (settings
+  that were measured to matter, colours, blocks added, taken out or replaced, crossings with a preset), renders
+  them small, and keeps the clear ones that are as far from the look as asked and far from one another. A
+  `Trail` holds the grids so far and leans towards the kinds of change that were picked before.
+- `blend.rs` mixes two looks without fading one picture over another: the two are worked in sequence, and what a
+  look does to form travels apart from what it does to colour. The four ends of the pad are exact. A blend is an
+  ordinary look with the controls *Style* and *Colours*, so it can be moved at any time.
+- `playback.rs` takes a look apart. Each step is the look cut off after one block, so steps share what came
+  before in the renderer's cache. `words.rs` says what each does, `Impact` how much it changed.
+
 ## The studio (`apps/neoset-studio`)
 
 ```
@@ -77,6 +97,7 @@ the PhotoCraft plug-in 2–4× cheaper inside the WebAssembly interpreter (see
                                                       ├──► Previewer   (thread, newest job wins)
                                                       ├──► Thumbnailer (thread, what is in view first)
                                                       ├──► Meter       (thread, how much each block changes)
+                                                      ├──► Bench       (one per view that needs its own work)
                                                       └──► Task        (exports)
 ```
 
@@ -96,7 +117,7 @@ setting: its link is given a new range, and nothing else moves.
   shares its unchanged nodes with the others; versions form a tree, so going back and doing something else
   loses nothing. Changes to the same setting in quick succession are one step. Library changes have an undo
   list of their own, and undo takes the two in the order they happened.
-- `workspace.rs`: the views, the three workspaces and moving views about (`egui_dock`). Layouts are kept
+- `workspace.rs`: the views, the six workspaces and moving views about (`egui_dock`). Layouts are kept
   per workspace; a layout that cannot be read is replaced by the original one.
 - `panels/`: one file per view. Each draws from a `View` and returns `Intent`s; none of them owns the graph.
   `block_tools` draws the eye, the light and the strength bar wherever a block appears.
@@ -105,6 +126,9 @@ setting: its link is given a new range, and nothing else moves.
 - `jobs.rs`, `app/render.rs`: the workers and what they are asked for. The interface never waits; a worker
   keeps only the newest request, so dragging a slider renders the latest value, not a queue of old ones.
   Things pointed at are rendered after a short rest and kept, so looking again is immediate.
+- `bench.rs`: background work of a single view, such as the grids of Explore, the pad of Blend and the film of
+  Watch. Results come one by one, and a newer request stops the one before. Everything but the large picture
+  renders on processors of its own (`background`), so the picture under a slider never waits in line.
 - `samples.rs`: the pictures that come with the studio.
 - `actions.rs`, `theme.rs`, `icons.rs`, `i18n.rs`: the registry, the tokens, the icons (drawn as shapes) and
   the translations described above. `theme.rs` holds PhotoCraft's two Pro palettes (Dark, and Medium Gray)
@@ -117,11 +141,11 @@ setting: its link is given a new range, and nothing else moves.
   any view of the look). `drop_into` turns either into a command, wherever it lands.
 - `tests/studio.rs`: the studio driven through its widgets (with `egui_kittest`), as a person would:
   opening, selecting, the eye and the light, controls, dragging, wiring, the timeline, workspaces, saving
-  and opening again.
+  and opening again. `tests/find.rs` does the same for Explore, Blend and Watch.
 
 A `.neoset` project is the look with its timeline and the picture's place, as JSON; a `.neodag.json` file
 holds presets.
 
-`neoset-studio --screenshot out.png [--picture FILE] [--open PRESET] [--select BLOCK] [--workspace build]
+`neoset-studio --screenshot out.png [--picture FILE] [--open PRESET] [--blend PRESET] [--select BLOCK] [--workspace build]
 [--show timeline] [--compare] [--start-screen] [--brightness medium] [--size 1600x1000]` renders the window
 once everything has settled and quits; the pictures in this documentation are made that way.

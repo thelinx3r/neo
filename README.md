@@ -92,20 +92,43 @@ On Linux the studio needs the usual desktop libraries (X11 or Wayland, `libxkbco
 ![The start screen: “What will your picture become?”, with ten looks shown on a photo of a hornbill and four photos to choose from](docs/images/studio-start.jpg)
 
 **Start** with one of the photos that come with it or drop your own on the window, and pick a look. Or start
-from scratch and build one.
+from scratch and build one. The first time, a short tour shows you around the window; *Help > Show Me
+Around* brings it back.
 
 **Your look is yours.** Opening a preset makes a copy of it for your picture. Nothing you do changes the
 preset, and *Save as Preset…* keeps your version in the library under *Yours*, with the preset it came
 from written under it.
 
 The window is made of views. Drag a tab to move its view, **+** to bring another one there, and *Reset This
-Workspace* when you want the original order back. Three workspaces come ready:
+Workspace* when you want the original order back. Six workspaces come ready:
 
 | Workspace | For | Views |
 |---|---|---|
 | **Simple** | picking a look and adjusting it | Library, Picture, Controls, Inspector, Steps, Timeline |
-| **Build** | taking a look apart, or making one | the same with Nodes and Blocks |
+| **Explore** | finding a look by picking pictures | Explore, Picture, Controls, Inspector, Timeline |
+| **Blend** | mixing two looks | Library, Picture, Blend, Controls, Inspector, Timeline |
+| **Build** | taking a look apart, or making one | the same as Simple with Nodes and Blocks |
+| **Watch** | seeing how a look comes together | Watch, Picture, Inspector, Controls, Steps, Timeline |
 | **Overview** | the whole NeoDAG | Map, Picture, Inspector, Controls |
+
+Three of them need no knowledge of effects at all:
+
+- **Explore** shows nine versions of your picture. Click the best one, and eight more grow around it: other
+  settings, colours or effects, or a mix with another preset, each with a few words about what is different.
+  One slider says how far they may go. The strip below leads back to every grid before.
+- **Blend** mixes two looks on a pad. The pad is your own picture, and every point of it is mixed the way the
+  look will be when you drag the dot there: from the first look at the left to the second at the right, with
+  their colours swapped towards the top and the bottom. It starts at the best mix it finds.
+- **Watch** plays the look like a film. Block by block sweeps over the picture, with a plain sentence about
+  what it does and how much it changes. Stop anywhere, and that block is selected, ready to be changed.
+
+![The Explore workspace: nine variations of a photo of a hornbill in a grid, with the current look in the middle](docs/images/studio-explore.jpg)
+
+![The Blend workspace: a diamond-shaped pad painted with a photo that changes from one look to the other, and the mix on the large picture](docs/images/studio-blend.jpg)
+
+![The Watch workspace: a look half built, with the name of the step and what it does on the picture and every step in a strip below](docs/images/studio-watch.jpg)
+
+The other views:
 
 - **Library**: presets, blocks, effects and basics, each shown on your own picture. Point at one to try it,
   click a preset to open it, click anything else to add it to your look, or drag it exactly where you

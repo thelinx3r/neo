@@ -88,7 +88,7 @@ fn add_row(ui: &mut Ui, view: &View<'_>, empty: bool, landing: &mut Option<Landi
     let r = r.shrink2(vec2(2.0, 1.0));
     let ink = if resp.hovered() { t.text } else { t.text_dim };
     ui.painter().rect_stroke(r, t.radius, Stroke::new(1.0, if resp.hovered() { t.text_faint } else { t.field_border }), StrokeKind::Inside);
-    let text = if empty { tr("Click to add the first step, or drag one here from the Library") } else { tr("Add a step") };
+    let text = if empty { tr("Add the first step, or drag one here") } else { tr("Add a step") };
     let g = widgets::fit_text(ui, &format!("+  {text}"), FontId::proportional(12.0), ink, r.width() - 12.0);
     ui.painter().galley(r.center() - g.size() / 2.0, g, ink);
     if resp.clicked() {
@@ -181,7 +181,10 @@ fn step(
         let tip = if open {
             trf("Close {name}", &[("name", name)])
         } else {
-            trf("Open {name}: {n} steps inside", &[("name", name), ("n", &p.node.inputs().len().to_string())])
+            match p.node.inputs().len() {
+                1 => trf("Open {name}: 1 step inside", &[("name", name)]),
+                n => trf("Open {name}: {n} steps inside", &[("name", name), ("n", &n.to_string())]),
+            }
         };
         if icons::button_at(ui, id.with("open"), if open { Icon::Down } else { Icon::Right }, r, &tip, Weight::Normal).clicked()
             && !st.open.remove(&p.edge.id)
@@ -205,7 +208,11 @@ fn step(
     }
     if group {
         let how = if p.node.mode() == Mode::Mix { tr("side by side") } else { tr("in a row") };
-        sub.push(trf("{n} steps {how}", &[("n", &p.node.inputs().len().to_string()), ("how", how)]));
+        sub.push(match p.node.inputs().len() {
+            0 => tr("empty").to_owned(),
+            1 => tr("1 step").to_owned(),
+            n => trf("{n} steps {how}", &[("n", &n.to_string()), ("how", how)]),
+        });
     } else {
         sub.push(super::block_kind(view, p.node));
     }

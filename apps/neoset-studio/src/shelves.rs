@@ -97,7 +97,7 @@ pub fn shelf_order(name: &str) -> usize {
     if name == MORE {
         return 19;
     }
-    20 + Category::ALL.iter().position(|c| c.label() == name).unwrap_or(9)
+    20 + Category::ALL.iter().position(|c| c.label() == name).unwrap_or(Category::ALL.len())
 }
 
 /// Whether `n` matches every word of `query` (already in lower case) by name, tag, family or what

@@ -123,6 +123,10 @@ pub enum MaskSource {
     Saturation,
     /// Distance from the frame's centre (0 centre – 1 corner).
     Radial,
+    /// The picture's subject (1 on the subject – 0 behind it); inverted, the background. It
+    /// follows the subject's own edge, so `lo`, `hi` and `soft` do not apply; [`Mask::grow`] and
+    /// [`Mask::feather`] shape the edge instead.
+    Subject,
 }
 
 /// Limits a path to part of the image: where `source` lies in `lo..=hi`, with soft edges.
@@ -137,13 +141,38 @@ pub struct Mask {
     pub soft: f32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub invert: bool,
+    /// Moves the subject's edge outwards (or inwards, when negative), in length units.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub grow: f32,
+    /// Softens the subject's edge over this distance, in length units.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub feather: f32,
 }
 
 fn default_soft() -> f32 {
     0.1
 }
 
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
 impl Mask {
+    /// Limits a path to where `source` lies in `lo..=hi`, with edges `soft` wide.
+    pub const fn range(source: MaskSource, lo: f32, hi: f32, soft: f32) -> Self {
+        Self { source, lo, hi, soft, invert: false, grow: 0.0, feather: 0.0 }
+    }
+
+    /// Limits a path to the picture's subject.
+    pub const fn subject() -> Self {
+        Self { source: MaskSource::Subject, lo: 0.0, hi: 1.0, soft: 0.0, invert: false, grow: 0.0, feather: 0.0 }
+    }
+
+    /// Limits a path to everything but the subject.
+    pub const fn background() -> Self {
+        Self { invert: true, ..Self::subject() }
+    }
+
     /// How much of the path applies at a measured value `v` (0..=1). A range that starts at the
     /// very lowest value, or ends at the highest, has no soft edge there: "the shadows" include
     /// pure black.
@@ -995,7 +1024,31 @@ impl Graph {
 
     /// Whether any operation inside needs the whole frame.
     pub fn needs_full_frame(&self, id: &str) -> bool {
-        self.genesis_ops(id).iter().filter_map(|op| catalog().get(op)).any(|s| s.full_frame)
+        self.genesis_ops(id).iter().filter_map(|op| catalog().get(op)).any(|s| s.full_frame) || self.needs_subject(id)
+    }
+
+    /// Whether `id` works on the picture's subject: a cut-out effect is part of it, or a path that
+    /// applies to the subject or the background only. Whoever renders it finds the subject first.
+    pub fn needs_subject(&self, id: &str) -> bool {
+        // Only what is switched on counts: a muted block must not start a search.
+        let mut seen = BTreeSet::new();
+        let mut todo = vec![id];
+        while let Some(id) = todo.pop() {
+            let Some(node) = self.nodes.get(id) else { continue };
+            if !seen.insert(id) {
+                continue;
+            }
+            if node.spec().is_some_and(|s| s.category == Category::Cutout) {
+                return true;
+            }
+            for e in node.inputs().iter().filter(|e| e.enabled) {
+                if e.mask.is_some_and(|m| m.source == MaskSource::Subject) {
+                    return true;
+                }
+                todo.push(&e.source);
+            }
+        }
+        false
     }
 
     /// Checks every invariant: ids, existing sources, no cycles, known keys, valid macro links.
@@ -1138,7 +1191,7 @@ fn check_values(e: &Edge, settings: &[ParamSpec], parent_macros: &[ParamSpec]) -
         }
     }
     if let Some(m) = &e.mask
-        && !(m.lo.is_finite() && m.hi.is_finite() && m.soft.is_finite())
+        && ![m.lo, m.hi, m.soft, m.grow, m.feather].iter().all(|v| v.is_finite())
     {
         return Err(Error::Invalid("mask bounds must be numbers".into()));
     }

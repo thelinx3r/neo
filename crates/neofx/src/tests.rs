@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use neodag::{Params, Value, catalog};
+use neodag::{Category, Params, Value, catalog};
 
 use crate::image::{Ctx, Image};
 use crate::ops::kernel;
@@ -44,9 +44,11 @@ fn every_kernel_gives_finite_pixels_of_the_same_size_at_its_domain_corners() {
 fn every_default_genesis_node_visibly_changes_the_image() {
     // Large enough for sparse effects (dust specks, scratches) to land somewhere.
     let img = sample::scene(192, 128);
-    let ctx = Ctx::full(&img);
     for s in catalog().all() {
         let k = kernel(&s.op).expect("kernel");
+        // The cut-out effects work around a balloon of a few pixels, so their lengths have to be as
+        // small as the picture is.
+        let ctx = if s.category == Category::Cutout { Ctx::look(&img) } else { Ctx::full(&img) };
         let out = k(&img, &Params::defaults(&s.params), &ctx);
         let diff: f32 = out.data.iter().zip(&img.data).map(|(a, b)| (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>()).sum::<f32>()
             / img.data.len() as f32;
