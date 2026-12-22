@@ -386,7 +386,10 @@ impl AgentState {
             return;
         }
         if !f.provider.fits(&key) {
-            f.problem = Some(tr("This looks like a key for another service. Choose that service above, so the key is not sent to the wrong one.").to_owned());
+            f.problem = Some(
+                tr("This looks like a key for another service. Choose that service above, so the key is not sent to the wrong one.")
+                    .to_owned(),
+            );
             return;
         }
         if f.provider == Provider::Other && f.url.trim().is_empty() {
@@ -428,7 +431,8 @@ impl AgentState {
         let model = if typed.is_empty() { offers.first().map(|o| o.id.clone()) } else { Some(typed) };
         let Some(model) = model else {
             self.link = Link::None;
-            self.form.problem = Some(tr("The key works, but it cannot use any model yet. Look at its settings with the service.").to_owned());
+            self.form.problem =
+                Some(tr("The key works, but it cannot use any model yet. Look at its settings with the service.").to_owned());
             return None;
         };
         let key: String = self.form.key.chars().filter(|c| !c.is_whitespace()).collect();
@@ -566,6 +570,12 @@ impl AgentState {
         if self.news.len() > 2 * NEWS {
             self.news.remove(0);
         }
+    }
+
+    /// The same, in place of what was last told with this `start`.
+    pub fn tell_again(&mut self, start: &str, rest: &str) {
+        self.news.retain(|n| !n.starts_with(start));
+        self.tell(format!("{start} {rest}"));
     }
 
     /// The look is now as NeoAgent left it.

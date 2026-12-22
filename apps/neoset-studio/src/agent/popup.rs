@@ -22,16 +22,15 @@ pub fn show(ctx: &egui::Context, st: &mut AgentState, view: &View<'_>, out: &mut
     // Beside the pointer, and on the side with room.
     let x = if popup.at.x + WIDTH + 30.0 > screen.right() { popup.at.x - WIDTH - 40.0 } else { popup.at.x + 12.0 };
     let at = egui::pos2(x.max(screen.left()), popup.at.y - 20.0);
-    let area = egui::Area::new(egui::Id::unique("agent-popup"))
-        .order(egui::Order::Foreground)
-        .current_pos(at)
-        .constrain_to(screen)
-        .show(ctx, |ui| {
-            let frame = egui::Frame::new()
-                .fill(t.chrome)
-                .corner_radius(12)
-                .inner_margin(12.0)
-                .shadow(egui::Shadow { offset: [0, 10], blur: 36, spread: 0, color: Color32::from_black_alpha(150) });
+    let area = egui::Area::new(egui::Id::unique("agent-popup")).order(egui::Order::Foreground).current_pos(at).constrain_to(screen).show(
+        ctx,
+        |ui| {
+            let frame = egui::Frame::new().fill(t.chrome).corner_radius(12).inner_margin(12.0).shadow(egui::Shadow {
+                offset: [0, 10],
+                blur: 36,
+                spread: 0,
+                color: Color32::from_black_alpha(150),
+            });
             let r = frame.show(ui, |ui| {
                 ui.set_width(WIDTH - 24.0);
                 ui.spacing_mut().item_spacing = vec2(6.0, 7.0);
@@ -93,7 +92,8 @@ pub fn show(ctx: &egui::Context, st: &mut AgentState, view: &View<'_>, out: &mut
                 }
             });
             art::ring(ui.painter(), r.response.rect.shrink(0.5), 12.0, 1.0, 0.1, 0.9);
-        });
+        },
+    );
     let esc = !ctx.text_edit_focused() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
     // A press anywhere else puts it away, unless it is still at work.
     let press = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten());

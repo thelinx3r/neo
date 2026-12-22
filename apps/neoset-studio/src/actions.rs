@@ -43,6 +43,9 @@ pub enum Action {
     NewControl,
     Vary,
     Deselect,
+    // NeoAgent
+    AskAgent,
+    ThreeDirections,
     // Seeing
     ToggleCompare,
     FitView,
@@ -82,7 +85,7 @@ const fn key(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
 }
 
 impl Action {
-    pub const ALL: [Action; 59] = [
+    pub const ALL: [Action; 62] = [
         Action::NewLook,
         Action::Open,
         Action::SaveProject,
@@ -117,6 +120,8 @@ impl Action {
         Action::NewControl,
         Action::Vary,
         Action::Deselect,
+        Action::AskAgent,
+        Action::ThreeDirections,
         Action::ToggleCompare,
         Action::FitView,
         Action::ActualSize,
@@ -131,6 +136,7 @@ impl Action {
         Action::Show(Pane::Nodes),
         Action::Show(Pane::Timeline),
         Action::Show(Pane::Map),
+        Action::Show(Pane::Agent),
         Action::Switch(Workspace::Simple),
         Action::Switch(Workspace::Build),
         Action::Switch(Workspace::Overview),
@@ -277,7 +283,21 @@ impl Action {
                 "Show which parts of the picture the selected block changes",
                 key(CMD, Key::L),
             ),
+            Action::AskAgent => (
+                "neoset.studio.agent_ask",
+                "Ask NeoAgent…",
+                "Say what your picture should become, or what to change, in your own words",
+                key(CMD, Key::J),
+            ),
+            Action::ThreeDirections => (
+                "neoset.studio.agent_directions",
+                "Three Directions for This Photo",
+                "NeoAgent makes three quite different looks for your photo to choose from",
+                key(CMD_SHIFT, Key::J),
+            ),
             Action::TidyNodes => ("neoset.studio.nodes_tidy", "Tidy Up the Nodes", "Arrange the nodes neatly again", None),
+            // It has a key of its own, which puts the cursor into its box as well.
+            Action::Show(p @ Pane::Agent) => ("neoset.studio.view_agent", p.label(), p.explain(), None),
             Action::Show(p) => {
                 let (id, k) = match p {
                     Pane::Library => ("neoset.studio.view_library", Key::Num1),
@@ -288,7 +308,7 @@ impl Action {
                     Pane::Blocks => ("neoset.studio.view_blocks", Key::Num6),
                     Pane::Nodes => ("neoset.studio.view_nodes", Key::Num7),
                     Pane::Timeline => ("neoset.studio.view_timeline", Key::Num8),
-                    Pane::Map => ("neoset.studio.view_map", Key::Num9),
+                    Pane::Map | Pane::Agent => ("neoset.studio.view_map", Key::Num9),
                 };
                 (id, p.label(), p.explain(), key(CMD, k))
             }

@@ -9,6 +9,7 @@ use neodag::project::{LOOK, is_single, locate};
 
 use super::{Studio, Tone};
 use crate::actions::Action;
+use crate::agent::art;
 use crate::i18n::{tr, trf};
 use crate::icons::{self, Icon, Weight};
 use crate::panels::Intent;
@@ -49,6 +50,23 @@ pub(super) fn brand_mark(p: &egui::Painter, r: egui::Rect) {
     p.rect_filled(a.intersect(b), 1.0, Color32::WHITE);
 }
 
+/// The way to NeoAgent, in its colours.
+fn agent_button(ui: &mut egui::Ui, busy: bool, on: bool) -> egui::Response {
+    let t = tokens();
+    let g = ui.painter().layout_no_wrap("NeoAgent".to_owned(), theme::semibold(12.5), t.text);
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 38.0, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Ask NeoAgent")));
+    let k = if on || resp.hovered() || resp.has_focus() { 0.55 } else { 0.24 };
+    art::fill(ui.painter(), r, 12.0, |x| theme::fade(art::hue(x), k));
+    let turn = if busy { ui.input(|i| i.time) as f32 * 0.4 } else { 0.1 };
+    art::ring(ui.painter(), r.shrink(0.5), 12.0, 1.0, turn, 0.9);
+    art::star(ui, egui::pos2(r.left() + 15.0, r.center().y), 7.0, busy);
+    ui.painter().galley(egui::pos2(r.left() + 27.0, r.center().y - g.size().y / 2.0), g, t.text);
+    let info = Action::AskAgent.info();
+    let key = info.shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
+    resp.on_hover_text(format!("{} ({key})", tr(info.help)))
+}
+
 impl Studio {
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, out: &mut Vec<Intent>) {
         egui::MenuBar::new().ui(ui, |ui| {
@@ -87,6 +105,10 @@ impl Studio {
                 out.push(Intent::Act(Action::SavePreset));
             }
         });
+        let front = workspace::is_in_front(&self.layout, Pane::Agent);
+        if agent_button(ui, self.panels.agent.is_busy(), front).clicked() {
+            out.push(Intent::Act(Action::AskAgent));
+        }
         if ui.available_width() > 420.0 {
             let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
             let r = ui.add(
@@ -161,6 +183,9 @@ impl Studio {
             menu_item(ui, Action::Ungroup, block.as_ref().is_some_and(|p| !is_single(self.doc.graph(), p.node)), out);
             menu_item(ui, Action::ResetBlock, block.is_some(), out);
             menu_item(ui, Action::Delete, block.is_some(), out);
+            ui.separator();
+            menu_item(ui, Action::AskAgent, true, out);
+            menu_item(ui, Action::ThreeDirections, true, out);
             ui.separator();
             menu_item(ui, Action::Vary, some, out);
             menu_item(ui, Action::ResetLook, self.doc.origin().is_some(), out);
@@ -337,7 +362,8 @@ impl Studio {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
         let elapsed = self.started.elapsed();
-        let settled = self.render.is_settled() && !self.dialogs.is_moving() && elapsed > Duration::from_secs(3);
+        let settled =
+            self.render.is_settled() && self.panels.agent.is_settled() && !self.dialogs.is_moving() && elapsed > Duration::from_secs(3);
         if !(settled || elapsed > Duration::from_secs(150)) || self.screenshot_requested {
             return;
         }

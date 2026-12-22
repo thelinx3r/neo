@@ -80,7 +80,7 @@ fn stem(name: &str) -> String {
     if s.is_empty() { "look".to_owned() } else { s }
 }
 
-const PICTURES: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
+pub(super) const PICTURES: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
 impl Studio {
     // ----------------------------------------------------------------------------------------
@@ -137,6 +137,7 @@ impl Studio {
 
     pub(super) fn set_picture(&mut self, img: Image, name: String, file: Option<PathBuf>) {
         self.render.set_picture(&img);
+        self.panels.agent.set_photo(&img, file.as_deref().is_some_and(|f| Sample::from_file(f).is_some()));
         self.picture = Arc::new(img);
         self.picture_file = file;
         self.panels.picture.name = name;

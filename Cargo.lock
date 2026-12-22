@@ -2384,6 +2384,7 @@ dependencies = [
  "egui_dock",
  "egui_kittest",
  "image",
+ "neoagent",
  "neodag",
  "neofx",
  "photocraft-neoset",

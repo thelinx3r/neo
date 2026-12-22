@@ -20,6 +20,7 @@ use neodag::project::{self, LOOK, LOOSE, Place};
 use neodag::{Category, Command, EdgeId, Graph, Mode, Node, NodeId, ParamSpec};
 
 use crate::actions::Action;
+use crate::agent::{self, art};
 use crate::doc::{Document, block_title, same_node};
 use crate::history::VersionId;
 use crate::i18n::{tr, trf};
@@ -179,6 +180,8 @@ pub enum Intent {
     /// Show a control of the look in the Controls view.
     ShowControl(String),
     Ask(Ask),
+    /// Something for NeoAgent.
+    Agent(agent::Act),
     /// Something could not be done; tell the person why.
     Explain(String),
 }
@@ -477,6 +480,18 @@ pub fn block_tools(ui: &Ui, view: &View<'_>, path: &[EdgeId], rect: Rect, awake:
     if r.clicked() {
         out.push(Intent::KeepLit(path.to_vec()));
     }
+    if awake {
+        // NeoAgent's star, while the block is pointed at or selected.
+        x -= side;
+        let spark = Rect::from_center_size(pos2(x + side / 2.0, y), Vec2::splat(side));
+        let tip = trf("Ask NeoAgent about {name}: softer, bolder, three alternatives", &[("name", &name)]);
+        let r = ui.interact(spark, id.with("agent"), Sense::click());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+        art::star(ui, spark.center(), if r.hovered() { side * 0.40 } else { side * 0.34 }, false);
+        if r.on_hover_text(&tip).clicked() {
+            out.push(Intent::Agent(agent::Act::Block(path.to_vec(), spark.right_top())));
+        }
+    }
     if bar > 0.0 {
         x -= bar + 6.0;
         let r = Rect::from_min_size(pos2(x, y - 2.0), vec2(bar, 4.0));
@@ -520,6 +535,15 @@ pub fn block_menu(ui: &mut Ui, view: &View<'_>, path: &[EdgeId], out: &mut Vec<I
             ui.close();
         }
     };
+    let at = ui.max_rect().left_top();
+    if widgets::menu_line(ui, Some(Icon::Spark), tr("Ask NeoAgent…"), "", true)
+        .on_hover_text(tr("Softer, bolder, three alternatives, or say it in your own words"))
+        .clicked()
+    {
+        out.push(Intent::Agent(agent::Act::Block(path.to_vec(), at)));
+        ui.close();
+    }
+    ui.separator();
     act(ui, if p.edge.enabled { Icon::EyeOff } else { Icon::Eye }, Action::ToggleBlock, out);
     act(ui, Icon::Copy, Action::Duplicate, out);
     if widgets::menu_line(ui, Some(Icon::Compare), tr("Swap for…"), "", true).on_hover_text(tr("Put something else in its place")).clicked()

@@ -377,13 +377,8 @@ impl AgentState {
     pub fn entry_want(&self, id: u64) -> Option<Want> {
         let e = self.entries.iter().find(|e| e.id == id).map(|e| &e.want);
         // While the cards are drawn they are out of the list, with their wishes kept here.
-        e.or_else(|| self.drawn.as_ref().filter(|(d, _)| *d == id).map(|(_, w)| w)).map(|w| {
-            if w.is_choice() {
-                w.clone()
-            } else {
-                Want { popup: w.popup, ..Want::alternatives(&w.said(), w.block().cloned()) }
-            }
-        })
+        e.or_else(|| self.drawn.as_ref().filter(|(d, _)| *d == id).map(|(_, w)| w))
+            .map(|w| if w.is_choice() { w.clone() } else { Want { popup: w.popup, ..Want::alternatives(&w.said(), w.block().cloned()) } })
     }
 }
 

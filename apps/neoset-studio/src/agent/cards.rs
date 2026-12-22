@@ -58,7 +58,7 @@ pub fn moved(d: &Difference) -> Moved {
         What::Renamed(was) => (m.what, m.from, m.to) = (tr("Name").to_owned(), was.clone(), d.block.clone()),
         What::Switched(now) => (m.what, m.from, m.to) = (tr("Switched").to_owned(), String::new(), on(*now)),
         What::Blend(a, b) => {
-            let name = |b: &neodag::BlendMode| crate::panels::choice_label(b.as_str());
+            let name = |b: &neodag::BlendMode| tr(b.label()).to_owned();
             (m.what, m.from, m.to) = (tr("Blending").to_owned(), name(a), name(b));
         }
         What::Area(a, b) => (m.what, m.from, m.to) = (tr("Applies to").to_owned(), masks::label(a.as_ref()), masks::label(b.as_ref())),
