@@ -1,5 +1,5 @@
 //! Procedural sample images, made entirely from code (our own work, no photographs), for previews,
-//! tests and the agent's calibration.
+//! tests and trying looks out.
 
 use crate::color::{hsl_to_rgb, mix, smoothstep, to_srgb};
 use crate::image::Image;
@@ -108,7 +108,7 @@ fn scene_px(u: f64, v: f64, aspect: f64, horizon: f64) -> [f32; 4] {
 }
 
 /// A calibration chart: a smooth luma ramp, a hue × lightness field, flat patches, fine lines and
-/// a skin-tone band. The agent measures each node's effect on it.
+/// a skin-tone band. It shows what a node does to every tone and hue.
 pub fn chart(width: usize, height: usize) -> Image {
     let (w, h) = (width.max(8), height.max(8));
     let data = par::build(w, h, [0.0f32; 4], |y, row| {

@@ -44,12 +44,11 @@ genesis operations and holds hundreds of stock looks, from film grades to neon
 contours, pencil drawings, halftone prints, tiny planets and signal damage.
 
 This package is the neoset command: render any look onto a picture, see how a
-look is built, ask NeoAgent for a new look from a description or a reference
-picture (on your computer, without a language model or any download), script
-the NeoDAG, and export any look as a PhotoCraft filter plug-in.
+look is built, script the NeoDAG, and export any look as a PhotoCraft filter
+plug-in.
 
 %package studio
-Summary:        NeoSet Studio: edit photo looks as a graph, with live preview and NeoAgent
+Summary:        NeoSet Studio: pick, take apart and build photo looks with live preview
 # As above, plus the crates only the studio uses and its fonts: Inter and JetBrains Mono (OFL-1.1, see
 # ATTRIBUTION.md) and the ones egui bundles (Ubuntu, Hack, Noto Emoji).
 License:        (MIT OR Apache-2.0) AND (0BSD OR Apache-2.0 OR MIT) AND Apache-2.0 AND (Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR MIT) AND (Apache-2.0 OR BSD-2-Clause OR MIT) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR GPL-2.0-only) AND (Apache-2.0 OR MIT OR Zlib) AND ISC AND MIT AND (MIT OR Unlicense) AND OFL-1.1 AND Ubuntu-font-1.0 AND Unicode-3.0 AND Zlib AND Bitstream-Vera
@@ -72,11 +71,11 @@ Requires:       libwayland-egl.so.1()(64bit)
 Recommends:     xdg-desktop-portal
 
 %description studio
-NeoSet Studio is the NeoDAG editor: a library of looks with live thumbnails on
-your own picture, an inspector for every value of every path down to the
-smallest adjustment, a graph view and a block stack view, a live before/after
-preview, undo for every change, and NeoAgent, which turns a description or a
-reference picture into a new look you can open and change like any other.
+NeoSet Studio puts a library of bold looks on your own picture. Pick a preset
+and adjust it with ready-made controls, take it apart into steps, building
+blocks and connected nodes, or start from scratch by drag and drop. Every look
+you open is your own copy, a timeline keeps every version of it, and you can
+save it as a new preset. The views can be arranged any way you like.
 
 %prep
 %autosetup -n %{name}-%{version} -a 1

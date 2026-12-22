@@ -195,6 +195,14 @@ impl ParamSpec {
         }
     }
 
+    /// The unit's suffix (empty for a setting without one).
+    pub fn kind_unit(&self) -> &'static str {
+        match &self.kind {
+            ParamKind::Number { unit, .. } | ParamKind::Int { unit, .. } => unit.suffix(),
+            _ => "",
+        }
+    }
+
     /// Whether this is a number or a whole number (what a macro can sweep between two ends).
     pub fn is_linkable(&self) -> bool {
         matches!(self.kind, ParamKind::Number { .. } | ParamKind::Int { .. })

@@ -1,5 +1,5 @@
 //! `neoset`: NeoSet without a window. Render any node of the NeoDAG onto a picture, see how a
-//! node is built, ask NeoAgent for a look, script the NeoDAG with the same commands the studio
+//! node is built, script the NeoDAG with the same commands the studio
 //! uses, export PhotoCraft plug-ins, and generate the reference documentation.
 
 /// `println!` that ends the program quietly when the reader has gone away (for example
@@ -56,8 +56,6 @@ Commands:
   stack NODE [--depth N]              how a node is built, as a stack of blocks
   render NODE -o OUT [--in PICTURE]   render a node onto a picture (default: the sample scene)
          [--chart] [--size WxH] [--set KEY=VALUE]…
-  agent PROMPT… [--reference PICTURE] NeoAgent's proposals for a description or a reference
-        [--add N --out GRAPH]         …and add proposal N to the NeoDAG
   run SCRIPT.json [--out GRAPH]       run NeoDAG commands from a file (an array, or {\"commands\": […]})
   plugin NODE -o OUT.wasm             make a PhotoCraft filter plug-in of a node
          [--id ID] [--name NAME]
@@ -135,7 +133,6 @@ fn main() -> ExitCode {
         "show" => load(&args).and_then(|g| show(&g, &args)),
         "stack" => load(&args).and_then(|g| stack(&g, &args)),
         "render" => load(&args).and_then(|g| render(&g, &args)),
-        "agent" => load(&args).and_then(|g| agent(g, &args)),
         "run" => load(&args).and_then(|g| run(g, &args)),
         "plugin" => load(&args).and_then(|g| plugin(&g, &args)),
         "pack" => load(&args).and_then(|g| pack(&g, &args)),
@@ -352,41 +349,6 @@ fn render(g: &Graph, args: &Args) -> Result<(), String> {
     let took = t.elapsed();
     neofx::files::write(&img, &out)?;
     eprintln!("{} → {} ({}×{}, {:.0} ms)", n.name, out.display(), img.width, img.height, took.as_secs_f64() * 1000.0);
-    Ok(())
-}
-
-fn agent(mut g: Graph, args: &Args) -> Result<(), String> {
-    let prompt = args.words.join(" ");
-    let reference = args.opt("--reference").map(|p| neofx::files::read(Path::new(p))).transpose()?;
-    if prompt.trim().is_empty() && reference.is_none() {
-        return Err("describe a look (neoset agent warm faded film) or give --reference PICTURE".into());
-    }
-    let mut agent = neoagent::Agent::new();
-    let t = Instant::now();
-    eprintln!("NeoAgent is measuring the library…");
-    agent.prepare(&g).map_err(|e| e.to_string())?;
-    eprintln!("measured {} nodes in {:.1} s", g.nodes().filter(|n| !n.is_genesis()).count(), t.elapsed().as_secs_f64());
-    let picture = args.opt("--in").map(|p| neofx::files::read(Path::new(p))).transpose()?.map(|i| i.downscale(320));
-    let proposals = match &reference {
-        Some(r) => agent.from_reference(&g, &r.downscale(512), picture.as_ref()),
-        None => agent.from_prompt(&g, &prompt, picture.as_ref()),
-    }
-    .map_err(|e| e.to_string())?;
-    for (i, p) in proposals.iter().enumerate() {
-        say!("\n{}. {} — {} ({:.0}% match)", i + 1, p.name, p.variant.label(), p.confidence * 100.0);
-        say_raw!("{}", p.stack_text());
-        if !p.notes.is_empty() {
-            say!("   {}", p.notes.join(" "));
-        }
-    }
-    if let Some(k) = args.opt("--add") {
-        let i: usize = k.parse().map_err(|_| "--add takes a proposal number")?;
-        let p = proposals.get(i.wrapping_sub(1)).ok_or_else(|| format!("there is no proposal {i}"))?;
-        let out = args.need("--out")?;
-        let id = p.apply(&mut g).map_err(|e| e.to_string())?;
-        eprintln!("added {} as {id}", p.name);
-        save(&g, out)?;
-    }
     Ok(())
 }
 

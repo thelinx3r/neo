@@ -144,11 +144,13 @@ fn default_soft() -> f32 {
 }
 
 impl Mask {
-    /// How much of the path applies at a measured value `v` (0..=1).
+    /// How much of the path applies at a measured value `v` (0..=1). A range that starts at the
+    /// very lowest value, or ends at the highest, has no soft edge there: "the shadows" include
+    /// pure black.
     pub fn weight(&self, v: f32) -> f32 {
         let s = self.soft.max(1e-4);
-        let up = smoothstep(self.lo - s, self.lo + s, v);
-        let down = 1.0 - smoothstep(self.hi - s, self.hi + s, v);
+        let up = if self.lo <= 0.0 { 1.0 } else { smoothstep(self.lo - s, self.lo + s, v) };
+        let down = if self.hi >= 1.0 { 1.0 } else { 1.0 - smoothstep(self.hi - s, self.hi + s, v) };
         let w = (up * down).clamp(0.0, 1.0);
         if self.invert { 1.0 - w } else { w }
     }
@@ -396,7 +398,7 @@ pub enum Origin {
     /// Made by a person.
     #[default]
     User,
-    /// Made by NeoAgent.
+    /// Made by the agent of NeoSet 0.1 (files from then still open).
     Agent,
 }
 
