@@ -172,6 +172,11 @@ fn block(ui: &mut Ui, view: &View<'_>, path: &[EdgeId], out: &mut Vec<Intent>) {
     if let Some(m) = &p.edge.mask {
         mask(ui, path, m, out);
     }
+    // What works on the subject shows which one, and how to put it right.
+    if view.facts(&p.node.id).subject.contains(&p.node.id) || p.edge.mask.is_some_and(|m| m.source == MaskSource::Subject) {
+        ui.add_space(4.0);
+        super::subject::card(ui, view, out);
+    }
     ui.add_space(4.0);
 
     let group = !view.is_single(p.node);
@@ -360,7 +365,7 @@ fn mask(ui: &mut Ui, path: &[EdgeId], m: &Mask, out: &mut Vec<Intent>) {
         });
         ui.add_space(4.0);
         if next.source == MaskSource::Subject {
-            subject(ui, &mut next);
+            subject_edge(ui, &mut next);
             return;
         }
         let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
@@ -410,7 +415,7 @@ fn mask_row(ui: &mut Ui, name: &str, help: &str, x: &mut f32, range: std::ops::R
 }
 
 /// How the edge of the subject is taken for this block.
-fn subject(ui: &mut Ui, next: &mut Mask) {
+fn subject_edge(ui: &mut Ui, next: &mut Mask) {
     mask_row(ui, "Grow or shrink", "Moves the edge outwards, or inwards below zero", &mut next.grow, -80.0..=80.0);
     mask_row(ui, "Soft edge", "Lets the effect fade out across the edge", &mut next.feather, 0.0..=200.0);
 }

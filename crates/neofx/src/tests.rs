@@ -5,8 +5,9 @@ use std::sync::Arc;
 use neodag::{Category, Params, Value, catalog};
 
 use crate::image::{Ctx, Image};
+use crate::matte::Matte;
 use crate::ops::kernel;
-use crate::render::Renderer;
+use crate::render::{RenderError, Renderer};
 use crate::sample;
 
 fn test_image() -> Image {
@@ -250,4 +251,39 @@ fn seeded_noise_matches_the_plain_noise_exactly() {
             assert_eq!(octaves.at(x, y).to_bits(), fbm(x, y, 3, seed).to_bits(), "fbm at {x}, {y}");
         }
     }
+}
+
+#[test]
+fn a_render_that_is_called_off_goes_on_from_where_it_was() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut g = neodag::Graph::new();
+    let mut n = neodag::Node::composite("t.chain", "Chain", neodag::Mode::Chain);
+    if let Some(i) = n.inputs_mut() {
+        for radius in [2.0, 3.0, 4.0] {
+            i.push(neodag::Edge::to("g.blur").set("radius", radius));
+        }
+    }
+    g.insert(n).expect("insert");
+    let img = Arc::new(test_image());
+    let ctx = Ctx::full(&img);
+    // Calls it off once, before the last blur: the chain itself is the first thing asked about.
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    let mut r = Renderer::default().stopped_by(move || count.fetch_add(1, Ordering::Relaxed) == 3);
+    assert_eq!(r.render(&g, "t.chain", &Params::default(), &img, &ctx).err(), Some(RenderError::Stopped));
+    let hits = r.hits;
+    let out = r.render(&g, "t.chain", &Params::default(), &img, &ctx).expect("render");
+    assert_eq!(r.hits - hits, 2, "the first two blurs were kept");
+    let whole = Renderer::default().render(&g, "t.chain", &Params::default(), &img, &ctx).expect("render");
+    assert_eq!(out.data, whole.data, "and the picture is the same");
+}
+
+#[test]
+fn a_picture_is_known_by_its_pixels_whatever_its_subject() {
+    let bare = sample::scene(60, 40).with_subject(None);
+    let half = |k: usize| Arc::new(Matte::new(60, 40, (0..60 * 40).map(|i| f32::from(u8::from(i % 60 < k))).collect()));
+    let (a, b) = (bare.clone().with_subject(Some(half(20))), bare.clone().with_subject(Some(half(30))));
+    assert_eq!([a.pixels(), b.pixels()], [bare.fp; 2]);
+    assert!(a.fp != b.fp && a.fp != bare.fp && b.fp != bare.fp);
+    assert_eq!(a.with_subject(None).fp, bare.fp, "taking the subject away leads back");
 }

@@ -24,6 +24,7 @@ Options:
                       steps, blocks, nodes, timeline, map, explore, blend or watch
                       (may be repeated)
   --compare           start with the before/after split
+  --subject           start with the subject of the picture shown, and the brush for it
   --start-screen      show the start screen
   --brightness B      interface brightness for this run: dark or medium
   --size WxH          window size in points (default 1600x1000)
@@ -52,6 +53,7 @@ fn parse() -> Result<(Options, [f32; 2]), String> {
             }
             "--start-screen" => o.welcome = Some(true),
             "--compare" => o.compare = true,
+            "--subject" => o.subject = true,
             "--brightness" => {
                 let v = value("--brightness")?;
                 o.brightness = Some(Brightness::from_key(&v).ok_or("--brightness takes medium or dark")?);

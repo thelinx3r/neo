@@ -4,6 +4,7 @@ mod bars;
 mod dialogs;
 mod files;
 mod render;
+mod subject;
 mod tour;
 
 use std::collections::{BTreeSet, HashMap};
@@ -59,6 +60,8 @@ pub struct Options {
     /// Brings these views to the front.
     pub show: Vec<Pane>,
     pub compare: bool,
+    /// Starts with the subject shown and the brush for it at hand.
+    pub subject: bool,
     /// Shows the start screen (otherwise only when nothing else was asked for).
     pub welcome: Option<bool>,
     /// Saves a picture of the window once everything has rendered, then quits.
@@ -137,6 +140,9 @@ pub struct Studio {
     picture: Arc<Image>,
     /// Where the picture came from, for the project file.
     picture_file: Option<PathBuf>,
+    /// What is known about the picture's subject, and what works on knowing more.
+    subject: panels::subject::Subject,
+    finder: subject::Finder,
     render: render::Render,
     thumbs: Thumbs,
     samples: samples::Previews,
@@ -172,6 +178,7 @@ macro_rules! view {
         crate::panels::View {
             doc: &$s.doc,
             photo: &$s.picture,
+            subject: &$s.subject,
             library: &$s.library_facts.1,
             look: &$s.look_facts.1,
             sel: &$s.sel,
@@ -224,6 +231,8 @@ impl Studio {
             home: opts.home,
             workspace,
             layout,
+            subject: panels::subject::Subject::default(),
+            finder: subject::Finder::new(),
             render: render::Render::new(ctx),
             picture,
             picture_file: None,
@@ -244,6 +253,7 @@ impl Studio {
             screenshot_requested: false,
             screenshot_done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         };
+        s.subject.settled = s.prefs.subject_finder.settled();
         s.open_sample(Sample::Hornbill);
         for p in problems {
             s.notify(Tone::Problem, p);
@@ -273,6 +283,9 @@ impl Studio {
             workspace::show(&mut s.layout, p);
         }
         s.panels.picture.compare = opts.compare;
+        if opts.subject {
+            s.subject_do(ctx, panels::subject::Do::Edit(true));
+        }
         s.dialogs.welcome = opts.welcome.unwrap_or(s.prefs.welcome && !asked);
         s
     }
@@ -308,6 +321,16 @@ impl Studio {
     /// The grids of the Explore view.
     pub fn explore(&self) -> &panels::explore::ExploreState {
         &self.panels.explore
+    }
+
+    /// What is known about the subject of the picture.
+    pub fn subject(&self) -> &panels::subject::Subject {
+        &self.subject
+    }
+
+    /// The picture being worked on, with its subject.
+    pub fn picture(&self) -> &Image {
+        &self.picture
     }
 
     /// The film of the Watch view.
@@ -575,6 +598,7 @@ impl Studio {
                 workspace::show(&mut self.layout, Pane::Controls);
             }
             Intent::Ask(a) => self.ask(a),
+            Intent::Subject(what) => self.subject_do(ctx, what),
             Intent::Explain(text) => self.notify(Tone::Info, text),
         }
     }
@@ -650,6 +674,8 @@ impl Studio {
             Action::ImportPresets => self.import_presets(),
             Action::ExportPresets => self.export_presets(),
             Action::ResetLibrary => self.reset_library(),
+            Action::Undo if self.is_brush_undo() => self.undo_stroke(),
+            Action::Redo if self.is_brush_redo() => self.redo_stroke(),
             Action::Undo => match self.doc.undo() {
                 Some(l) => {
                     self.after_change();
@@ -752,6 +778,7 @@ impl Studio {
             }
             Action::NewControl => self.ask(Ask::Control),
             Action::Vary => self.vary(),
+            Action::Deselect if self.subject.editing => self.subject.editing = false,
             Action::Deselect => {
                 if self.sel.item.is_some() {
                     self.apply(ctx, Intent::CloseItem);
@@ -768,6 +795,15 @@ impl Studio {
                 self.panels.map.fit = true;
             }
             Action::ActualSize => self.panels.picture.view_zoom = Some(1.0 / ctx.pixels_per_point()),
+            Action::EditSubject => {
+                let on = !self.subject.editing;
+                self.subject_do(ctx, panels::subject::Do::Edit(on));
+            }
+            Action::FindSubject => {
+                let on = !self.prefs.find_subject;
+                self.subject_do(ctx, panels::subject::Do::Auto(on));
+            }
+            Action::Finders => self.ask(Ask::Subject),
             Action::KeepLit => {
                 if self.sel.path.is_empty() {
                     self.notify(Tone::Info, need_block);
@@ -1002,6 +1038,7 @@ impl eframe::App for Studio {
         let ctx = ui.ctx().clone();
         self.shortcuts(&ctx);
         self.refresh();
+        self.poll_subject(&ctx);
         self.poll(&ctx);
         let mut out: Vec<Intent> = Vec::new();
         let t = tokens();

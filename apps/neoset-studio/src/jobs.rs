@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use neodag::project::{self, OUT};
 use neodag::{Graph, NodeId, Params};
-use neofx::{Ctx, Image, Renderer};
+use neofx::{Ctx, Image, RenderError, Renderer};
 
 use crate::bench::background;
 use crate::panels::{Path, ThumbKey};
@@ -26,15 +26,19 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 struct Latest<T> {
     slot: Mutex<Option<T>>,
     ready: Condvar,
+    /// Set while a request waits that is newer than the one worked on.
+    newer: Arc<AtomicBool>,
 }
 
 impl<T> Latest<T> {
     fn new() -> Self {
-        Self { slot: Mutex::new(None), ready: Condvar::new() }
+        Self { slot: Mutex::new(None), ready: Condvar::new(), newer: Arc::new(AtomicBool::new(false)) }
     }
 
     fn put(&self, v: T) {
-        *lock(&self.slot) = Some(v);
+        let mut slot = lock(&self.slot);
+        *slot = Some(v);
+        self.newer.store(true, Ordering::Release);
         self.ready.notify_one();
     }
 
@@ -42,6 +46,7 @@ impl<T> Latest<T> {
         let mut slot = lock(&self.slot);
         loop {
             if let Some(v) = slot.take() {
+                self.newer.store(false, Ordering::Release);
                 return v;
             }
             slot = self.ready.wait(slot).unwrap_or_else(PoisonError::into_inner);
@@ -69,6 +74,69 @@ pub struct PreviewResult {
     pub key: u64,
     pub image: Result<Arc<Image>, String>,
     pub took: Duration,
+    /// A small picture to look at while the real one is made, which follows.
+    pub draft: bool,
+}
+
+/// A picture that takes longer than this is shown small first: beyond it, a picture no longer
+/// feels attached to the slider that changes it.
+const AT_ONCE: Duration = Duration::from_millis(140);
+/// Long side of the smallest draft, in pixels.
+const DRAFT_SIDE: usize = 300;
+
+/// The long side of a draft that is ready in about [`AT_ONCE`], for a picture `long` pixels wide
+/// that takes `took`. None if the picture itself is quick enough, or a draft would hardly be
+/// quicker.
+fn draft_side(long: usize, took: Duration) -> Option<usize> {
+    if took <= AT_ONCE {
+        return None;
+    }
+    let side = long as f64 * (AT_ONCE.as_secs_f64() / took.as_secs_f64()).sqrt();
+    // In a few fixed steps, so that one slider's drafts share a size and what is kept of it.
+    let side = [DRAFT_SIDE, 400, 540, 720, 960, 1280].into_iter().rev().find(|s| *s as f64 <= side).unwrap_or(DRAFT_SIDE);
+    (side * 3 <= long * 2).then_some(side)
+}
+
+/// When to leave a picture that is being made.
+#[derive(Clone, Copy, Debug)]
+enum Patience {
+    /// At this moment, to make a draft first.
+    Until(Instant),
+    /// Once a newer one is asked for.
+    WhileWanted,
+}
+
+/// Makes the small pictures shown while the real one is made.
+#[derive(Debug)]
+struct Drafts {
+    renderer: Renderer,
+    /// The small copy of the picture they are made from, its size and what it is a copy of.
+    source: Option<(u64, usize, Arc<Image>)>,
+}
+
+impl Drafts {
+    /// A draft of what `job` asks for, if the picture itself, which takes `takes`, is worth one.
+    fn make(&mut self, job: &PreviewJob, takes: Duration) -> Option<Arc<Image>> {
+        let side = draft_side(job.source.width.max(job.source.height), takes)?;
+        let source = match &self.source {
+            Some((fp, s, img)) if *fp == job.source.fp && *s == side => Arc::clone(img),
+            _ => Arc::new(job.source.downscale(side)),
+        };
+        self.source = Some((job.source.fp, side, Arc::clone(&source)));
+        let scale = job.scale * source.width as f32 / job.source.width.max(1) as f32;
+        picture_of(&mut self.renderer, job, &source, scale).ok()
+    }
+}
+
+/// Renders what a job asks for from `source`, a copy of the job's picture.
+fn picture_of(renderer: &mut Renderer, job: &PreviewJob, source: &Arc<Image>, scale: f32) -> Result<Arc<Image>, RenderError> {
+    let ctx = Ctx::preview(source, scale);
+    let mut render = |g: &Graph| renderer.render(g, &job.node, &Params::default(), source, &ctx);
+    let with = render(&job.graph)?;
+    Ok(match &job.without {
+        None => with,
+        Some(without) => Arc::new(lit(&with, &*render(without)?)),
+    })
 }
 
 /// The picture's renderer, on its own thread with a cache, so a change renders only what comes
@@ -88,19 +156,50 @@ impl Previewer {
         let busy = Arc::new(AtomicBool::new(false));
         let (j, d, b, ctx) = (Arc::clone(&jobs), Arc::clone(&done), Arc::clone(&busy), ctx.clone());
         let spawned = thread::Builder::new().name("neoset-preview".into()).spawn(move || {
-            let mut renderer = Renderer::new(cache);
+            let patience = Arc::new(Mutex::new(Patience::Until(Instant::now())));
+            let (p, newer) = (Arc::clone(&patience), Arc::clone(&j.newer));
+            let mut renderer = Renderer::new(cache).stopped_by(move || match *lock(&p) {
+                Patience::Until(t) => Instant::now() > t,
+                Patience::WhileWanted => newer.load(Ordering::Acquire),
+            });
+            let mut drafts = Drafts { renderer: Renderer::new(cache / 8), source: None };
+            // How long the picture takes at the moment.
+            let mut takes = Duration::ZERO;
             loop {
                 let job = j.take();
                 b.store(true, Ordering::Release);
-                let t = Instant::now();
-                let rctx = Ctx::preview(&job.source, job.scale);
-                let mut render =
-                    |g: &Graph| renderer.render(g, &job.node, &Params::default(), &job.source, &rctx).map_err(|e| e.to_string());
-                let image = match &job.without {
-                    None => render(&job.graph),
-                    Some(without) => render(&job.graph).and_then(|with| Ok(Arc::new(lit(&with, &*render(without)?)))),
+                let put = |image: Result<Arc<Image>, String>, took, draft| {
+                    *lock(&d) = Some(PreviewResult { key: job.key, image, took, draft });
+                    ctx.request_repaint();
                 };
-                *lock(&d) = Some(PreviewResult { key: job.key, image, took: t.elapsed() });
+                let mut draft = |takes| {
+                    let t = Instant::now();
+                    if let Some(img) = drafts.make(&job, takes) {
+                        put(Ok(img), t.elapsed(), true);
+                    }
+                };
+                // A draft is always finished, so there is something new to see however fast the
+                // requests come. After it, a newer request ends the work on this one.
+                let slow = takes > AT_ONCE;
+                if slow {
+                    draft(takes);
+                }
+                *lock(&patience) = if slow { Patience::WhileWanted } else { Patience::Until(Instant::now() + AT_ONCE) };
+                let t = Instant::now();
+                let mut image = picture_of(&mut renderer, &job, &job.source, job.scale);
+                if !slow && matches!(image, Err(RenderError::Stopped)) {
+                    // It takes longer than the last one did: a draft now, and on from here.
+                    draft(AT_ONCE * 10);
+                    *lock(&patience) = Patience::WhileWanted;
+                    image = picture_of(&mut renderer, &job, &job.source, job.scale);
+                }
+                match image {
+                    Err(RenderError::Stopped) => takes = takes.max(t.elapsed()),
+                    image => {
+                        takes = t.elapsed();
+                        put(image.map_err(|e| e.to_string()), takes, false);
+                    }
+                }
                 b.store(false, Ordering::Release);
                 ctx.request_repaint();
             }
@@ -365,5 +464,51 @@ mod tests {
         assert_eq!(out.data[2], after.data[2], "a changed spot shows as it is");
         assert!(out.data[0][0] < 0.2, "an unchanged one goes dark");
         assert!(difference(&after, &before) > 0.05 && difference(&before, &before) == 0.0);
+    }
+
+    #[test]
+    fn a_draft_is_made_only_when_it_is_worth_it() {
+        assert_eq!(draft_side(960, AT_ONCE), None, "a quick picture needs none");
+        let slow = draft_side(960, AT_ONCE * 4).expect("a slow one does");
+        let slower = draft_side(960, AT_ONCE * 30).expect("a slower one too");
+        assert!(slower <= slow && slow < 960, "the slower the picture, the smaller its draft: {slower} and {slow}");
+        assert_eq!(draft_side(320, AT_ONCE * 30), None, "a draft of a small picture would take as long");
+    }
+
+    #[test]
+    fn a_slow_picture_shows_a_draft_first_and_always_arrives() {
+        let ctx = egui::Context::default();
+        let renderer = Previewer::new(&ctx, 256 << 20);
+        let (graph, node) = (Arc::new(neodag::stock::graph().expect("the stock library")), "l.watercolour_journal".to_owned());
+        let picture = |v: f32| {
+            let data = (0..1800 * 1200).map(|i| [(i % 97) as f32 / 97.0, (i % 1800) as f32 / 1800.0, v, 1.0]).collect();
+            Arc::new(Image::from_pixels(1800, 1200, data))
+        };
+        let ask = |key, v| {
+            let (graph, node) = (Arc::clone(&graph), node.clone());
+            renderer.request(PreviewJob { graph, node, source: picture(v), scale: 1.8, without: None, key });
+        };
+        let mut seen = Vec::new();
+        let mut wait_for = |key| {
+            let t = Instant::now();
+            loop {
+                assert!(t.elapsed() < Duration::from_secs(120), "nothing came: {seen:?}");
+                if let Some(r) = renderer.take() {
+                    seen.push((r.key, r.draft, r.image.expect("it renders").width));
+                    if r.key == key && !r.draft {
+                        return seen.clone();
+                    }
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+        };
+        ask(1, 0.2);
+        let first = wait_for(1);
+        assert!(first.iter().any(|(_, draft, w)| *draft && *w < 1800), "a draft first: {first:?}");
+        assert_eq!(first.last(), Some(&(1, false, 1800)));
+        // Two in a row, as while a slider moves: the last one arrives in full.
+        ask(2, 0.4);
+        ask(3, 0.6);
+        assert_eq!(wait_for(3).last(), Some(&(3, false, 1800)));
     }
 }

@@ -18,20 +18,6 @@ The showpieces: several looks at once, turned all the way up.
 | **Phoenix** `s.phoenix` | 4 | Burning Scene → Bloom → Particles → Dark Corners | Fire lines, Embers in the shade, Glow, Sparks | Drawn in molten light on black, still throwing sparks. |
 | **LINXEN Odyssey** `x.linxen_odyssey` | 5 | Odyssey Scene → Contrast → Vibrance → Prism Light → Bloom → Particles → Dark Corners | Nebula, Neon contours, Brush size, Rainbow, Star flashes | Everything at once: deep space in thick paint, neon contours, starlight and a blade of rainbow. |
 
-## Signature (7)
-
-The showpieces: several looks at once, turned all the way up.
-
-| Look | Level | Built from | Controls | Description |
-|---|---|---|---|---|
-| **Galaxy Watercolour** `s.galaxy_watercolour` | 5 | Galaxy Drawing → Particles | Nebula, Stars, Pen lines, Looseness, Splashes, White margin | The night sky painted wet on wet, bleeding over the edges of the paper. |
-| **Gilded Masterpiece** `s.gilded_masterpiece` | 4 | Oil Masterpiece → Gold Leaf Mosaic → Bloom → Dark Corners → Print Border | Gold leaf, Leaf size, Brush size, Glow, Frame | Oil paint in the shade, hammered gold leaf wherever the light falls. |
-| **Holo Collage** `s.holo_collage` | 4 | Torn Collage → Holo Foil (Soft Light) → Holo Foil (Color) → Particles → Print Border | Strip width, Rainbow foil, Sparkles, White margin | Torn strips of colour and duotone, laminated in rainbow foil. |
-| **LINXEN Signature** `s.linxen_signature` | 5 | Cyber Neon → Holo Foil (Color) → Slice Tear | Energy, Holographic sheen, Torn signal | The house look: a violet night of glowing neon contours under a holographic sheen, its signal just torn. |
-| **Neon Noir** `s.neon_noir` | 5 | Noir with Neon → Levels → Vibrance → Particles → Dark Corners | Neon, Glow, Blind shadows, Rain | A black and white thriller, and one neon sign outside the window. |
-| **Phoenix** `s.phoenix` | 4 | Burning Scene → Bloom → Particles → Dark Corners | Fire lines, Embers in the shade, Glow, Sparks | Drawn in molten light on black, still throwing sparks. |
-| **LINXEN Odyssey** `x.linxen_odyssey` | 5 | Odyssey Scene → Contrast → Vibrance → Prism Light → Bloom → Particles → Dark Corners | Nebula, Neon contours, Brush size, Rainbow, Star flashes | Everything at once: deep space in thick paint, neon contours, starlight and a blade of rainbow. |
-
 ## Film & Memory (8)
 
 Sun-faded prints, party flashes, darkroom paper and tin plates.

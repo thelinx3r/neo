@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, TextureHandle, TextureOptions};
 use neodag::project::{self, LOOK, OUT};
-use neodag::{Graph, NodeId};
-use neofx::Image;
+use neodag::{Graph, MaskSource, NodeId};
+use neofx::{Image, Matte};
 
 use super::Studio;
 use crate::i18n::{tr, trf};
@@ -74,7 +74,8 @@ pub(super) struct Render {
     look_key: u64,
     before: Option<Want>,
     before_out: Option<(u64, Want)>,
-    peeks: Vec<(Want, TextureHandle)>,
+    /// What was pointed at, and whether it is only a draft so far.
+    peeks: Vec<(Want, TextureHandle, bool)>,
     /// Since when this has been pointed at.
     resting: Option<(Peek, Instant)>,
     /// The picture at the size it is shown.
@@ -86,7 +87,8 @@ pub(super) struct Render {
     hashes: HashMap<ThumbKey, u64>,
     pending: HashMap<ThumbKey, u64>,
     /// What each block's and version's small picture should show, worked out once per change.
-    idents: HashMap<ThumbKey, u64>,
+    /// With it, whether that works on the picture's subject.
+    idents: HashMap<ThumbKey, (u64, bool)>,
     idents_rev: u64,
     /// Pictures of graphs of the views' own, the last asked for last.
     own: Vec<ThumbKey>,
@@ -136,6 +138,34 @@ impl Render {
         self.measured = None;
     }
 
+    /// Another subject for the same picture (a matte of any size).
+    pub(super) fn set_subject(&mut self, subject: Option<Arc<Matte>>) {
+        for p in [&mut self.thumb_picture, &mut self.big_picture, &mut self.meter_picture] {
+            *p = Arc::new((**p).clone().with_subject(subject.clone()));
+        }
+        if let Some((_, _, small)) = &mut self.small {
+            *small = Arc::new((**small).clone().with_subject(subject));
+        }
+    }
+
+    /// The identity of the picture the small ones are made from, for something that works on its
+    /// subject or not.
+    fn thumb_id(&self, needs_subject: bool) -> u64 {
+        let p = &self.thumb_picture;
+        if needs_subject { p.fp } else { p.pixels() }.rotate_left(17)
+    }
+
+    /// Lets go of the picture itself where it is shown at full size, so that changing it needs no
+    /// copy.
+    pub(super) fn let_go(&mut self) {
+        self.small.take_if(|(_, q, _)| q.max_side().is_none());
+    }
+
+    /// A smaller copy of the picture.
+    pub(super) fn small_copy(&self) -> Arc<Image> {
+        Arc::clone(&self.big_picture)
+    }
+
     pub(super) fn is_busy(&self) -> bool {
         self.main.is_busy()
     }
@@ -179,17 +209,23 @@ impl Studio {
         self.poll_tasks();
     }
 
+    /// The identity of the picture as something shown sees it: another subject changes only what
+    /// works on it.
+    fn seen(&self, needs_subject: bool) -> u64 {
+        if needs_subject { self.picture.fp } else { self.picture.pixels() }
+    }
+
     fn poll_picture(&mut self, ctx: &egui::Context) {
         let quality = self.panels.picture.render_quality();
-        let fp = self.picture.fp;
-        if self.render.small.as_ref().is_none_or(|(f, q, _)| *f != fp || *q != quality) {
+        let pixels = self.picture.pixels();
+        if self.render.small.as_ref().is_none_or(|(f, q, _)| *f != pixels || *q != quality) {
             let small = match quality.max_side() {
                 Some(side) => Arc::new(self.picture.downscale(side)),
                 None => Arc::clone(&self.picture),
             };
             put(ctx, &mut self.panels.picture.original, "original", &small);
             self.panels.picture.size = [self.picture.width, self.picture.height];
-            self.render.small = Some((fp, quality, small));
+            self.render.small = Some((pixels, quality, small));
         }
         // What finished.
         if let Some(r) = self.render.main.take()
@@ -197,13 +233,24 @@ impl Studio {
         {
             // Anything older was dropped for it.
             self.render.out.retain(|k, _| *k > r.key);
+            if r.draft {
+                // Something to look at; the picture itself is on its way.
+                self.render.out.insert(r.key, want.clone());
+            }
             match r.image {
                 Ok(img) => match &want.scene {
                     Scene::Peek { .. } => {
                         let tex = ctx.load_texture("peek", color_image(&img), TextureOptions::LINEAR);
-                        self.render.peeks.push((want, tex));
+                        self.render.peeks.retain(|(w, _, _)| *w != want);
+                        self.render.peeks.push((want, tex, r.draft));
                         if self.render.peeks.len() > PEEKS {
                             drop(self.render.peeks.remove(0));
+                        }
+                    }
+                    _ if r.draft => {
+                        if r.key > self.render.look_key {
+                            put(ctx, &mut self.panels.picture.look, "look", &img);
+                            self.panels.picture.error = None;
                         }
                     }
                     _ => {
@@ -240,18 +287,29 @@ impl Studio {
                 let rev = if matches!(p, Peek::Item(_)) { self.doc.library_rev() } else { self.doc.look_rev() };
                 // Where a new block would go depends on what is selected.
                 let at = if matches!(p, Peek::Adding(_)) { self.sel.path.clone() } else { Path::new() };
-                let want = Want { scene: Scene::Peek { rev, at, peek: p.clone() }, picture: fp, quality };
-                if let Some((_, tex)) = self.render.peeks.iter().find(|(w, _)| *w == want) {
-                    self.panels.picture.peek = Some((tex.clone(), self.peek_caption(&p)));
+                let needs = self.peek_needs_subject(&p);
+                let want = Want { scene: Scene::Peek { rev, at, peek: p.clone() }, picture: self.seen(needs), quality };
+                let shown = self.render.peeks.iter().find(|(w, _, _)| *w == want).map(|(_, tex, draft)| (tex.clone(), *draft));
+                let whole = shown.as_ref().is_some_and(|(_, draft)| !draft);
+                if let Some((tex, _)) = shown {
+                    self.panels.picture.peek = Some((tex, self.peek_caption(&p)));
+                }
+                if whole {
+                    // Nothing left to ask for.
                 } else if rested < REST {
                     ctx.request_repaint_after(REST - rested);
+                } else if needs && self.awaits_subject() {
+                    // Shown as soon as there is a subject to show it with.
+                    self.finder.need();
+                    self.panels.picture.peek =
+                        self.panels.picture.original.clone().map(|t| (t, tr("Finding the subject of your picture…").to_owned()));
                 } else if !self.render.out.values().any(|w| *w == want)
                     && let Some((graph, node, without)) = self.peek_graph(&p)
                 {
                     self.request(want, graph, node, without);
                     return;
                 }
-                if self.panels.picture.peek.is_none() {
+                if !whole {
                     // Let it finish before anything else is asked.
                     if self.render.out.values().any(|w| matches!(w.scene, Scene::Peek { .. })) {
                         return;
@@ -269,7 +327,13 @@ impl Studio {
             Some(l) => (Stage::Whole, l.clone(), true),
             None => (stage, path, false),
         };
-        let want = Want { scene: Scene::Look { rev: self.doc.look_rev(), stage, path: path.clone(), lit }, picture: fp, quality };
+        let needs = lit || self.look_facts.1.subject.contains(OUT);
+        if needs && self.awaits_subject() {
+            self.finder.need();
+            return;
+        }
+        let want =
+            Want { scene: Scene::Look { rev: self.doc.look_rev(), stage, path: path.clone(), lit }, picture: self.seen(needs), quality };
         if self.render.look.as_ref() == Some(&want) || self.render.out.values().any(|w| *w == want) {
             return;
         }
@@ -290,6 +354,27 @@ impl Studio {
         let scale = scale_of(small, &self.picture);
         self.render.main.request(PreviewJob { graph, node, source: Arc::clone(small), scale, without, key });
         self.render.out.insert(key, want);
+    }
+
+    /// Whether what is pointed at works on the picture's subject.
+    fn peek_needs_subject(&self, p: &Peek) -> bool {
+        let look = || self.look_facts.1.subject.contains(OUT);
+        let item = |id: &str| self.library_facts.1.subject.contains(id);
+        let block = |path: &Path| {
+            project::locate(self.doc.graph(), path).is_some_and(|x| {
+                x.edge.mask.is_some_and(|m| m.source == MaskSource::Subject)
+                    || self.look_facts.1.subject.contains(&x.node.id)
+                    || item(&x.node.id)
+            })
+        };
+        match p {
+            Peek::Original => false,
+            Peek::Item(id) => item(id),
+            Peek::Adding(id) => look() || item(id),
+            Peek::Version(_) => true,
+            Peek::Without(path) | Peek::Lit(path) => look() || block(path),
+            Peek::Look(s) => s.look.needs_subject(OUT),
+        }
     }
 
     /// The graph and node to render for what is pointed at.
@@ -336,7 +421,11 @@ impl Studio {
                 if let Ok(img) = r.image {
                     put(ctx, &mut self.panels.picture.version, "before", &img);
                 }
-                self.render.before = Some(want);
+                if r.draft {
+                    self.render.before_out = Some((key, want));
+                } else {
+                    self.render.before = Some(want);
+                }
             } else {
                 self.render.before_out = Some((key, want));
             }
@@ -345,9 +434,9 @@ impl Studio {
         if !self.panels.picture.compare {
             return;
         }
-        let (Some(v), Some((fp, quality, small))) = (self.doc.history.get(id), &self.render.small) else { return };
+        let (Some(v), Some((_, quality, small))) = (self.doc.history.get(id), &self.render.small) else { return };
         let scene = Scene::Before { rev: self.doc.library_rev(), version: id, touched: v.touched };
-        let want = Want { scene, picture: *fp, quality: *quality };
+        let want = Want { scene, picture: self.picture.fp, quality: *quality };
         if self.render.before.as_ref() == Some(&want) || self.render.before_out.as_ref().is_some_and(|(_, w)| *w == want) {
             return;
         }
@@ -398,11 +487,10 @@ impl Studio {
             ctx.request_repaint_after(Duration::from_millis(120));
             return;
         }
-        let fp = self.render.thumb_picture.fp.rotate_left(17);
         let mut made = None;
-        let ident = match key {
+        let (ident, needs) = match key {
             ThumbKey::Item(id) | ThumbKey::Big(id) => match self.library_facts.1.hashes.get(id) {
-                Some(h) => *h,
+                Some(h) => (*h, self.library_facts.1.subject.contains(id)),
                 None => return,
             },
             _ => match self.render.idents.get(key) {
@@ -410,13 +498,18 @@ impl Studio {
                 None => {
                     let Some((g, node)) = self.thumb_graph(key) else { return };
                     let h = neofx::render::structure_hashes_of(&g, &node).get(&node).copied().unwrap_or(0);
-                    self.render.idents.insert(key.clone(), h);
+                    let ident = (h, g.needs_subject(&node));
+                    self.render.idents.insert(key.clone(), ident);
                     made = Some((g, node));
-                    h
+                    ident
                 }
             },
         };
-        let hash = ident ^ fp;
+        if needs && self.awaits_subject() {
+            self.finder.need();
+            return;
+        }
+        let hash = ident ^ self.render.thumb_id(needs);
         if self.render.hashes.get(key) == Some(&hash) || self.render.pending.get(key) == Some(&hash) {
             return;
         }
@@ -437,7 +530,12 @@ impl Studio {
 
     /// A small picture of any graph. Its key says what it shows, so it is made once.
     pub(super) fn want_picture(&mut self, key: u64, graph: Arc<Graph>, node: NodeId) {
-        let hash = key ^ self.render.thumb_picture.fp.rotate_left(17);
+        let needs = graph.needs_subject(&node);
+        if needs && self.awaits_subject() {
+            self.finder.need();
+            return;
+        }
+        let hash = key ^ self.render.thumb_id(needs);
         let key = ThumbKey::Own(key);
         // The ones asked for last are kept.
         if let Some(i) = self.render.own.iter().position(|k| *k == key) {
@@ -496,7 +594,11 @@ impl Studio {
     // How much each block changes
 
     fn poll_meter(&mut self, ctx: &egui::Context) {
-        let now = (self.doc.look_rev(), self.picture.fp);
+        let needs = self.look_facts.1.subject.contains(OUT);
+        if needs && self.awaits_subject() {
+            return;
+        }
+        let now = (self.doc.look_rev(), self.seen(needs));
         for (key, path, k) in self.render.meter.take() {
             if key == now.0 {
                 self.impact.insert(path, k);
