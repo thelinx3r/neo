@@ -105,7 +105,8 @@ fn main() -> ExitCode {
         }
     };
     if all {
-        nodes = graph.nodes().filter(|n| !n.is_genesis() && !graph.needs_full_frame(&n.id)).map(|n| n.id.clone()).collect();
+        let in_bands = |id: &str| !graph.unmeasured(id).as_ref().unwrap_or(&graph).needs_full_frame(id);
+        nodes = graph.nodes().filter(|n| !n.is_genesis() && in_bands(&n.id)).map(|n| n.id.clone()).collect();
     } else if nodes.is_empty() {
         nodes = SAMPLE.iter().map(|s| (*s).to_owned()).collect();
     }

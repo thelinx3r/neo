@@ -87,16 +87,16 @@ impl Dialogs {
 
 /// The presets the start screen shows: one of each world.
 const HERO: [&str; 10] = [
-    "l.live_wire",
-    "l.silkscreen_pop",
-    "l.paper_diorama",
-    "l.dusk_duotone",
-    "l.blueprint",
-    "l.liquid_mercury",
-    "l.comic_panel",
-    "l.vapor_dream",
-    "l.holo_sticker",
-    "l.pixel_waterfall",
+    "s.neon_noir",
+    "l.watercolour_journal",
+    "l.gallery_screenprint",
+    "l.golden_seams",
+    "l.silk_embroidery",
+    "l.swirling_night",
+    "l.window_light",
+    "l.torn_collage",
+    "s.phoenix",
+    "l.snapshot_wall",
 ];
 /// On the start screen each look sweeps over the picture, one card after the other.
 const SWEEP: f32 = 0.9;

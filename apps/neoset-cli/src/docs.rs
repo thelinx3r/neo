@@ -82,50 +82,76 @@ fn genesis() -> String {
 
 fn stock(g: &Graph) -> String {
     let levels = g.levels();
-    let mut by_level: BTreeMap<u32, Vec<&neodag::Node>> = BTreeMap::new();
-    for n in g.nodes().filter(|n| !n.is_genesis()) {
-        by_level.entry(levels.get(&n.id).copied().unwrap_or(0)).or_default().push(n);
-    }
+    let level = |n: &neodag::Node| levels.get(&n.id).copied().unwrap_or(0);
+    let composites: Vec<&neodag::Node> = g.nodes().filter(|n| !n.is_genesis()).collect();
+    let (looks, parts): (Vec<&neodag::Node>, Vec<&neodag::Node>) = composites.iter().partition(|n| neodag::stock::is_preset(n));
     let mut out = String::from("# The stock NeoDAG\n\n");
     out += GENERATED;
     out += &format!(
-        "{} nodes built on the genesis operations, by level. A node's level is one more than the highest level it \
-         uses, and a node may use nodes from any level below it, not just the next one.\n\n",
-        by_level.values().map(Vec::len).sum::<usize>()
+        "{} nodes built on the genesis operations: {} finished looks in {} genres, and the {} blocks and effects they \
+         are made of. A node's level is one more than the highest level it uses, and a node may use nodes from any \
+         level below it, not just the next one.\n\n",
+        composites.len(),
+        looks.len(),
+        neodag::stock::GENRES.len(),
+        parts.len()
     );
-    let names = ["Genesis", "Micro", "Component", "Look", "Signature", "Opus"];
+    for (genre, line) in neodag::stock::GENRES {
+        let mine: Vec<&neodag::Node> = looks.iter().copied().filter(|n| n.family == genre).collect();
+        out += &format!(
+            "## {genre} ({})\n\n{line}\n\n| Look | Level | Built from | Controls | Description |\n|---|---|---|---|---|\n",
+            mine.len()
+        );
+        for n in mine {
+            out += &row(g, n, &level(n).to_string());
+        }
+        out += "\n";
+    }
+    let mut by_level: BTreeMap<u32, Vec<&neodag::Node>> = BTreeMap::new();
+    for n in parts {
+        by_level.entry(level(n)).or_default().push(n);
+    }
     for (level, mut nodes) in by_level {
         nodes.sort_by(|a, b| a.family.cmp(&b.family).then_with(|| a.name.cmp(&b.name)));
-        let name = names.get(level as usize).copied().unwrap_or("Higher");
+        let name = match level {
+            1 => "Effects",
+            2 => "Blocks",
+            _ => "Blocks of blocks",
+        };
         out += &format!(
-            "## Level {level}: {name} ({})\n\n| Node | Family | Built from | Macros | Description |\n|---|---|---|---|---|\n",
+            "## {name}, level {level} ({})\n\n| Node | Family | Built from | Controls | Description |\n|---|---|---|---|---|\n",
             nodes.len()
         );
         for n in nodes {
-            let from: Vec<String> = n
-                .inputs()
-                .iter()
-                .map(|e| {
-                    let s = g.node(&e.source).map_or(e.source.as_str(), |s| s.name.as_str());
-                    if e.blend == BlendMode::Normal { s.to_owned() } else { format!("{s} ({})", e.blend.label()) }
-                })
-                .collect();
-            let macros: Vec<&str> = n.settings().iter().map(|m| m.name.as_str()).collect();
-            let mode = if n.mode() == Mode::Mix { " *(mix)*" } else { "" };
-            out += &format!(
-                "| **{}** `{}` | {} | {}{} | {} | {} |\n",
-                md(&n.name),
-                n.id,
-                md(&n.family),
-                md(&from.join(" → ")),
-                mode,
-                md(&macros.join(", ")),
-                md(&n.description)
-            );
+            out += &row(g, n, &n.family);
         }
         out += "\n";
     }
     out
+}
+
+/// One node as a table row; `second` fills the second column.
+fn row(g: &Graph, n: &neodag::Node, second: &str) -> String {
+    let from: Vec<String> = n
+        .inputs()
+        .iter()
+        .map(|e| {
+            let s = g.node(&e.source).map_or(e.source.as_str(), |s| s.name.as_str());
+            if e.blend == BlendMode::Normal { s.to_owned() } else { format!("{s} ({})", e.blend.label()) }
+        })
+        .collect();
+    let macros: Vec<&str> = n.settings().iter().map(|m| m.name.as_str()).collect();
+    let mode = if n.mode() == Mode::Mix { " *(mix)*" } else { "" };
+    format!(
+        "| **{}** `{}` | {} | {}{} | {} | {} |\n",
+        md(&n.name),
+        n.id,
+        md(second),
+        md(&from.join(" → ")),
+        mode,
+        md(&macros.join(", ")),
+        md(&n.description)
+    )
 }
 
 /// What is done to the look being worked on: a private copy of a preset, made of blocks. A block
@@ -156,7 +182,7 @@ fn look_examples() -> Vec<(&'static str, Command)> {
         ("Puts the whole look back as its preset has it.", Command::LookReset {}),
         (
             "Adds a copy of a node as a block of a group: of the look itself, or of `project.loose` to put it aside, unconnected.",
-            Command::BlockAdd { source: "m.film_grain".into(), parent: look(), index: Some(1), pos: None },
+            Command::BlockAdd { source: "m.soft_grain".into(), parent: look(), index: Some(1), pos: None },
         ),
         ("Takes a block out.", Command::BlockRemove { parent: look(), edge }),
         (
