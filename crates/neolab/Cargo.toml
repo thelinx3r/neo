@@ -1,0 +1,25 @@
+[package]
+name = "neolab"
+description = "NeoSet's look finder: explore variations of a picture, blend two looks, and play a look back block by block"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["parallel"]
+# Pictures of a grid in parallel on native builds.
+parallel = ["dep:rayon", "neofx/parallel"]
+
+[dependencies]
+neodag = { workspace = true }
+neofx = { workspace = true }
+rayon = { workspace = true, optional = true }
+
+[dev-dependencies]
+neofx = { workspace = true, features = ["parallel", "files"] }

@@ -1,0 +1,490 @@
+//! Look blending: two looks on a pad, mixed by dragging.
+//!
+//! Fading one finished picture over another gives a double exposure. So the two looks are not
+//! faded: they are **worked in sequence**, the second drawing over what the first one made, and
+//! each keeps its full character through the middle of the pad. And because a look is two things
+//! at once, what it does to *form* (dots, brush strokes, glass, tape) and what it does to
+//! *colour*, those two travel separately:
+//!
+//! - along **style** the drawing goes from the first look to the second;
+//! - along **colours** the palette does.
+//!
+//! The four corners are therefore exact pictures: the first look, the second look, the first
+//! look's drawing in the second one's colours, and the other way round.
+//!
+//! A blend is an ordinary look: a block for each side, and two controls (*Style*, *Colours*) that
+//! stay when it is opened, so it can be moved between its two parents for ever.
+
+use std::sync::Arc;
+
+use neodag::graph::{Binding, BlendMode, Edge, Graph, Link, Mode, Node, NodeId, NodeKind, Origin, resolve, resolve_opacity};
+use neodag::{Category, ParamSpec, Params, Value, catalog, project};
+use neofx::{Image, Renderer};
+
+use crate::sight::{self, Palette};
+use crate::{Result, picture, picture_of};
+
+/// The control that moves a blend's drawing between its two looks.
+pub const STYLE: &str = "style";
+/// The control that moves a blend's palette between its two looks.
+pub const COLOURS: &str = "colours";
+
+/// A look whose colours follow from its tones at least this well hands on a palette; below it,
+/// the photo's own colours show through and are what makes the look.
+const PALETTE_FIT: f32 = 0.55;
+/// How much better (in [`sight::likeness`]) the unusual order must keep the picture to be chosen.
+const CLEARER: f32 = 0.08;
+/// Pictures are measured at this size.
+const MEASURE_SIDE: usize = 220;
+
+/// Operations that change colours only, pixel by pixel, so they can be laid over any drawing.
+const RECOLOUR: &[&str] = &["hue_band", "color_splash", "ramp", "palette_map"];
+/// Operations that move the picture's contents. Half of one is two pictures at once, so these
+/// come and go quickly instead of fading.
+const MOVES: &[&str] =
+    &["mirror", "kaleidoscope", "vortex", "pinch", "polar_wrap", "tiles", "lens_distortion", "wave_warp", "noise_warp", "echo"];
+
+/// One of the two looks.
+#[derive(Clone, Debug)]
+struct Side {
+    id: NodeId,
+    name: String,
+    /// The look without the frame at its end, when it has one.
+    body: Node,
+    /// Blocks of the body that had to be changed to take the frame off, innermost first.
+    parts: Vec<Node>,
+    /// Whether `body` is the look itself.
+    whole: bool,
+    frame: Vec<Edge>,
+    /// Its colours, as something to lay over another drawing.
+    colours: Colours,
+    moves: bool,
+    /// How late in a pipeline it works: the later one draws on top.
+    lateness: f32,
+}
+
+#[derive(Clone, Debug)]
+enum Colours {
+    /// Each tone has its colour.
+    Palette(Palette),
+    /// What the look does to the photo's own colours (nothing, when empty).
+    Photo(Vec<Edge>),
+}
+
+/// Two looks, ready to be mixed.
+#[derive(Clone, Debug)]
+pub struct Blend {
+    a: Side,
+    b: Side,
+    /// Whether the second look draws over the first.
+    b_on_top: bool,
+}
+
+/// Where a blend stands between its looks, `0..=1` each way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct At {
+    pub style: f64,
+    pub colours: f64,
+}
+
+impl At {
+    /// The first look exactly.
+    pub const FIRST: At = At { style: 0.0, colours: 0.0 };
+    /// The second look exactly.
+    pub const SECOND: At = At { style: 1.0, colours: 1.0 };
+    /// The first look's drawing in the second one's colours.
+    pub const FIRST_RECOLOURED: At = At { style: 0.0, colours: 1.0 };
+    /// The second look's drawing in the first one's colours.
+    pub const SECOND_RECOLOURED: At = At { style: 1.0, colours: 0.0 };
+    pub const MIDDLE: At = At { style: 0.5, colours: 0.5 };
+
+    /// The place of a point on the pad. The pad has the first look at its left end, the second at
+    /// its right, so dragging across (`across` in `0..=1`) goes from one to the other; `up` in
+    /// `-1..=1` swaps their colours: at the top the second look's drawing wears the first one's
+    /// colours, at the bottom the first look's drawing wears the second one's.
+    pub fn on_pad(across: f64, up: f64) -> At {
+        let (x, y) = (across.clamp(0.0, 1.0), up.clamp(-1.0, 1.0) / 2.0);
+        At { style: (x + y).clamp(0.0, 1.0), colours: (x - y).clamp(0.0, 1.0) }
+    }
+
+    /// The point on the pad for this place: the inverse of [`At::on_pad`].
+    pub fn pad(self) -> (f64, f64) {
+        ((self.style + self.colours) / 2.0, self.style - self.colours)
+    }
+}
+
+impl Blend {
+    /// Prepares the presets `a` and `b` of `library`, measured on `photo` (a small copy is made).
+    pub fn new(library: &Graph, a: &str, b: &str, photo: &Image, renderer: &mut Renderer) -> Result<Self> {
+        let small = Arc::new(photo.downscale(MEASURE_SIDE));
+        let a = Side::new(library, a, "first", &small, renderer)?;
+        let b = Side::new(library, b, "second", &small, renderer)?;
+        let usual = b.lateness >= a.lateness;
+        let mut blend = Self { a, b, b_on_top: usual };
+        // Some looks lose the picture when they work on another one's result. Where the usual order
+        // does and the other does not, the other it is.
+        let mut clear = [0.0f32; 2];
+        for (i, c) in clear.iter_mut().enumerate() {
+            blend.b_on_top = if i == 0 { usual } else { !usual };
+            let look = blend.look(library, At::MIDDLE)?;
+            *c = sight::likeness(&small, &*picture(&look, &small, renderer)?);
+        }
+        blend.b_on_top = if clear[1] > clear[0] + CLEARER { !usual } else { usual };
+        Ok(blend)
+    }
+
+    /// The names of the two looks.
+    pub fn names(&self) -> (&str, &str) {
+        (&self.a.name, &self.b.name)
+    }
+
+    /// Whether the second look draws over the first (chosen by what the looks do; see
+    /// [`Blend::swap_order`]).
+    pub fn second_on_top(&self) -> bool {
+        self.b_on_top
+    }
+
+    /// Lets the other look draw on top. The four corners stay the same.
+    pub fn swap_order(&mut self) {
+        self.b_on_top = !self.b_on_top;
+    }
+
+    /// The blend as a look: a project of its own (see [`project::extract`]).
+    pub fn look(&self, library: &Graph, at: At) -> Result<Graph> {
+        let mut g = project::library(library);
+        let id = self.insert(&mut g)?;
+        project::open(&mut g, &id)?;
+        let mut look = project::extract(&g);
+        // The blend was a node only for a moment: nothing may point back at it.
+        let gone: Vec<NodeId> = project::nodes(&look)
+            .filter(|n| n.based_on.as_deref().is_some_and(|b| library.node(b).is_none()))
+            .map(|n| n.id.clone())
+            .collect();
+        for id in gone {
+            if let Some(n) = look.node_mut(&id) {
+                n.based_on = None;
+            }
+        }
+        set(&mut look, at)?;
+        Ok(look)
+    }
+
+    /// Adds the blend to `g` as a node. Returns its id.
+    fn insert(&self, g: &mut Graph) -> Result<NodeId> {
+        let (a, b) = (&self.a, &self.b);
+        let first = self.group(g, a, b, (0.0, 1.0))?;
+        let second = self.group(g, b, a, (1.0, 0.0))?;
+        let mut n = Node::composite(&g.fresh_node_id("user", "blend"), &format!("{} × {}", a.name, b.name), Mode::Chain);
+        let side = |id: &str, s: &Side, first: bool| {
+            // Both are at full strength through the middle; a look that moves things snaps.
+            let (off, on) = if s.moves { (-1.0, 9.0) } else { (0.0, MIDDLE_STRENGTH * 2.0) };
+            let (from, to) = if first { (on, off) } else { (off, on) };
+            let mut e = Edge::to(id);
+            e.opacity = follow(STYLE, from, to);
+            e.values.insert(COLOURS.into(), Binding::Link(Link::direct(COLOURS)));
+            e
+        };
+        let mut inputs = vec![side(&first, a, true), side(&second, b, false)];
+        if !self.b_on_top {
+            inputs.reverse();
+        }
+        // A frame is there or it is not: they change places just past the middle.
+        for (s, from, to) in [(a, 17.5, -15.5), (b, -16.5, 16.5)] {
+            inputs.extend(s.frame.iter().map(|e| Edge { opacity: follow(STYLE, from, to), ..e.clone() }));
+        }
+        n.kind = NodeKind::Composite {
+            mode: Mode::Chain,
+            inputs,
+            macros: vec![
+                ParamSpec::number(STYLE, "Style", 0.0, 1.0, 0.5)
+                    .help(&format!("The drawing: {} at the left, {} at the right", a.name, b.name)),
+                ParamSpec::number(COLOURS, "Colours", 0.0, 1.0, 0.5)
+                    .help(&format!("The palette: {} at the left, {} at the right", a.name, b.name)),
+            ],
+        };
+        n.family = "Blend".into();
+        n.tags = vec!["blend".into()];
+        n.description = format!("{} and {}, blended.", a.name, b.name);
+        n.origin = Origin::User;
+        Ok(g.insert(n)?)
+    }
+
+    /// The block of one side: its drawing, with the other side's colours over it as far as the
+    /// colours control says (`strength` at the control's two ends).
+    fn group(&self, g: &mut Graph, own: &Side, other: &Side, strength: (f64, f64)) -> Result<NodeId> {
+        let body = own.insert(g)?;
+        let mut n = Node::composite(&g.fresh_node_id("user", &format!("{} side", own.name)), &own.name, Mode::Chain);
+        let mut inputs = vec![Edge::to(&body)];
+        let mut mode = Mode::Chain;
+        let mut colours = Node::composite(&g.fresh_node_id("user", "colours"), &format!("Colours of {}", other.name), Mode::Chain);
+        colours.description = format!("The colours of {}, laid over the drawing of {}.", other.name, own.name);
+        let mut blend = BlendMode::Normal;
+        let over: Vec<Edge> = match &other.colours {
+            Colours::Palette(p) => vec![ramp(p)],
+            Colours::Photo(steps) if own.moves => steps.clone(),
+            Colours::Photo(steps) => {
+                // The colours of the picture underneath, on the lights and darks of the drawing.
+                (mode, blend) = (Mode::Mix, BlendMode::Color);
+                if steps.is_empty() { vec![Edge::to("g.exposure").set("ev", 0.0)] } else { steps.clone() }
+            }
+        };
+        if !over.is_empty() {
+            colours.inputs_mut().into_iter().for_each(|v| v.clone_from(&over));
+            let id = g.insert(colours)?;
+            let mut e = Edge::to(&id).blend(blend);
+            e.opacity = follow(COLOURS, strength.0, strength.1);
+            inputs.push(e);
+        }
+        n.kind = NodeKind::Composite {
+            mode,
+            inputs,
+            macros: vec![ParamSpec::number(COLOURS, "Colours", 0.0, 1.0, 0.5).help("Whose colours it wears")],
+        };
+        n.description = own.body.description.clone();
+        n.family.clone_from(&own.body.family);
+        Ok(g.insert(n)?)
+    }
+}
+
+/// How strong each side is in the middle of the pad.
+const MIDDLE_STRENGTH: f64 = 0.85;
+
+fn follow(key: &str, from: f64, to: f64) -> Binding {
+    Binding::Link(Link { macro_key: key.to_owned(), from, to, curve: Default::default() })
+}
+
+/// Moves a blend that is open as a look. Fast enough to call while a person drags.
+pub fn set(look: &mut Graph, at: At) -> Result<()> {
+    project::set_macro_value(look, project::LOOK, STYLE, &Value::Num(at.style.clamp(0.0, 1.0)))?;
+    project::set_macro_value(look, project::LOOK, COLOURS, &Value::Num(at.colours.clamp(0.0, 1.0)))?;
+    Ok(())
+}
+
+/// Where an open look stands on its pad (`None` when it is not a blend).
+pub fn place(look: &Graph) -> Option<At> {
+    let v = |k| project::value_at(look, &[], Some(k)).and_then(|v| v.as_f64());
+    let is = look.node(project::LOOK).is_some_and(|n| n.family == "Blend");
+    is.then_some(())?;
+    Some(At { style: v(STYLE)?, colours: v(COLOURS)? })
+}
+
+fn ramp(p: &Palette) -> Edge {
+    p.stops.iter().enumerate().fold(Edge::to("g.ramp"), |e, (i, c)| e.value(&format!("c{}", i + 1), Value::Color(*c)))
+}
+
+impl Side {
+    /// `which` names the side in the ids of its private parts.
+    fn new(g: &Graph, id: &str, which: &str, photo: &Arc<Image>, r: &mut Renderer) -> Result<Self> {
+        let node = g.node(id).cloned().ok_or_else(|| neodag::Error::NoNode(id.to_owned()))?;
+        let values = Params::defaults(node.settings());
+        let mut body = node.clone();
+        let (mut frame, mut parts) = (Vec::new(), Vec::new());
+        let part = |n: usize| g.fresh_node_id("user", &format!("{which} part {n}"));
+        if node.is_genesis() {
+            body = Node::composite("", &node.name, Mode::Chain);
+            body.inputs_mut().into_iter().for_each(|v| v.push(Edge::to(id)));
+        } else {
+            split_frame(g, &mut body, &values, &mut frame, &mut parts, &part);
+        }
+        let whole = frame.is_empty() && !node.is_genesis();
+        if !whole {
+            body.id = part(parts.len());
+            body.based_on = None;
+        }
+        let ops = g.genesis_ops(id);
+        let stages: Vec<f32> = ops.iter().filter_map(|o| catalog().get(o)).map(|s| lateness(s.category)).collect();
+        let lateness = stages.iter().sum::<f32>() / stages.len().max(1) as f32;
+        let moves = ops.iter().any(|o| MOVES.contains(&o.as_str()));
+        let mut side =
+            Self { id: id.to_owned(), name: node.name, body, parts, whole, frame, colours: Colours::Photo(Vec::new()), moves, lateness };
+        // The palette is read from the look without its frame: paper is not one of its colours.
+        let mut bare = g.clone();
+        let drawing = side.insert(&mut bare)?;
+        let p = sight::palette(&*picture_of(&bare, &drawing, photo, r)?);
+        side.colours = if p.fit >= PALETTE_FIT {
+            Colours::Palette(p)
+        } else {
+            let mut steps = Vec::new();
+            recolours(g, &side.body, &values, &mut steps);
+            Colours::Photo(steps)
+        };
+        Ok(side)
+    }
+
+    /// Adds the look, without its frame, to `g`. Returns its node.
+    fn insert(&self, g: &mut Graph) -> Result<NodeId> {
+        if self.whole {
+            return Ok(self.id.clone());
+        }
+        for p in &self.parts {
+            g.insert(p.clone())?;
+        }
+        Ok(g.insert(self.body.clone())?)
+    }
+}
+
+/// Where a kind of effect belongs when two looks are worked one after the other: what moves the
+/// picture first, then paint and ink, then what a screen or a tape does to the result.
+fn lateness(c: Category) -> f32 {
+    match c {
+        Category::Distort => 0.0,
+        Category::Light | Category::Color => 2.0,
+        Category::Optics | Category::Generate => 2.5,
+        Category::Stylize => 3.0,
+        Category::Film => 3.5,
+        Category::Print => 4.0,
+        Category::Glitch => 4.5,
+    }
+}
+
+/// Takes the frame off the end of a chain, however deep it sits. The frame's settings are fixed at
+/// the values they have; a block that ended in it is replaced by one of `parts` that does not.
+fn split_frame(g: &Graph, node: &mut Node, values: &Params, frame: &mut Vec<Edge>, parts: &mut Vec<Node>, part: &impl Fn(usize) -> NodeId) {
+    if node.mode() != Mode::Chain {
+        return;
+    }
+    let macros = node.settings().to_vec();
+    while node.inputs().len() > 1 {
+        let Some(e) = node.inputs().last().cloned() else { return };
+        let plain = e.enabled && e.blend == BlendMode::Normal && e.mask.is_none() && resolve_opacity(&e, &macros, values) > 0.999;
+        let Some(source) = g.node(&e.source).filter(|_| plain) else { return };
+        let inner = resolve(source, &e, &macros, values);
+        if is_frame(g, &e.source) {
+            let mut f = Edge::to(&e.source);
+            f.values = inner.0.into_iter().map(|(k, v)| (k, Binding::Const(v))).collect();
+            frame.insert(0, f);
+            node.inputs_mut().into_iter().for_each(|v| {
+                v.pop();
+            });
+            continue;
+        }
+        let (mut without, before) = (source.clone(), frame.len());
+        split_frame(g, &mut without, &inner, frame, parts, part);
+        if frame.len() > before {
+            without.id = part(parts.len());
+            without.based_on = None;
+            if let Some(last) = node.inputs_mut().and_then(|v| v.last_mut()) {
+                last.source.clone_from(&without.id);
+            }
+            parts.push(without);
+        }
+        return;
+    }
+}
+
+fn is_frame(g: &Graph, id: &str) -> bool {
+    let ops = g.genesis_ops(id);
+    !ops.is_empty() && ops.iter().all(|o| o == "border")
+}
+
+/// The steps of a look that only change colours, in order, with their settings fixed.
+fn recolours(g: &Graph, node: &Node, values: &Params, out: &mut Vec<Edge>) {
+    let only_colour =
+        |id: &str| g.genesis_ops(id).iter().all(|o| neofx::ops::POINTWISE.contains(&o.as_str()) || RECOLOUR.contains(&o.as_str()));
+    for e in node.inputs().iter().filter(|e| e.enabled) {
+        let Some(source) = g.node(&e.source) else { continue };
+        let inner = resolve(source, e, node.settings(), values);
+        if only_colour(&e.source) {
+            let mut c = e.clone();
+            c.id = 0;
+            c.opacity = Binding::num(f64::from(resolve_opacity(e, node.settings(), values)));
+            c.values = inner.0.into_iter().map(|(k, v)| (k, Binding::Const(v))).collect();
+            out.push(c);
+        } else if node.mode() == Mode::Chain && e.blend == BlendMode::Normal {
+            recolours(g, source, &inner, out);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{difference, photo, presets};
+
+    /// Pairs from all over the library, whatever presets it holds.
+    fn pairs(g: &Graph) -> Vec<(NodeId, NodeId)> {
+        let ids = presets(g);
+        (0..8).map(|i| (ids[i * 7 % ids.len()].clone(), ids[(i * 11 + 3) % ids.len()].clone())).filter(|(a, b)| a != b).collect()
+    }
+
+    #[test]
+    fn each_end_of_the_pad_is_exactly_one_of_the_looks() {
+        let g = neodag::stock::graph().expect("stock");
+        let photo = photo(120);
+        let mut r = Renderer::default();
+        for (a, b) in pairs(&g) {
+            let mut blend = Blend::new(&g, &a, &b, &photo, &mut r).expect("blend");
+            for _ in 0..2 {
+                for (at, id) in [(At::FIRST, &a), (At::SECOND, &b)] {
+                    let look = blend.look(&g, at).expect("look");
+                    look.validate().expect("valid");
+                    let d = difference(
+                        &picture(&look, &photo, &mut r).expect("picture"),
+                        &picture_of(&g, id, &photo, &mut r).expect("picture"),
+                    );
+                    assert!(d < 1e-3, "{a} + {b} at {at:?} is {d} away from {id}");
+                }
+                blend.swap_order();
+            }
+        }
+    }
+
+    #[test]
+    fn colours_travel_apart_from_the_drawing() {
+        let g = neodag::stock::graph().expect("stock");
+        let photo = photo(120);
+        let mut r = Renderer::default();
+        // A look all in one palette hands it to any other.
+        let ids = presets(&g);
+        let mut toned = ids.iter().filter(|id| {
+            let p = sight::palette(&picture_of(&g, id, &photo, &mut Renderer::default()).expect("picture"));
+            p.fit > 0.9
+        });
+        let (a, b) = (toned.next().expect("a toned preset").clone(), ids.last().expect("a preset").clone());
+        let blend = Blend::new(&g, &a, &b, &photo, &mut r).expect("blend");
+        let mut shot = |at| picture(&blend.look(&g, at).expect("look"), &photo, &mut r).expect("picture");
+        let (first, second, second_in_first) = (shot(At::FIRST), shot(At::SECOND), shot(At::SECOND_RECOLOURED));
+        let own = sight::palette(&first);
+        let far = |p: &Image| {
+            let q = sight::palette(p);
+            (0..5).flat_map(|i| (0..3).map(move |c| (i, c))).map(|(i, c)| (own.stops[i][c] - q.stops[i][c]).abs()).sum::<f32>()
+        };
+        assert!(far(&second_in_first) < far(&second), "the second look moved towards the first one's palette");
+        assert!(difference(&second_in_first, &first) > 0.01, "but kept its own drawing");
+    }
+
+    #[test]
+    fn a_blend_stays_on_its_pad_after_it_is_opened() {
+        let g = neodag::stock::graph().expect("stock");
+        let photo = photo(80);
+        let ids = presets(&g);
+        let blend = Blend::new(&g, &ids[0], &ids[ids.len() / 2], &photo, &mut Renderer::default()).expect("blend");
+        let mut look = blend.look(&g, At::MIDDLE).expect("look");
+        assert_eq!(place(&look), Some(At::MIDDLE));
+        let there = At::on_pad(0.25, 0.5);
+        set(&mut look, there).expect("set");
+        assert_eq!(place(&look), Some(there));
+        assert!(
+            project::nodes(&look).all(|n| n.based_on.as_deref().is_none_or(|b| g.node(b).is_some())),
+            "nothing points at a node that is gone"
+        );
+        // Opened in a project beside the library it saves like any look.
+        let mut whole = project::combine(&g, &look);
+        let how = project::Save { name: "Mine".into(), ..Default::default() };
+        let id = project::save(&mut whole, &[], &how).expect("save");
+        whole.validate().expect("valid");
+        let mut r = Renderer::default();
+        let d = difference(&picture_of(&whole, &id, &photo, &mut r).expect("picture"), &picture(&look, &photo, &mut r).expect("picture"));
+        assert!(d < 1e-3);
+    }
+
+    #[test]
+    fn the_pad_has_a_look_at_each_side_and_swaps_colours_up_and_down() {
+        assert_eq!(At::on_pad(0.0, 0.0), At::FIRST);
+        assert_eq!(At::on_pad(1.0, 0.0), At::SECOND);
+        assert_eq!(At::on_pad(0.5, 1.0), At::SECOND_RECOLOURED);
+        assert_eq!(At::on_pad(0.5, -1.0), At::FIRST_RECOLOURED);
+        let (x, y) = At::on_pad(0.4, 0.3).pad();
+        assert!((x - 0.4).abs() < 1e-9 && (y - 0.3).abs() < 1e-9);
+    }
+}
