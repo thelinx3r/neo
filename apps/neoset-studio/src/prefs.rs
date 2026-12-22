@@ -28,6 +28,8 @@ pub struct Prefs {
     pub welcome: bool,
     /// Whether pointing at a library item shows it on the picture.
     pub live_hover: bool,
+    /// Whether the tour was seen, or sent away.
+    pub toured: bool,
 }
 
 impl Default for Prefs {
@@ -39,6 +41,7 @@ impl Default for Prefs {
             favourites: Vec::new(),
             welcome: true,
             live_hover: true,
+            toured: false,
         }
     }
 }

@@ -4,6 +4,7 @@ mod bars;
 mod dialogs;
 mod files;
 mod render;
+mod tour;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -146,6 +147,8 @@ pub struct Studio {
 
     panels: Panels,
     dialogs: dialogs::Dialogs,
+    tour: Option<tour::Tour>,
+    spots: tour::Spots,
     notices: Vec<Notice>,
     tasks: Vec<Task>,
     saver: files::Saver,
@@ -231,6 +234,8 @@ impl Studio {
             spent: None,
             panels: Panels::default(),
             dialogs: dialogs::Dialogs::default(),
+            tour: None,
+            spots: tour::Spots::new(),
             notices: Vec::new(),
             tasks: Vec::new(),
             title: String::new(),
@@ -809,6 +814,7 @@ impl Studio {
             }
             Action::CommandPalette => self.dialogs.palette = Some(dialogs::Palette::default()),
             Action::StartScreen => self.dialogs.welcome = true,
+            Action::Tour => self.show_around(),
             Action::Shortcuts => self.dialogs.shortcuts = true,
             Action::About => self.dialogs.about = true,
         }
@@ -958,7 +964,8 @@ impl Studio {
         let style = dock_style(ui);
         let busy = self.render.is_busy();
         let view = view!(self);
-        let mut tabs = Tabs { view, panels: &mut self.panels, busy, live: self.prefs.live_hover, out };
+        let mut tabs = Tabs { view, panels: &mut self.panels, busy, live: self.prefs.live_hover, spots: &mut self.spots, out };
+        tabs.spots.retain(|s, _| !matches!(s, tour::Spot::Pane(_)));
         egui_dock::DockArea::new(&mut self.layout)
             .style(style)
             .show_close_buttons(false)
@@ -1003,6 +1010,7 @@ impl eframe::App for Studio {
         egui::Panel::bottom("status").frame(bar(egui::Margin::symmetric(8, 2))).show(ui, |ui| self.status_bar(ui, &mut out));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.dock)).show(ui, |ui| self.dock(ui, &mut out));
         self.show_dialogs(&ctx, &mut out);
+        self.tour(&ctx);
         self.file_drops(&ctx);
 
         // What is pointed at lasts only as long as it is pointed at.
@@ -1045,6 +1053,8 @@ struct Tabs<'a, 'b> {
     panels: &'a mut Panels,
     busy: bool,
     live: bool,
+    /// Where each view is drawn, for the tour.
+    spots: &'a mut tour::Spots,
     out: &'b mut Vec<Intent>,
 }
 
@@ -1065,6 +1075,9 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
             Pane::Picture | Pane::Watch => 0,
             _ => 8,
         };
+        let mut place = ui.max_rect();
+        place.min.y -= TAB_BAR;
+        self.spots.insert(tour::Spot::Pane(*tab), place);
         let out = &mut *self.out;
         egui::Frame::new().inner_margin(egui::Margin::same(margin)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
@@ -1128,6 +1141,9 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
     }
 }
 
+/// The height of a row of tabs.
+const TAB_BAR: f32 = 28.0;
+
 /// The dock in the studio's own look: flat panels, quiet tabs, a wide enough gap to grab.
 fn dock_style(ui: &egui::Ui) -> egui_dock::Style {
     let t = tokens();
@@ -1140,7 +1156,7 @@ fn dock_style(ui: &egui::Ui) -> egui_dock::Style {
     s.separator.color_hovered = theme::fade(t.accent, 0.7);
     s.separator.color_dragged = t.accent;
     s.tab_bar.bg_fill = t.tab_strip;
-    s.tab_bar.height = 28.0;
+    s.tab_bar.height = TAB_BAR;
     s.tab_bar.hline_color = t.tab_strip;
     s.tab_bar.corner_radius = square;
     s.tab.spacing = 0.0;
