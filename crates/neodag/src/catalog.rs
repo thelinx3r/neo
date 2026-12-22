@@ -1068,10 +1068,10 @@ fn print() -> Vec<GenesisSpec> {
             "border",
             "Print Border",
             C,
-            "Frames the picture as a print: an instant-photo mount, a plain margin, rounded corners, a film strip, a torn, deckled or hand-brushed edge, an arched window, a perforated postage stamp, a margin with a fine inner line, or a cinema screen's black bars.",
-            "border frame mount margin instant snapshot torn deckle filmstrip edge emulsion brushed arch window stamp postage perforated keyline letterbox widescreen cinema",
+            "Frames the picture as a print: an instant-photo mount, a plain margin, rounded corners, a film strip, a torn, deckled or hand-brushed edge, an arched window, a perforated postage stamp, a margin with a fine inner line, a cinema screen's black bars, or cloth stretched in a wooden embroidery hoop.",
+            "border frame mount margin instant snapshot torn deckle filmstrip edge emulsion brushed arch window stamp postage perforated keyline letterbox widescreen cinema hoop embroidery oval round",
             vec![
-                P::choice("style", "Style", &["instant", "margin", "rounded", "film_strip", "torn", "deckle", "emulsion", "arch", "stamp", "keyline", "letterbox"]),
+                P::choice("style", "Style", &["instant", "margin", "rounded", "film_strip", "torn", "deckle", "emulsion", "arch", "stamp", "keyline", "letterbox", "hoop"]),
                 P::number("size", "Size", 0.0, 0.25, 0.05).unit(Unit::Percent).help("Border width as a share of the picture's shorter side"),
                 P::color("color", "Border colour", [0.95, 0.94, 0.9]),
                 P::number("roughness", "Edge roughness", 0.0, 1.0, 0.5),

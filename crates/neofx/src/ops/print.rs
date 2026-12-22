@@ -244,6 +244,14 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             } else {
                 side.min(ch - b - ay)
             }
+        } else if style == "hoop" {
+            // An oval touching the margins, measured about evenly all the way round.
+            let (hx, hy) = ((cw * 0.5 - m).max(1.0), (ch * 0.5 - m).max(1.0));
+            let (dx, dy) = (ax - cw * 0.5, ay - ch * 0.5);
+            let q = (dx / hx).hypot(dy / hy);
+            let slope = (dx / (hx * hx)).hypot(dy / (hy * hy)).max(1.0e-6);
+            // Dividing by the slope turns the oval's own scale into pixels.
+            if q < 1.0e-4 { hx.min(hy) } else { ((1.0 - q) * q / slope).min(hx.min(hy)) }
         } else if style == "stamp" {
             // Perforations: a row of round bites along each edge, evenly spaced to meet the corners.
             let bite = m * 0.42;
@@ -313,6 +321,29 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             let k = 1.0 - smoothstep(line * 0.5, line * 0.5 + 0.8, (d + m * 0.36).abs());
             for v in &mut bg {
                 *v = mix(*v, *v * 0.22, k * 0.9);
+            }
+        }
+        if style == "hoop" {
+            // Plain-woven cloth outside, and the wooden ring that stretches it, lit from the top left.
+            let thread = (m * 0.075).max(1.2);
+            let (u, v) = (ax / thread, ay / thread);
+            let over = if ((u.floor() + v.floor()) as i64).rem_euclid(2) == 0 { u } else { v };
+            let bump = 1.0 - (2.0 * (over - over.floor()) - 1.0).powi(2);
+            let ring = (m * 0.62).max(2.0);
+            let across = -d / ring;
+            let (dx, dy) = (ax - cw * 0.5, ay - ch * 0.5);
+            let facing = -(dx + dy) / dx.hypot(dy).max(1.0) * std::f32::consts::FRAC_1_SQRT_2;
+            let wood = [0.72f32, 0.50, 0.30];
+            let around = f64::from(dy.atan2(dx)) * 40.0;
+            let grain = 0.90 + 0.12 * noise::fbm(around * 0.4, f64::from(across) * 9.0, 3, seed ^ 0x33);
+            // The ring is round in section: it faces the light on one flank and turns away on the other.
+            let tilt = (across.clamp(0.0, 1.0) * 2.0 - 1.0) * facing;
+            let shade = (0.80 + 0.42 * tilt) * (1.0 - 0.35 * (across * 2.0 - 1.0).abs().powi(4)) * grain;
+            let on_ring = 1.0 - smoothstep(ring - 0.75, ring + 0.75, -d);
+            let drop = shadow * 0.7 * crate::fast::exp(-((-d - ring).max(0.0)) / (m * 0.22)) * (0.65 - 0.35 * facing);
+            for (v, w) in bg.iter_mut().zip(wood) {
+                let cloth = *v * (0.86 + 0.14 * bump) * (1.0 - drop);
+                *v = mix(cloth, w * shade, on_ring);
             }
         }
         if style == "torn" {
