@@ -33,7 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let path = Path::new(out).join(format!("{}+{}.jpg", pair[0], pair[1]));
         files::write(&Image::from_pixels(sw, sh, sheet), &path)?;
-        println!("{} (second on top: {})", path.display(), blend.second_on_top());
+        println!("{} (second on top: {}, starts at {:?})", path.display(), blend.second_on_top(), blend.start());
+        let start = neolab::picture(&blend.look(&g, blend.start())?, &photo, &mut r)?;
+        files::write(&start, &path.with_extension("start.jpg"))?;
     }
     Ok(())
 }

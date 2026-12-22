@@ -16,13 +16,15 @@
 //! stay when it is opened, so it can be moved between its two parents for ever.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use neodag::graph::{Binding, BlendMode, Edge, EdgeId, Graph, Link, Mode, Node, NodeId, NodeKind, Origin, resolve, resolve_opacity};
 use neodag::{Category, ParamSpec, Params, Value, catalog, project};
+use neofx::color::smoothstep;
 use neofx::{Image, Renderer};
 
-use crate::sight::{self, Palette};
-use crate::{Result, is_frame, picture, picture_of};
+use crate::sight::{self, Palette, Sight};
+use crate::{Result, each, is_frame, picture, picture_of};
 
 /// The control that moves a blend's drawing between its two looks.
 pub const STYLE: &str = "style";
@@ -32,8 +34,10 @@ pub const COLOURS: &str = "colours";
 /// A look whose colours follow from its tones at least this well hands on a palette; below it,
 /// the photo's own colours show through and are what makes the look.
 const PALETTE_FIT: f32 = 0.55;
-/// How much better (in [`sight::likeness`]) the unusual order must keep the picture to be chosen.
-const CLEARER: f32 = 0.08;
+/// The places tried for a start: how far from the first look's drawing to the second's, and the
+/// same for the colours.
+const STARTS: [f64; 3] = [0.36, 0.5, 0.64];
+const COLOUR_STARTS: [f64; 3] = [0.0, 0.5, 1.0];
 /// Pictures are measured at this size.
 const MEASURE_SIDE: usize = 220;
 
@@ -78,6 +82,7 @@ pub struct Blend {
     b: Side,
     /// Whether the second look draws over the first.
     b_on_top: bool,
+    start: At,
 }
 
 /// Where a blend stands between its looks, `0..=1` each way.
@@ -118,23 +123,54 @@ impl Blend {
     pub fn new(library: &Graph, a: &str, b: &str, photo: &Image, renderer: &mut Renderer) -> Result<Self> {
         let small = Arc::new(photo.downscale(MEASURE_SIDE));
         let mut blend = Self::between(Side::first(library, a, &small, renderer)?, Side::second(library, b, &small, renderer)?);
-        let usual = blend.b_on_top;
-        // Some looks lose the picture when they work on another one's result. Where the usual order
-        // does and the other does not, the other it is.
-        let mut clear = [0.0f32; 2];
-        for (i, c) in clear.iter_mut().enumerate() {
-            blend.b_on_top = if i == 0 { usual } else { !usual };
-            let look = blend.look(library, At::MIDDLE)?;
-            *c = sight::likeness(&small, &*picture(&look, &small, renderer)?);
-        }
-        blend.b_on_top = if clear[1] > clear[0] + CLEARER { !usual } else { usual };
+        blend.find_start(library, &small)?;
         Ok(blend)
+    }
+
+    /// Tries the places around the middle, with either look on top, and starts at the best: some
+    /// looks lose the picture when they work on another one's result, and halfway between two
+    /// palettes there is sometimes only mud.
+    fn find_start(&mut self, library: &Graph, photo: &Arc<Image>) -> Result<()> {
+        let mut tries = Vec::new();
+        for (usual, style, colours) in
+            [true, false].into_iter().flat_map(|o| STARTS.into_iter().flat_map(move |s| COLOUR_STARTS.map(|c| (o, s, c))))
+        {
+            let b_on_top = self.b_on_top == usual;
+            let at = At { style, colours };
+            tries.push((at, b_on_top, Self { b_on_top, ..self.clone() }.look(library, at)?));
+        }
+        let ends = [At::FIRST, At::SECOND].map(|at| self.look(library, at));
+        let never = AtomicBool::new(false);
+        let see = |r: &mut Renderer, look: &Graph| picture(look, photo, r).ok().map(|p| (sight::likeness(photo, &p), Sight::of(&p)));
+        let [a, b] = ends.map(|look| look.ok().and_then(|l| see(&mut Renderer::default(), &l)));
+        let seen = each(&tries, &never, |r, (_, _, look)| see(r, look))?;
+        let score = |(likeness, s): &(f32, Sight), at: At| {
+            // Both looks must be in it, and neither of them alone.
+            let apart = [&a, &b].into_iter().flatten().map(|(_, end)| s.distance(end)).fold(1.0f32, f32::min);
+            let colourful = smoothstep(0.02, 0.1, s.colourfulness());
+            let off = ((at.style - 0.5).abs() + 0.25 * (at.colours - 0.5).abs()) as f32;
+            s.presence
+                * (0.2 + 0.8 * likeness)
+                * (0.35 + 0.65 * smoothstep(0.1, 0.55, apart))
+                * (0.75 + 0.25 * colourful)
+                * (1.0 - 0.5 * off)
+        };
+        let best = tries.iter().zip(&seen).filter_map(|((at, top, _), s)| Some((score(s.as_ref()?, *at), *at, *top)));
+        if let Some((_, at, top)) = best.max_by(|x, y| x.0.total_cmp(&y.0)) {
+            (self.start, self.b_on_top) = (at, top);
+        }
+        Ok(())
+    }
+
+    /// The place on the pad where the two make the best picture.
+    pub fn start(&self) -> At {
+        self.start
     }
 
     /// A blend of two prepared sides, in the usual order.
     pub(crate) fn between(a: Side, b: Side) -> Self {
         let b_on_top = b.lateness >= a.lateness;
-        Self { a, b, b_on_top }
+        Self { a, b, b_on_top, start: At::MIDDLE }
     }
 
     /// The names of the two looks.
@@ -286,11 +322,12 @@ impl Pick {
     }
 }
 
-/// Mixes two picks halfway: the look to open.
+/// Mixes two picks: the look to open, where the two make the best picture (see [`Blend::start`]).
 pub fn mix(library: &Graph, first: &Pick, second: &Pick, photo: &Image, renderer: &mut Renderer) -> Result<Graph> {
     let mut lib = project::library(library);
     let (a, b) = (first.settle(&mut lib)?, second.settle(&mut lib)?);
-    let mut look = Blend::new(&lib, &a, &b, photo, renderer)?.look(&lib, At::MIDDLE)?;
+    let blend = Blend::new(&lib, &a, &b, photo, renderer)?;
+    let mut look = blend.look(&lib, blend.start())?;
     forget_missing(&mut look, library);
     Ok(look)
 }
@@ -621,7 +658,8 @@ mod tests {
         assert!(project::nodes(&look).all(|n| n.based_on.as_deref().is_none_or(|b| g.node(b).is_some())));
         let s = sides(&look).expect("two sides");
         assert_eq!(s.names, [first.name(&g), second.name(&g)]);
-        assert_eq!(place(&look), Some(At::MIDDLE));
+        let at = place(&look).expect("a place");
+        assert!((0.3..0.7).contains(&at.style), "both looks are in it from the start: {at:?}");
         // Each side comes back as it was, and can be mixed with something else.
         for (i, before) in [picture(&own, &photo, &mut r), picture_of(&g, &ids[ids.len() - 4], &photo, &mut r)].into_iter().enumerate() {
             let one = side(&look, i).expect("a side");

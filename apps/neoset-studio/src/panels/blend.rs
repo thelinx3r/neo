@@ -21,7 +21,7 @@ use neolab::blend::{self, At, COLOURS, Pick, STYLE, Sides};
 use super::{Dragged, Intent, Peek, ThumbKey, View, picture_key, want_picture, want_thumb};
 use crate::bench::{Bench, Tray};
 use crate::i18n::{tr, trf};
-use crate::icons::{Icon, Weight, button};
+use crate::icons::{self, Icon, Weight, button};
 use crate::theme::{self, tokens};
 use crate::widgets;
 
@@ -77,6 +77,8 @@ pub struct BlendState {
     mixing: Option<[Pick; 2]>,
     /// What an open blend was made of: its [`Painted::look`] and the two looks.
     made_of: Option<(u64, [Pick; 2])>,
+    /// Where it started: the best place that was found.
+    best: Option<At>,
     /// The side a look is being chosen for.
     choosing: Option<usize>,
     query: String,
@@ -204,6 +206,7 @@ fn receive(ui: &Ui, st: &mut BlendState, out: &mut Vec<Intent>) {
             Made::Mixed(look, picks) => {
                 st.mixing = None;
                 st.made_of = Some((middle(&look), picks));
+                st.best = blend::place(&look);
                 (st.pad, st.ends) = (None, Default::default());
                 let name = look.node(LOOK).map(|n| n.name.clone()).unwrap_or_default();
                 let title = trf("Blend {names}", &[("names", &name)]);
@@ -296,7 +299,11 @@ impl Place {
         [vec2(-r, 0.0), vec2(r, 0.0), vec2(0.0, -r), vec2(0.0, r)].map(|v| self.centre + v)
     }
 
-    fn at(&self, p: Pos2) -> At {
+    /// The place under the pointer. It settles on `best`, when that is near.
+    fn at(&self, p: Pos2, best: Option<At>) -> At {
+        if let Some(b) = best.filter(|b| self.point(*b).distance(p) < SETTLE * 1.3 * self.reach) {
+            return b;
+        }
         let v = (p - self.centre) / self.reach;
         // Beyond the edge the dot stays on it, at the point that is closest.
         let out = (v.x.abs() + v.y.abs() - 1.0).max(0.0) / 2.0;
@@ -358,10 +365,11 @@ fn pad(ui: &mut Ui, st: &mut BlendState, view: &View<'_>, at: At, sides: &Sides,
     let resp = ui.interact(area, ui.scope_id().with("pad"), Sense::click_and_drag());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tr("Blend pad")));
     let mut now = at;
+    let best = st.best.filter(|_| st.made_of.as_ref().is_some_and(|(made, _)| *made == st.wanted.look));
     if (resp.dragged() || resp.drag_started() || resp.clicked())
         && let Some(p) = resp.interact_pointer_pos()
     {
-        now = shape.at(p);
+        now = shape.at(p, best);
         resp.request_focus();
     }
     if resp.has_focus() {
@@ -371,6 +379,9 @@ fn pad(ui: &mut Ui, st: &mut BlendState, view: &View<'_>, at: At, sides: &Sides,
         out.push(go(now));
     }
     paint_pad(ui, st, &shape, now, &resp);
+    if let Some(b) = best {
+        star(ui, &shape, b, now);
+    }
     for (i, p) in shape.ends().into_iter().enumerate() {
         end(ui, st, &shape, p, i, now, sides, out);
     }
@@ -519,6 +530,18 @@ fn names(ui: &mut Ui, st: &mut BlendState, area: Rect, shape: &Place, sides: &Si
         line(ui, pos2(x, y), Align2::LEFT_TOP, style, theme::semibold(12.0), t.text, room);
         let text = trf("in the colours of {name}", &[("name", colours)]);
         line(ui, pos2(x, y + 17.0), Align2::LEFT_TOP, &text, FontId::proportional(11.0), t.text_dim, room);
+    }
+}
+
+/// Marks the place the blend started at, once the dot has left it.
+fn star(ui: &Ui, shape: &Place, best: At, now: At) {
+    let c = shape.point(best);
+    let away = ((shape.point(now).distance(c) - 18.0) / 14.0).clamp(0.0, 1.0);
+    if away > 0.0 {
+        ui.painter().circle_filled(c, 11.0, theme::fade(Color32::BLACK, 0.5 * away));
+        icons::paint(ui.painter(), Icon::StarFull, Rect::from_center_size(c, Vec2::splat(14.0)), theme::fade(Color32::WHITE, away));
+        let near = Rect::from_center_size(c, Vec2::splat(22.0));
+        ui.interact(near, ui.scope_id().with("best"), Sense::hover()).on_hover_text(tr("The mix NeoSet likes best on your picture"));
     }
 }
 
