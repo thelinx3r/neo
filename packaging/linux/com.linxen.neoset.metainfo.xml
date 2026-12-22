@@ -19,11 +19,11 @@
       oil paint, halftone and two-ink prints, photocopies, tiny planets, light leaks and signal damage.
     </p>
     <ul>
-      <li>Every look is a stack you can open, down to the smallest adjustment, and change</li>
-      <li>Live before and after preview on your own picture, with thumbnails of every look</li>
-      <li>Graph and block-stack views of how a look is built</li>
-      <li>NeoAgent turns a description or a reference picture into a new look, on your computer, without a language model or any download</li>
-      <li>Every change can be undone; Ctrl+K finds any action or look</li>
+      <li>Pick a preset and adjust it with ready-made controls: it is your own copy, so nothing you change affects another look</li>
+      <li>Take a look apart, or start from scratch: steps, building blocks and connected nodes, by drag and drop</li>
+      <li>See the picture change as you work, before and after, step by step</li>
+      <li>A timeline keeps every version, with branches: go back to any of them at any time</li>
+      <li>Save your own presets and controls; arrange the views the way you like</li>
       <li>Any look can be exported as a PhotoCraft filter plug-in</li>
     </ul>
   </description>
@@ -36,15 +36,11 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>A look in the studio: library, live before and after preview, stack and inspector</caption>
+      <caption>A preset on a photo, with its ready-made controls and steps</caption>
       <image>https://raw.githubusercontent.com/thelinx3r/neo/HEAD/docs/images/studio.jpg</image>
     </screenshot>
     <screenshot>
-      <caption>NeoAgent building a pencil sketch look from a description</caption>
-      <image>https://raw.githubusercontent.com/thelinx3r/neo/HEAD/docs/images/studio-agent.jpg</image>
-    </screenshot>
-    <screenshot>
-      <caption>The graph of operations a look is built from</caption>
+      <caption>The same look as connected nodes, each with its picture</caption>
       <image>https://raw.githubusercontent.com/thelinx3r/neo/HEAD/docs/images/studio-graph.jpg</image>
     </screenshot>
   </screenshots>

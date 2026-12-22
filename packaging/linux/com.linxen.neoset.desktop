@@ -2,11 +2,11 @@
 Type=Application
 Name=NeoSet Studio
 GenericName=Photo Look Editor
-Comment=Build bold photo looks from small adjustments, or describe one and let NeoAgent build it
+Comment=Pick a bold photo look, change every part of it, or build your own from scratch
 Exec=neoset-studio %f
 Icon=com.linxen.neoset
 Terminal=false
 Categories=Graphics;2DGraphics;RasterGraphics;Photography;
-Keywords=photo;picture;look;effect;filter;preset;grade;neon;sketch;halftone;glitch;PhotoCraft;NeoDAG;NeoAgent;
+Keywords=photo;picture;look;effect;filter;preset;grade;neon;sketch;halftone;glitch;PhotoCraft;NeoDAG;
 StartupNotify=true
 StartupWMClass=com.linxen.neoset
