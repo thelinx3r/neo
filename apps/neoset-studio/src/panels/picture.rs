@@ -1,7 +1,7 @@
 //! The picture: the person's photo through the look, with a before/after split, and whatever is
 //! pointed at elsewhere (a preset, a version, the look without one block).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, Ui, Vec2, pos2, vec2};
 
@@ -56,6 +56,8 @@ impl Quality {
 pub struct PictureState {
     /// The picture through the look.
     pub look: Option<TextureHandle>,
+    /// The picture as it was before a preset was opened, which the new look wipes away.
+    old: Option<(TextureHandle, Option<Instant>)>,
     pub original: Option<TextureHandle>,
     /// The version compared with, when that is not the original.
     pub version: Option<TextureHandle>,
@@ -88,6 +90,18 @@ impl PictureState {
         if self.detail { Quality::Full } else { self.quality }
     }
 
+    /// A look is about to be replaced by quite another: the next one sweeps over it.
+    pub fn wipe(&mut self) {
+        if let Some(t) = self.look.take().or_else(|| self.original.clone()) {
+            self.old = Some((t, None));
+        }
+    }
+
+    /// Another picture was opened: nothing is left to sweep over.
+    pub fn settle(&mut self) {
+        self.old = None;
+    }
+
     /// Fits the picture in view again.
     pub fn fit(&mut self) {
         self.view_zoom = None;
@@ -105,6 +119,7 @@ impl Default for PictureState {
     fn default() -> Self {
         Self {
             look: None,
+            old: None,
             original: None,
             version: None,
             peek: None,
@@ -124,6 +139,9 @@ impl Default for PictureState {
     }
 }
 
+/// How long a look that was just opened takes to sweep over the picture, in seconds.
+const WIPE: f32 = 0.55;
+
 pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out: &mut Vec<Intent>) {
     let t = tokens();
     ui.spacing_mut().item_spacing.y = 0.0;
@@ -131,7 +149,8 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
     let size = ui.available_size().max(Vec2::splat(20.0));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     ui.painter().rect_filled(rect, 0.0, t.canvas);
-    let Some(tex) = st.look.clone().or_else(|| st.original.clone()) else {
+    let old = st.old.as_ref().map(|(t, _)| t.clone());
+    let Some(tex) = st.look.clone().or(old).or_else(|| st.original.clone()) else {
         ui.painter().text(rect.center(), Align2::CENTER_CENTER, tr("Rendering…"), FontId::proportional(14.0), t.text_dim);
         return;
     };
@@ -184,6 +203,7 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
         }
     } else {
         p.image(tex.id(), img, uv, Color32::WHITE);
+        wipe(ui, st, &p, img, vis);
         let text = match view.stage {
             _ if view.lit.is_some() => view.lit.map(|l| trf("What {name} changes", &[("name", &view.title(l))])),
             Stage::Whole => None,
@@ -211,6 +231,24 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
     drops(ui, view, rect, &resp, out);
 }
 
+/// The look that was just opened sweeps over the picture as it was.
+fn wipe(ui: &Ui, st: &mut PictureState, p: &egui::Painter, img: Rect, vis: Rect) {
+    let Some((old, since)) = &mut st.old else { return };
+    // Until the new look has rendered, the old one stays.
+    let k = if st.look.is_some() { widgets::ease(since.get_or_insert_with(Instant::now).elapsed().as_secs_f32() / WIPE) } else { 0.0 };
+    if k >= 1.0 {
+        st.old = None;
+        return;
+    }
+    let x = img.min.x + img.width() * k;
+    let rest = Rect::from_min_max(pos2(x, img.min.y), img.max);
+    p.image(old.id(), rest, Rect::from_min_max(pos2(k, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    if k > 0.0 {
+        p.line_segment([pos2(x, vis.min.y), pos2(x, vis.max.y)], Stroke::new(2.0, theme::fade(Color32::WHITE, 0.9)));
+    }
+    ui.ctx().request_repaint();
+}
+
 /// Something from the library dropped on the picture goes on it.
 fn drops(ui: &Ui, view: &View<'_>, rect: Rect, resp: &egui::Response, out: &mut Vec<Intent>) {
     let Some(what) = resp.dnd_hover_payload::<Dragged>() else { return };
@@ -236,19 +274,24 @@ fn toolbar(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, out: &mut Vec<In
     let ui = &mut bar;
     ui.set_clip_rect(strip);
     ui.spacing_mut().item_spacing.x = 6.0;
-    let wide = strip.width() > 560.0;
-    let r = icons::button(ui, Icon::Eye, 22.0, tr("Point here to see your picture without the look"), Weight::Normal);
+    let wide = strip.width() > 640.0;
+    ui.spacing_mut().item_spacing.x = 4.0;
+    let tip = tr("Point here to see your picture without the look");
+    let r = if wide {
+        icons::worded(ui, Icon::Eye, tr("Original"), tip, false)
+    } else {
+        icons::button(ui, Icon::Eye, 22.0, tip, Weight::Normal)
+    };
     if r.hovered() {
         out.push(Intent::Peek(Peek::Original));
     }
     let mut compare = st.compare;
-    let c = icons::button(
-        ui,
-        Icon::Compare,
-        22.0,
-        tr("Compare before and after, side by side"),
-        if compare { Weight::On } else { Weight::Normal },
-    );
+    let tip = tr("Compare before and after, side by side");
+    let c = if wide {
+        icons::worded(ui, Icon::Compare, tr("Compare"), tip, compare)
+    } else {
+        icons::button(ui, Icon::Compare, 22.0, tip, if compare { Weight::On } else { Weight::Normal })
+    };
     if c.clicked() {
         compare = !compare;
         out.push(Intent::Act(Action::ToggleCompare));
@@ -279,7 +322,8 @@ fn toolbar(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, out: &mut Vec<In
     }
     widgets::bar_divider(ui);
     if view.sel.path.is_empty() {
-        let what = if view.doc.is_blank() { tr("Original") } else { view.doc.look_name() };
+        let what = if view.doc.is_blank() { tr("No look yet") } else { view.doc.look_name() };
+        ui.add_space(4.0);
         ui.add(egui::Label::new(RichText::new(what).color(t.text)).truncate());
     } else {
         let mut stage = view.stage;

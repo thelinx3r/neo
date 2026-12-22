@@ -1,6 +1,9 @@
 //! What opens over the views: the start screen, finding anything, adding a block, saving a
 //! preset, making a control, and the few small questions.
 
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use neodag::project::{self, LOOK, VIA};
 use neodag::{Command, Node, NodeId, controls};
@@ -13,7 +16,7 @@ use crate::icons::{self, Icon, Weight};
 use crate::panels::inspector::MINE;
 use crate::panels::library::{Order, grid, shelve};
 use crate::panels::{Ask, Intent, Path, ThumbKey, View, want_thumb};
-use crate::prefs;
+use crate::samples::Sample;
 use crate::shelves::{self, Sort};
 use crate::theme::{self, tokens};
 use crate::widgets;
@@ -52,6 +55,7 @@ struct Saving {
 #[derive(Debug, Default)]
 pub(super) struct Dialogs {
     pub(super) welcome: bool,
+    start: Welcome,
     pub(super) palette: Option<Palette>,
     pub(super) shortcuts: bool,
     pub(super) about: bool,
@@ -63,6 +67,11 @@ pub(super) struct Dialogs {
 }
 
 impl Dialogs {
+    /// Whether the start screen is still showing its looks one by one.
+    pub(super) fn is_moving(&self) -> bool {
+        self.welcome && self.start.moving
+    }
+
     pub(super) fn is_open(&self) -> bool {
         self.welcome
             || self.palette.is_some()
@@ -78,17 +87,31 @@ impl Dialogs {
 
 /// The presets the start screen shows: one of each world.
 const HERO: [&str; 10] = [
-    "l.cyber_neon",
-    "l.oil_painting",
-    "l.risograph",
-    "l.stained_glass",
-    "l.detective_noir",
-    "l.liquid_chrome",
-    "l.vhs_night",
-    "l.woodcut",
-    "l.dreamscape",
-    "l.halftone_pop",
+    "l.live_wire",
+    "l.silkscreen_pop",
+    "l.paper_diorama",
+    "l.dusk_duotone",
+    "l.blueprint",
+    "l.liquid_mercury",
+    "l.comic_panel",
+    "l.vapor_dream",
+    "l.holo_sticker",
+    "l.pixel_waterfall",
 ];
+/// On the start screen each look sweeps over the picture, one card after the other.
+const SWEEP: f32 = 0.9;
+const STAGGER: f32 = 0.09;
+
+/// The start screen while it is open.
+#[derive(Debug, Default)]
+pub(super) struct Welcome {
+    /// Since when each card's look has been there to show.
+    shown: HashMap<NodeId, Instant>,
+    /// The picture they are shown on.
+    picture: u64,
+    /// Whether anything still sweeps.
+    moving: bool,
+}
 
 /// A dialog's window: its title, a way out, and its content. Returns whether to close it.
 fn modal(ctx: &egui::Context, id: &str, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> bool) -> bool {
@@ -170,7 +193,7 @@ impl Studio {
         }
         self.palette(ctx, out);
         self.adding(ctx, out);
-        self.saving(ctx);
+        self.saving(ctx, out);
         self.new_control(ctx, out);
         self.name_version(ctx);
         self.confirm_delete(ctx);
@@ -182,89 +205,198 @@ impl Studio {
         }
     }
 
-    /// The first thing a new person sees: their picture in ten worlds, and three ways to begin.
+    /// The first thing a new person sees: a picture becoming ten others. Another picture, one of
+    /// their own or one that comes along, changes all of them.
     fn welcome(&mut self, ctx: &egui::Context, out: &mut Vec<Intent>) {
         let t = tokens();
-        let session = prefs::session_file().filter(|p| p.exists() && self.doc.is_blank());
+        self.samples.poll(ctx);
+        let session = self.home.session().filter(|p| p.exists() && self.doc.is_blank());
         let mut resume = false;
         let mut again = self.prefs.welcome;
+        let mut start = std::mem::take(&mut self.dialogs.start);
+        if start.picture != self.picture.fp {
+            start = Welcome { picture: self.picture.fp, ..Welcome::default() };
+        }
         let view = view!(self);
-        let close = modal(ctx, "welcome", "", 940.0, |ui| {
-            let mut done = false;
-            ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-                brand_mark(ui.painter(), r);
-                ui.add_space(6.0);
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(tr("What will your picture become?")).font(theme::semibold(22.0)));
-                    ui.label(
-                        RichText::new(tr("Open one of yours, or start with a look below. Everything can be changed later."))
-                            .color(t.text_dim),
-                    );
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                    done |= icons::button(ui, Icon::Close, 24.0, tr("Close"), Weight::Normal).clicked();
-                });
-            });
-            ui.add_space(14.0);
-            let gap = 12.0;
-            let columns = 5;
-            let w = (ui.available_width() - gap * (columns - 1) as f32) / columns as f32;
-            let size = vec2(w, w * 0.74);
-            let ids: Vec<NodeId> = hero(&view);
-            let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y * 2.0 + gap), Sense::hover());
-            for (i, id) in ids.iter().enumerate() {
-                let Some(n) = view.node(id) else { continue };
-                let at = area.min + vec2((i % columns) as f32 * (w + gap), (i / columns) as f32 * (size.y + gap));
-                let r = Rect::from_min_size(at, size);
-                let resp = ui.interact(r, ui.scope_id().with(("hero", id)), Sense::click());
-                let name = tr(&n.name);
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, trf("Start with {name}", &[("name", name)])));
-                let hot = ui.ctx().animate_bool(resp.id, resp.hovered());
-                let tex = want_thumb(&view, ThumbKey::Item(id.clone()), out);
-                widgets::thumb(ui, tex, r.expand(3.0 * hot), 9, false);
-                let low = Rect::from_min_max(pos2(r.left(), r.bottom() - 52.0), r.max).expand2(vec2(3.0 * hot, 3.0 * hot));
-                widgets::scrim(ui.painter(), low, 0.75);
-                widgets::text_at(ui, r.left_bottom() + vec2(11.0, -14.0), name, theme::semibold(13.0), Color32::WHITE, w - 20.0);
-                if hot > 0.0 {
-                    ui.painter().rect_stroke(r.expand(3.0 * hot), 10.0, Stroke::new(2.0, theme::fade(t.accent, hot)), StrokeKind::Outside);
-                }
-                if resp.clicked() {
-                    out.push(Intent::Open(id.clone()));
-                    done = true;
-                }
+        let ids = hero(&view);
+        // A look of the picture before this one does not count.
+        for (i, id) in ids.iter().enumerate() {
+            if !start.shown.contains_key(id) && self.is_fresh(&ThumbKey::Big(id.clone())) {
+                start.shown.insert(id.clone(), Instant::now() + Duration::from_secs_f32(STAGGER * i as f32));
             }
-            ui.add_space(16.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                if widgets::pill_primary(ui, tr("Open Your Picture…")).clicked() {
-                    out.push(Intent::Act(Action::OpenImage));
+        }
+        let sample = self.picture_file.as_deref().and_then(Sample::from_file);
+        let screen = ctx.content_rect();
+        let frame = egui::Frame::new().fill(t.dock);
+        let area = egui::Modal::default_area(egui::Id::unique("welcome")).order(egui::Order::Middle);
+        let m =
+            egui::Modal::new(egui::Id::unique("welcome")).area(area).frame(frame).backdrop_color(Color32::TRANSPARENT).show(ctx, |ui| {
+                let mut done = false;
+                let (full, _) = ui.allocate_exact_size(screen.size(), Sense::hover());
+                let p = ui.painter().clone();
+                // The room takes on the colours of the picture.
+                if let Some(tex) = view.thumb(&ThumbKey::Block(Path::new())).or(self.panels.picture.original.as_ref()) {
+                    widgets::cover(&p, tex, full, 0, Color32::from_white_alpha(26));
+                }
+                widgets::scrim(&p, full, 0.55);
+                let wide = (full.width() - 96.0).min(1500.0);
+                let columns = if wide > 1000.0 { 5 } else { 4 };
+                let gap = 14.0;
+                let rows = ids.len().div_ceil(columns);
+                let w = (wide - gap * (columns - 1) as f32) / columns as f32;
+                // What stands above and below the cards.
+                let (head, foot) = (150.0, 76.0);
+                let h = (w * 0.8).min((full.height() - 2.0 * 26.0 - head - foot) / rows as f32 - gap).max(70.0);
+                let tall = head + rows as f32 * (h + gap) + foot;
+                let at = full.center() - vec2(wide, tall) / 2.0;
+                let top = Rect::from_min_size(at, vec2(wide, head));
+
+                // Words on the left, the picture to start from on the right.
+                let mark = Rect::from_min_size(top.min + vec2(0.0, 2.0), Vec2::splat(26.0));
+                brand_mark(&p, mark);
+                p.text(mark.right_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, "NeoSet Studio", theme::semibold(14.0), t.text_dim);
+                p.text(
+                    top.min + vec2(0.0, 46.0),
+                    Align2::LEFT_TOP,
+                    tr("What will your picture become?"),
+                    theme::semibold(34.0),
+                    Color32::WHITE,
+                );
+                let line = tr("Choose a look to start with. You can change every part of it, and always go back.");
+                p.text(top.min + vec2(1.0, 96.0), Align2::LEFT_TOP, line, FontId::proportional(14.0), t.text_dim);
+                let close = Rect::from_center_size(pos2(full.right() - 28.0, full.top() + 28.0), Vec2::splat(28.0));
+                done |= icons::button_at(ui, ui.scope_id().with("close"), Icon::Close, close, tr("Close"), Weight::Normal).clicked();
+                let tile = vec2(92.0, 62.0);
+                let mut x = top.right() - (tile.x + 8.0) * 5.0 + 8.0;
+                let y = top.top() + 50.0;
+                if x > top.left() + 560.0 {
+                    p.text(pos2(x, y - 12.0), Align2::LEFT_CENTER, tr("On this picture"), FontId::proportional(12.0), t.text_dim);
+                    for s in Sample::PHOTOS {
+                        let r = Rect::from_min_size(pos2(x, y), tile);
+                        let resp = ui.interact(r, ui.scope_id().with(("sample", s)), Sense::click());
+                        let label = trf("Show the looks on the {name} photo", &[("name", tr(s.label()))]);
+                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sample == Some(s), &label));
+                        widgets::thumb(ui, self.samples.get(s), r, 7, false);
+                        let line = match (sample == Some(s), resp.hovered()) {
+                            (true, _) => Stroke::new(2.5, t.accent),
+                            (_, true) => Stroke::new(1.5, Color32::WHITE),
+                            _ => Stroke::new(1.0, theme::fade(Color32::WHITE, 0.12)),
+                        };
+                        p.rect_stroke(r, 7.0, line, StrokeKind::Outside);
+                        if resp.on_hover_text(&label).clicked() {
+                            out.push(Intent::Act(Action::Sample(s)));
+                        }
+                        x += tile.x + 8.0;
+                    }
+                    let r = Rect::from_min_size(pos2(x, y), tile);
+                    let resp = ui.interact(r, ui.scope_id().with("yours"), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Show the looks on your own picture")));
+                    let own = sample.is_none();
+                    if own && let Some(tex) = &self.panels.picture.original {
+                        widgets::cover(&p, tex, r, 7, Color32::WHITE);
+                        p.rect_stroke(r, 7.0, Stroke::new(2.5, t.accent), StrokeKind::Outside);
+                    } else {
+                        p.rect_filled(r, 7.0, theme::fade(t.accent, if resp.hovered() { 0.45 } else { 0.25 }));
+                        p.rect_stroke(r, 7.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
+                        icons::paint(
+                            &p,
+                            Icon::Plus,
+                            Rect::from_center_size(r.center() - vec2(0.0, 9.0), Vec2::splat(18.0)),
+                            Color32::WHITE,
+                        );
+                        p.text(r.center() + vec2(0.0, 13.0), Align2::CENTER_CENTER, tr("Yours…"), theme::semibold(12.0), Color32::WHITE);
+                    }
+                    if resp.on_hover_text(tr("Open a picture of your own, or drop one on the window")).clicked() {
+                        out.push(Intent::Act(Action::OpenImage));
+                    }
+                }
+
+                // The cards.
+                let mut moving = false;
+                for (i, id) in ids.iter().enumerate() {
+                    let Some(n) = view.node(id) else { continue };
+                    let at = pos2(top.left() + (i % columns) as f32 * (w + gap), top.bottom() + (i / columns) as f32 * (h + gap));
+                    let r = Rect::from_min_size(at, vec2(w, h));
+                    let resp = ui.interact(r, ui.scope_id().with(("hero", id)), Sense::click());
+                    let name = tr(&n.name);
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, trf("Start with {name}", &[("name", name)])));
+                    let hot = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
+                    let r = r.expand(5.0 * widgets::ease(hot));
+                    let tex = want_thumb(&view, ThumbKey::Big(id.clone()), out);
+                    let since = start.shown.get(id).map_or(0.0, |s| Instant::now().saturating_duration_since(*s).as_secs_f32());
+                    let k = widgets::ease(since / SWEEP);
+                    moving |= k < 1.0;
+                    match (&self.panels.picture.original, tex) {
+                        (Some(before), Some(after)) => widgets::reveal(&p, before, after, r, 10, k),
+                        (Some(before), None) => widgets::cover(&p, before, r, 10, Color32::from_white_alpha(150)),
+                        _ => {
+                            p.rect_filled(r, 10.0, t.card);
+                        }
+                    }
+                    if k > 0.35 {
+                        let a = ((k - 0.35) / 0.65).clamp(0.0, 1.0);
+                        let low = Rect::from_min_max(pos2(r.left(), r.bottom() - 58.0), r.max);
+                        widgets::scrim_round(&p, low, 0.72 * a, 10);
+                        p.text(
+                            r.left_bottom() + vec2(13.0, -12.0),
+                            Align2::LEFT_BOTTOM,
+                            name,
+                            theme::semibold(14.5),
+                            theme::fade(Color32::WHITE, a),
+                        );
+                    }
+                    let edge = theme::fade(Color32::WHITE, 0.10 + 0.8 * hot);
+                    p.rect_stroke(r, 10.0, Stroke::new(1.0 + 1.5 * hot, edge), StrokeKind::Outside);
+                    if resp.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    if resp.clicked() {
+                        out.push(Intent::Open(id.clone()));
+                        done = true;
+                    }
+                }
+                start.moving = moving;
+                if moving {
+                    ui.ctx().request_repaint();
+                }
+
+                // Other ways to begin.
+                let low = Rect::from_min_size(pos2(top.left(), top.bottom() + rows as f32 * (h + gap) + 12.0), vec2(wide, 40.0));
+                let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(low).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                let ui = &mut bar;
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let count = view.doc.library().nodes().filter(|n| crate::panels::sort_of(&view, &n.id) == Sort::Preset).count();
+                if widgets::pill_primary(ui, trf("See All {n} Presets", &[("n", &count.to_string())])).clicked() {
                     done = true;
                 }
                 if session.is_some() && widgets::pill(ui, tr("Carry On Where You Left Off")).clicked() {
                     resume = true;
                     done = true;
                 }
-                if widgets::pill(ui, tr("Start from Scratch")).clicked() {
+                if widgets::pill(ui, tr("Start from Scratch"))
+                    .on_hover_text(tr("An empty look, and everything to build one with"))
+                    .clicked()
+                {
                     out.push(Intent::Act(Action::Switch(crate::workspace::Workspace::Build)));
                     done = true;
                 }
                 if widgets::pill(ui, tr("Open a Project…")).clicked() {
                     out.push(Intent::Act(Action::Open));
-                    done = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.checkbox(&mut again, tr("Show this at start"));
                 });
+                done
             });
-            done
-        });
+        let close = m.inner || ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        self.dialogs.start = start;
         if again != self.prefs.welcome {
             self.prefs.welcome = again;
             self.prefs_changed = true;
         }
         if close {
             self.dialogs.welcome = false;
+            self.dialogs.start = Welcome::default();
         }
         if resume {
             self.resume();
@@ -289,7 +421,7 @@ impl Studio {
         };
         found.sort_by_cached_key(|n| {
             let name = n.name.to_lowercase();
-            (name.find(&q).unwrap_or(99), crate::panels::sort_of(&view, &n.id), name)
+            (name != q, name.find(&q).unwrap_or(99), crate::panels::sort_of(&view, &n.id), name)
         });
         for n in found.into_iter().take(24) {
             let sort = crate::panels::sort_of(&view, &n.id);
@@ -446,7 +578,7 @@ impl Studio {
         }
     }
 
-    fn saving(&mut self, ctx: &egui::Context) {
+    fn saving(&mut self, ctx: &egui::Context, out: &mut Vec<Intent>) {
         let Some(mut s) = self.dialogs.saving.take() else { return };
         let whole = s.path.is_empty();
         let title = if whole { tr("Save as a preset") } else { tr("Save as a block of your own") };
@@ -460,14 +592,13 @@ impl Studio {
         let mut go = false;
         let close = modal(ctx, "save-preset", title, 460.0, |ui| {
             let t = tokens();
-            let mut none = Vec::new();
             let w = ui.available_width();
-            let (pic, _) = ui.allocate_exact_size(vec2(w, w * 0.46), Sense::hover());
-            widgets::thumb(ui, want_thumb(&view, ThumbKey::Block(s.path.clone()), &mut none), pic, 8, false);
+            let (pic, _) = ui.allocate_exact_size(vec2(w, w * 0.58), Sense::hover());
+            widgets::thumb(ui, want_thumb(&view, ThumbKey::Block(s.path.clone()), out), pic, 8, false);
             if let Some(o) = &origin {
                 widgets::caption(
                     ui.painter(),
-                    pic.left_bottom() + vec2(8.0, -8.0),
+                    pic.left_bottom() + vec2(15.0, -12.0),
                     Align2::LEFT_BOTTOM,
                     &trf("from {name}", &[("name", o)]),
                 );
@@ -723,13 +854,15 @@ fn shortcuts(ctx: &egui::Context) -> bool {
         let mouse = [
             (tr("Point at a preset"), tr("try it on your picture")),
             (tr("Point at an eye"), tr("the picture without that block")),
-            (tr("Point at a lamp"), tr("light up what that block changes")),
+            (tr("Point at a light"), tr("light up what that block changes")),
             (tr("Double-click a slider"), tr("put it back")),
             (tr("Ctrl + click blocks"), tr("choose more than one")),
             (tr("Ctrl + scroll"), tr("zoom the picture or a diagram")),
             (tr("Drag a tab"), tr("move its view anywhere")),
         ];
-        egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
+        let height = (ctx.content_rect().height() - 220.0).clamp(240.0, 620.0);
+        egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 40.0;
             ui.columns(2, |c| {
                 for (i, (what, does)) in mouse.iter().enumerate() {
                     let ui = &mut c[i % 2];
