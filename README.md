@@ -10,7 +10,7 @@ acyclic graph of configurations that starts at single *genesis* operations and g
 Every node is made of nodes below it, through *paths* that carry their own values, so one node can be
 used by many others, at different strengths, blend modes and masks, and any two looks can be blended into
 a new one. The presets come in genres: film and memory, cinematic, dreamy, fine art, poster and print, retro
-digital, dark and surreal, clean editorial, and the signature pieces. They paint, draw, embroider, print, tear
+digital, dark and surreal, clean editorial, cut-out and collage, and the signature pieces. They paint, draw, embroider, print, tear
 and light a picture rather than tint it, and each one is a stack you can open and change.
 
 **NeoSet Studio** is where you use it. Click a preset and it is on your picture; move its sliders and you
@@ -32,7 +32,7 @@ block inside it, three levels deep; a whole **plug-in pack** installs in one ste
 | | |
 |---|---|
 | **NeoDAG** (`crates/neodag`) | The graph: nodes, paths, macros and macro links, blend modes, masks, 40 commands (every change is one), looks as private copies with ready-made controls, validation, the file format, stacks. |
-| **Effects engine** (`crates/neofx`) | [Genesis operations](docs/genesis.md) in 10 families (light, colour, stylize, cut-out, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
+| **Effects engine** (`crates/neofx`) | [Genesis operations](docs/genesis.md) in 10 families (light, colour, stylize, cut-out, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness, distance or subject. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
 | **Stock NeoDAG** (`crates/neodag/stock`) | The presets, in genres, and the blocks and effects they are built from, all of them open to change. [Full list](docs/stock.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1): its macros, an *Effect Size* control and the dials of its building blocks in the filter's dialog; packs of every look for one-step install. [Integration](docs/photocraft.md). |
 | **NeoAgent** (`crates/neoagent`) | The assistant: wishes in, looks, controls and changes out, with Claude, Gemini or another service through your own key. [How it works](docs/neoagent.md). |
@@ -131,6 +131,17 @@ Three of them need no knowledge of effects at all:
 ![The Blend workspace: a diamond-shaped pad painted with a photo that changes from one look to the other, and the mix on the large picture](docs/images/studio-blend.jpg)
 
 ![The Watch workspace: a look half built, with the name of the step and what it does on the picture and every step in a strip below](docs/images/studio-watch.jpg)
+
+**The subject** of the picture, a person, an animal or a thing, is found by itself as soon as a look needs it,
+and a brush puts the outline right where it is off. The cut-out presets lift the subject out: a sticker, torn
+paper, a neon tube bent around it, another world behind it. Drag it on the picture to move it, a corner to size
+it, the knob to turn it. Any block can work on the subject or on the background alone. Two better finders are free
+downloads (224 MB and 973 MB); like the built-in one, they work on your own computer. Finding the subject by
+itself can be turned off.
+
+![Four photos, each with four cut-out presets: a hornbill as a sticker, in front of a striped sun, in bands of warm paper and inside a neon outline; a cheetah made of stars, torn from newsprint, repeated in color and drawn around by hand; flamingos as a two-ink flyer, stepping out of a frame, as a comic splash page and in front of a painted world; a peacock in a studio, with a golden halo, in color in a grey world and caught seven times by a flash](docs/images/cutouts.jpg)
+
+![The subject on the picture inside a frame with a grip at each corner and a knob above it, and the settings of the block that places it beside the picture](docs/images/studio-subject.jpg)
 
 The other views:
 
