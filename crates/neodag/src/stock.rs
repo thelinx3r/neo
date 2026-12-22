@@ -19,6 +19,7 @@ pub const FILES: &[(&str, &str)] = &[
 /// The genres of the finished looks (each preset's family), in the order a library shows them, with
 /// one line about each.
 pub const GENRES: [(&str, &str); 9] = [
+    ("Signature", "The showpieces: several looks at once, turned all the way up."),
     ("Film & Memory", "Sun-faded prints, party flashes, darkroom paper and tin plates."),
     ("Cinematic", "Stills from films that were never made: neon rain, last light, first snow."),
     ("Dreamy", "Soft air, petals, stardust and light falling through windows and leaves."),
@@ -27,7 +28,6 @@ pub const GENRES: [(&str, &str); 9] = [
     ("Retro Digital", "Pixels, tapes, tubes and neon from the screens we grew up with."),
     ("Dark & Surreal", "Gold-veined stone, mirror worlds, embers and open space."),
     ("Clean Editorial", "Calm, matte, magazine-ready tones with room to breathe."),
-    ("Signature", "The showpieces: several looks at once, turned all the way up."),
 ];
 
 /// Whether a node is a finished look, rather than a block to build looks from: its family is a
