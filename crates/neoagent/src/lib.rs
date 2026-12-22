@@ -21,6 +21,8 @@
 //! - [`cost`]: what it costs, and the limit a person sets.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "connect")]
+pub mod agent;
 pub mod brief;
 pub mod cards;
 pub mod change;
