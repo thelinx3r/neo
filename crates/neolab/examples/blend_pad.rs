@@ -17,9 +17,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let g = neodag::stock::graph()?;
     std::fs::create_dir_all(out)?;
     let (w, h, gap) = (photo.width, photo.height, 6);
-    for pair in ids.chunks_exact(2) {
+    for [a, b] in ids.as_chunks::<2>().0 {
         let mut r = Renderer::default();
-        let blend = Blend::new(&g, &pair[0], &pair[1], &photo, &mut r)?;
+        let blend = Blend::new(&g, a, b, &photo, &mut r)?;
         let (sw, sh) = (STEPS * (w + gap), STEPS * (h + gap));
         let mut sheet = vec![[1.0f32; 4]; sw * sh];
         for (row, col) in (0..STEPS).flat_map(|y| (0..STEPS).map(move |x| (y, x))) {
@@ -31,7 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 sheet[at..at + w].copy_from_slice(&p.data[y * w..(y + 1) * w]);
             }
         }
-        let path = Path::new(out).join(format!("{}+{}.jpg", pair[0], pair[1]));
+        let path = Path::new(out).join(format!("{}+{}.jpg", a, b));
         files::write(&Image::from_pixels(sw, sh, sheet), &path)?;
         println!("{} (second on top: {}, starts at {:?})", path.display(), blend.second_on_top(), blend.start());
         let start = neolab::picture(&blend.look(&g, blend.start())?, &photo, &mut r)?;

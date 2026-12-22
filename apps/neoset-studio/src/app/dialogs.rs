@@ -380,6 +380,13 @@ impl Studio {
                     resume = true;
                     done = true;
                 }
+                if widgets::pill(ui, tr("Explore by Picture"))
+                    .on_hover_text(tr("Click the best of nine pictures, and eight more grow around it"))
+                    .clicked()
+                {
+                    out.push(Intent::Act(Action::Switch(crate::workspace::Workspace::Explore)));
+                    done = true;
+                }
                 if widgets::pill(ui, tr("Start from Scratch"))
                     .on_hover_text(tr("An empty look, and everything to build one with"))
                     .clicked()

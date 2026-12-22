@@ -142,7 +142,8 @@ fn work() -> impl FnMut(Job, &Tray<Made>) + Send + 'static {
             let places = blend::places(FINE);
             let all: Vec<OnceLock<Arc<Image>>> = places.iter().map(|_| OnceLock::new()).collect();
             // Every other one first: enough to see what there is.
-            let (rough, rest): (Vec<usize>, Vec<usize>) = (0..places.len()).partition(|i| i % FINE % 2 == 0 && i / FINE % 2 == 0);
+            let (rough, rest): (Vec<usize>, Vec<usize>) =
+                (0..places.len()).partition(|i| (i % FINE).is_multiple_of(2) && (i / FINE).is_multiple_of(2));
             for part in [&rough, &rest] {
                 let mix = |i: &usize| {
                     let mut one = (*look).clone();
@@ -470,7 +471,6 @@ fn pull(at: At, end: usize) -> f32 {
 }
 
 /// The picture at one end of the pad: a click goes there.
-#[expect(clippy::too_many_arguments, reason = "all of them are what one end is drawn from")]
 fn end(ui: &Ui, st: &BlendState, shape: &Place, c: Pos2, i: usize, at: At, sides: &Sides, out: &mut Vec<Intent>) {
     let t = tokens();
     let r = Rect::from_center_size(c, Vec2::splat(shape.end));
@@ -728,7 +728,6 @@ fn take(ui: &Ui, st: &mut BlendState, view: &View<'_>, side: usize, id: NodeId, 
 }
 
 /// One of the two places for a look.
-#[expect(clippy::too_many_arguments, reason = "all of them are what one place is drawn from")]
 fn slot(ui: &Ui, st: &mut BlendState, view: &View<'_>, r: Rect, i: usize, active: bool, blended: Option<&Sides>, out: &mut Vec<Intent>) {
     let t = tokens();
     let resp = ui.interact(r, ui.scope_id().with(("slot", i)), Sense::click());
