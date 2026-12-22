@@ -54,6 +54,8 @@ pub struct LibraryState {
 struct Cache {
     key: Option<(u64, Sort, String, Order, Option<usize>)>,
     shelves: Vec<(String, Vec<NodeId>)>,
+    /// How many a search finds among the other kinds.
+    elsewhere: Vec<(Sort, usize)>,
 }
 
 /// Library items of a kind that match, on their shelves.
@@ -127,11 +129,22 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
     let key = (view.doc.library_rev(), st.sort, st.query.clone(), st.order, st.starred.then_some(view.favourites.len()));
     if st.cache.key.as_ref() != Some(&key) {
         st.cache.shelves = shelve(view, Some(st.sort), &st.query, st.order, st.starred);
+        let count = |s| shelve(view, Some(s), &st.query, Order::Name, st.starred).iter().map(|(_, v)| v.len()).sum();
+        let others = Sort::ALL.into_iter().filter(|s| *s != st.sort && !st.query.trim().is_empty());
+        st.cache.elsewhere = others.map(|s| (s, count(s))).filter(|(_, n)| *n > 0).collect();
         st.cache.key = Some(key);
     }
     if st.cache.shelves.is_empty() {
-        nothing_found(ui, st, view);
+        nothing_found(ui, st);
         return;
+    }
+    if !st.cache.elsewhere.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.label(RichText::new(tr("Also")).size(11.0).color(t.text_dim));
+            elsewhere(ui, st);
+        });
+        ui.add_space(4.0);
     }
     let shelves = &st.cache.shelves;
     let searching = !st.query.trim().is_empty() || st.starred;
@@ -152,28 +165,25 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
     });
 }
 
-fn nothing_found(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>) {
+fn nothing_found(ui: &mut Ui, st: &mut LibraryState) {
     let title = if st.starred { tr("No favourites here yet") } else { tr("Nothing by that name") };
-    let text = if st.starred {
+    let text = if !st.cache.elsewhere.is_empty() {
+        tr("There is among the others:")
+    } else if st.starred {
         tr("Mark presets with the star and they gather here.")
     } else {
         tr("Try another word: a mood, a colour, a material.")
     };
     widgets::empty(ui, title, text);
-    if st.starred {
-        return;
-    }
-    // It may stand on another tab.
-    let here = st.sort;
-    for s in Sort::ALL.into_iter().filter(|s| *s != here) {
-        let n: usize = shelve(view, Some(s), &st.query, Order::Name, false).iter().map(|(_, v)| v.len()).sum();
-        if n > 0 {
-            ui.vertical_centered(|ui| {
-                let text = trf("{n} in {tab}", &[("n", &n.to_string()), ("tab", tr(s.plural()))]);
-                if widgets::pill(ui, text).clicked() {
-                    st.sort = s;
-                }
-            });
+    ui.vertical_centered(|ui| elsewhere(ui, st));
+}
+
+/// What a search finds among the other kinds, each a button that goes there.
+fn elsewhere(ui: &mut Ui, st: &mut LibraryState) {
+    for (s, n) in &st.cache.elsewhere {
+        let text = trf("{n} in {tab}", &[("n", &n.to_string()), ("tab", tr(s.plural()))]);
+        if widgets::pill(ui, text).clicked() {
+            st.sort = *s;
         }
     }
 }

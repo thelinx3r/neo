@@ -55,10 +55,6 @@ High-Resolution Dichotomous Image Segmentation. CAAI Artificial Intelligence Res
 
 ## Sample photos (`docs/images`)
 
-The pictures of the studio show the hornbill above. The others are the stock looks applied to photos
-from the [scikit-image](https://scikit-image.org) sample data:
-
-- “Chelsea” the cat, by Stefan van der Walt, released under CC0.
-- Astronaut Eileen Collins, NASA, in the public domain.
+All of them show the photos above, as they are or with a preset applied.
 
 No other product's names, presets, settings, text, artwork or code are used.

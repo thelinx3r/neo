@@ -1256,7 +1256,7 @@ Still water or a wet street: below a line, the scene lies mirrored, broken by ri
 
 ### Place the Subject · `g.place_subject`
 
-Moves the subject about: larger, elsewhere, turned or mirrored. By itself it can fill the frame with a subject that is small in the picture. Every block after it works on the subject where it now stands.
+Lets the subject fill the frame, or puts it where you like: larger, elsewhere, turned or mirrored. The blocks after it work on it there.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 

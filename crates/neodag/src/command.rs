@@ -157,6 +157,15 @@ pub enum Command {
     /// Puts the whole look back as its preset has it.
     #[serde(rename = "neoset.look.reset")]
     LookReset {},
+    /// Puts another version of the look in place of this one: a change made elsewhere (by
+    /// NeoAgent, say) arrives as one step. `nodes` are the look's own nodes (`project.*`).
+    #[serde(rename = "neoset.look.replace")]
+    LookReplace {
+        nodes: Vec<Node>,
+        /// What the step is called in the history.
+        #[serde(default)]
+        title: String,
+    },
     /// Adds a private copy of a node to a group of the look (the look itself by default;
     /// `project.loose` puts it aside, unconnected).
     #[serde(rename = "neoset.block.add")]
@@ -367,6 +376,7 @@ impl Command {
             Command::LookNew { .. } => "neoset.look.new",
             Command::LookSave { .. } => "neoset.look.save",
             Command::LookReset {} => "neoset.look.reset",
+            Command::LookReplace { .. } => "neoset.look.replace",
             Command::BlockAdd { .. } => "neoset.block.add",
             Command::BlockRemove { .. } => "neoset.block.remove",
             Command::BlockMove { .. } => "neoset.block.move",
@@ -610,6 +620,11 @@ impl Command {
                     project::origin(g).map(|n| n.id.clone()).ok_or_else(|| Error::Invalid("this look was started from scratch".into()))?;
                 project::open(g, &id)?;
                 Ok(Outcome { message: format!("Back to {}", name_of(g, &id)), node: Some(LOOK.into()), edge: None })
+            }
+            Command::LookReplace { nodes, title } => {
+                project::restore(g, nodes.iter().cloned())?;
+                let message = if title.trim().is_empty() { "Changed the look".into() } else { title.trim().to_owned() };
+                Ok(Outcome { message, node: Some(LOOK.into()), edge: None })
             }
             Command::BlockAdd { source, parent, index, pos } => {
                 let e = project::add(g, parent, source, *index)?;

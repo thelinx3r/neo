@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod actions;
+pub mod agent;
 pub mod app;
 pub mod bench;
 pub mod doc;

@@ -19,6 +19,8 @@ use crate::workspace::{self, Pane};
 pub(super) enum Spot {
     Pane(Pane),
     Workspaces,
+    /// The way to NeoAgent.
+    Agent,
     /// The buttons that save and export.
     Keep,
 }
@@ -32,7 +34,7 @@ struct Stop {
     task: &'static str,
 }
 
-const STOPS: [Stop; 6] = [
+const STOPS: [Stop; 7] = [
     Stop {
         at: Spot::Pane(Pane::Library),
         title: "Pick any look",
@@ -62,6 +64,12 @@ const STOPS: [Stop; 6] = [
         title: "More ways to work",
         text: "Explore grows nine pictures around the one you click. Blend mixes two looks. Build shows nodes and blocks to drag and connect, Watch plays the look back, and Overview is a map of everything.",
         task: "Have a look at one of them",
+    },
+    Stop {
+        at: Spot::Agent,
+        title: "Or just say it",
+        text: "Tell NeoAgent what your picture should become, or press the star on any block. It comes back with pictures to choose from and controls made for your words. It thinks with an AI service through a key of your own; everything else works without one.",
+        task: "",
     },
     Stop {
         at: Spot::Keep,
@@ -135,7 +143,7 @@ impl Studio {
                 Spot::Pane(Pane::Timeline) => from.is_some_and(|f| version < f.1),
                 Spot::Pane(_) => from.is_some_and(|f| look != f.0),
                 Spot::Workspaces => self.workspace != workspace::Workspace::Simple,
-                Spot::Keep => false,
+                Spot::Agent | Spot::Keep => false,
             };
         let age = t.since.elapsed().as_secs_f32();
         if let Some(t) = &mut self.tour {

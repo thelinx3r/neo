@@ -194,7 +194,7 @@ fn the_first_look_starts_a_tour_that_never_comes_back_unasked() {
     click(&mut h, "Start with Neon Noir");
     assert_eq!(h.state().tour_stop(), Some(0));
     // Every stop finds its part of the window, and nothing is locked meanwhile.
-    for stop in 1..6 {
+    for stop in 1..7 {
         click(&mut h, "Next");
         assert_eq!(h.state().tour_stop(), Some(stop));
     }
@@ -426,6 +426,18 @@ fn a_look_grows_from_nothing_by_adding_blocks() {
     assert_eq!(blocks(h.state()).len(), 2);
     press(&mut h, CTRL, egui::Key::Z);
     assert_eq!(blocks(h.state()).len(), 1);
+}
+
+#[test]
+fn a_search_says_what_it_finds_among_the_other_kinds() {
+    let mut h = with("l.cyber_neon", Workspace::Simple);
+    choose(&mut h, "search the library");
+    h.event(egui::Event::Text("sticker".into()));
+    h.run_steps(4);
+    // Nothing here is called that, and the way to what is stands right there.
+    assert!(h.query_by_label("Sticker Outline").is_none());
+    click(&mut h, "2 in Basics");
+    let _ = h.get_by_role_and_label(Role::Button, "Sticker Outline");
 }
 
 #[test]

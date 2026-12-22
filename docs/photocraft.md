@@ -20,11 +20,11 @@ neoset pack ~/NeoSet-Pack                          # or File › Export PhotoCra
 In PhotoCraft: **Filter › Plug-ins › Install Plug-in…**, then the look is under **Filter › Plug-ins**,
 with a generated dialog and live preview, and it can be recorded as a smart filter.
 
-A **plug-in pack** is every finished look and signature of a NeoDAG as its own plug-in, in one
+A **plug-in pack** is every preset of a NeoDAG as its own plug-in, in one
 folder, with a `READ ME.txt`. Pointing PhotoCraft's **Edit › Preferences › Plug-ins › Use
 Additional Plug-ins Folder** at that folder installs the whole set at once, and making the pack
-again in the same folder updates it. From the stock library, 43 of the 105 looks, signatures and
-opus pieces become plug-ins; the READ ME lists the others with the reason (below).
+again in the same folder updates it. From the stock library, 27 of the 101 presets become plug-ins;
+the READ ME lists the others with the reason (below).
 
 ### How the plug-in is built
 
@@ -84,7 +84,7 @@ NeoSet's direct render.
 ```
 scripts/build-plugin.sh --check
 …
-all 13 modules loaded, ran within PhotoCraft's default limits and matched NeoSet within 2 levels; 4 refused at export
+all 14 modules loaded, ran within PhotoCraft's default limits and matched NeoSet within 2 levels; 3 refused at export
 ```
 
 “2 levels” is in 8-bit terms (2/255); in practice almost every sample is identical.
@@ -106,13 +106,14 @@ settings):
   matches the exact render within one 8-bit level on every pixel of two test pictures (a sunlit scene
   and a sweep of every hue, shade and saturation), at the look's default, lowest and highest settings;
   hue-selective steps are never fused, since a table cannot hold their sharp turn near grey.
-- **320 of the 395 band-safe stock composites** run within 90% of the allowance, including 275 of the
-  298 micro settings and components; LINXEN Signature uses 75%.
-- The richest looks, most signatures, and four operations (fibre bleed, flow strokes, cracks and star
-  glints, which follow each pixel along long paths) do not fit. `export_checked` runs every new plug-in
+- **372 of the 464 band-safe stock composites** run within 90% of the allowance at their designed
+  settings, including 342 of the 390 micro settings and components; LINXEN Signature uses 78%.
+- The richest presets, most signatures, and nine operations do not fit: brushwork, smooth paint,
+  watercolour, fibre bleed, print wall, star glints, night sky, flow strokes and cracks, which paint
+  stroke by stroke or follow each pixel along long paths. `export_checked` runs every new plug-in
   in the same interpreter at its default, lowest and highest settings before writing it, and refuses
-  one that would run out, with a sentence that says so (“Neon Noir needs about 26 292 instructions per
-  pixel, 164% of what PhotoCraft allows a plug-in…”). Nobody installs a filter that fails halfway
+  one that would run out, with a sentence that says so (“Neon Noir needs about 23 258 instructions per
+  pixel, 145% of what PhotoCraft allows a plug-in…”). Nobody installs a filter that fails halfway
   through a picture, and no look is thinned out to fit: those looks run at full quality in NeoSet
   Studio, and the contribution plan below is how they reach PhotoCraft.
 

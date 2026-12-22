@@ -187,7 +187,7 @@ fn scale_of(small: &Image, picture: &Image) -> f32 {
     small.width as f32 / picture.width.max(1) as f32 * neofx::look_scale(picture.width, picture.height)
 }
 
-pub(super) fn color_image(img: &Image) -> egui::ColorImage {
+pub(crate) fn color_image(img: &Image) -> egui::ColorImage {
     egui::ColorImage::from_rgba_unmultiplied([img.width, img.height], &img.to_rgba8())
 }
 
