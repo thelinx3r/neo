@@ -6,6 +6,7 @@
 
 use eframe::egui::{Key, KeyboardShortcut, Modifiers};
 
+use crate::samples::Sample;
 use crate::workspace::{Pane, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -18,8 +19,8 @@ pub enum Action {
     SavePreset,
     UpdatePreset,
     OpenImage,
-    SampleScene,
-    SampleChart,
+    /// Work on a picture that comes with the studio.
+    Sample(Sample),
     ExportPng,
     ExportBundle,
     ExportPlugin,
@@ -81,7 +82,7 @@ const fn key(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
 }
 
 impl Action {
-    pub const ALL: [Action; 55] = [
+    pub const ALL: [Action; 59] = [
         Action::NewLook,
         Action::Open,
         Action::SaveProject,
@@ -89,8 +90,12 @@ impl Action {
         Action::SavePreset,
         Action::UpdatePreset,
         Action::OpenImage,
-        Action::SampleScene,
-        Action::SampleChart,
+        Action::Sample(Sample::Cheetah),
+        Action::Sample(Sample::Hornbill),
+        Action::Sample(Sample::Flamingos),
+        Action::Sample(Sample::Peacock),
+        Action::Sample(Sample::Scene),
+        Action::Sample(Sample::Chart),
         Action::ExportPng,
         Action::ExportBundle,
         Action::ExportPlugin,
@@ -173,8 +178,20 @@ impl Action {
                 ("neoset.studio.preset_update", "Update My Preset", "Save the changes into the preset of yours this look comes from", None)
             }
             Action::OpenImage => ("neoset.studio.picture_open", "Open Picture…", "Work on a picture of your own", key(CMD_SHIFT, Key::O)),
-            Action::SampleScene => ("neoset.studio.picture_scene", "Sample Scene", "Work on the built-in scene", None),
-            Action::SampleChart => ("neoset.studio.picture_chart", "Test Chart", "Work on a chart of colours and tones", None),
+            Action::Sample(Sample::Cheetah) => {
+                ("neoset.studio.picture_cheetah", "Cheetah", "Work on the built-in photo of a cheetah", None)
+            }
+            Action::Sample(Sample::Hornbill) => {
+                ("neoset.studio.picture_hornbill", "Hornbill", "Work on the built-in photo of a hornbill", None)
+            }
+            Action::Sample(Sample::Flamingos) => {
+                ("neoset.studio.picture_flamingos", "Flamingos", "Work on the built-in photo of flamingos in the snow", None)
+            }
+            Action::Sample(Sample::Peacock) => {
+                ("neoset.studio.picture_peacock", "Peacock", "Work on the built-in photo of a peacock", None)
+            }
+            Action::Sample(Sample::Scene) => ("neoset.studio.picture_scene", "Drawn Scene", "Work on the built-in drawn scene", None),
+            Action::Sample(Sample::Chart) => ("neoset.studio.picture_chart", "Test Chart", "Work on a chart of colours and tones", None),
             Action::ExportPng => {
                 ("neoset.studio.export_picture", "Export Picture…", "Render the picture at full size and save it", key(CMD, Key::E))
             }

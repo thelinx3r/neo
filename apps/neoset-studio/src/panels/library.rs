@@ -184,7 +184,7 @@ pub fn grid(ui: &mut Ui, view: &View<'_>, ids: &[NodeId], min: f32, out: &mut Ve
     let width = ui.available_width();
     let columns = (((width + gap) / (min + gap)).floor() as usize).max(1);
     let w = (width - gap * (columns - 1) as f32) / columns as f32;
-    let size = vec2(w, w * 0.72 + 32.0);
+    let size = vec2(w, w * 0.7 + words(ids, view));
     let rows = ids.len().div_ceil(columns);
     let (area, _) = ui.allocate_exact_size(vec2(width, rows as f32 * (size.y + gap)), Sense::hover());
     let clip = ui.clip_rect();
@@ -194,6 +194,23 @@ pub fn grid(ui: &mut Ui, view: &View<'_>, ids: &[NodeId], min: f32, out: &mut Ve
         // Cards out of sight still take part in the keyboard order and in tests; they just are
         // not drawn or rendered.
         card(ui, view, id, r, clip.intersects(r), out);
+    }
+}
+
+/// Room under the pictures: one line for names, two where there is more to say.
+fn words(ids: &[NodeId], view: &View<'_>) -> f32 {
+    if ids.iter().all(|id| more(view, id).is_empty()) { 20.0 } else { 32.0 }
+}
+
+/// What a card says under the name: whose it is, when not built in.
+fn more(view: &View<'_>, id: &str) -> String {
+    let Some(n) = view.node(id).filter(|n| !n.is_genesis()) else { return String::new() };
+    if n.origin != Origin::Stock {
+        super::origin_line(view, n).unwrap_or_else(|| tr("made by you").to_owned())
+    } else if super::stock().node(id).is_some_and(|s| same_node(Some(s), n)) {
+        String::new()
+    } else {
+        tr("changed by you").to_owned()
     }
 }
 
@@ -208,11 +225,11 @@ pub fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, seen: bool, o
     let name = tr(&n.name);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, name));
     if seen {
-        let pic = Rect::from_min_size(rect.min, vec2(rect.width(), rect.height() - 32.0));
+        let pic = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width() * 0.7));
         let tex = want_thumb(view, ThumbKey::Item(id.clone()), out);
         widgets::thumb(ui, tex, pic, 6, false);
         // The preset the look came from.
-        let open = view.doc.origin().is_some_and(|o| o.id == *id);
+        let open = view.doc.preset().or_else(|| view.doc.origin()).is_some_and(|o| o.id == *id);
         let hot = ui.rect_contains_pointer(rect);
         let line = if chosen || open {
             Stroke::new(2.0, t.accent)
@@ -222,25 +239,18 @@ pub fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, seen: bool, o
             Stroke::new(1.0, theme::fade(Color32::WHITE, 0.08))
         };
         ui.painter().rect_stroke(pic, CornerRadius::same(6), line, StrokeKind::Inside);
-        let mut sub = String::new();
-        if n.origin != Origin::Stock && !n.is_genesis() {
-            sub = super::origin_line(view, n).unwrap_or_else(|| tr("made by you").to_owned());
-        } else if !n.is_genesis() && !super::stock().node(id).is_some_and(|s| same_node(Some(s), n)) {
-            sub = tr("changed by you").to_owned();
-        } else if sort == Sort::Preset {
-            sub = tr(shelves::shelf(n, view.library)).to_owned();
-        } else if sort != Sort::Basic {
-            sub = view.library.category.get(id).copied().flatten().map(|c| tr(c.label()).to_owned()).unwrap_or_default();
-        }
+        let sub = more(view, id);
         let y = pic.bottom() + 10.0;
         let ink = if hot || open { t.text } else { theme::fade(t.text, 0.92) };
-        widgets::text_at(ui, pos2(rect.left() + 1.0, y), name, theme::semibold(11.5), ink, rect.width() - 2.0);
         let mut x = rect.left() + 1.0;
         if sort != Sort::Preset {
-            ui.painter().circle_filled(pos2(x + 3.0, y + 13.0), 2.8, view.library.color(id));
+            ui.painter().circle_filled(pos2(x + 3.0, y), 2.8, view.library.color(id));
             x += 10.0;
         }
-        widgets::text_at(ui, pos2(x, y + 13.0), &sub, FontId::proportional(10.0), t.text_faint, rect.right() - x);
+        widgets::text_at(ui, pos2(x, y), name, theme::semibold(11.5), ink, rect.right() - x);
+        if !sub.is_empty() {
+            widgets::text_at(ui, pos2(rect.left() + 1.0, y + 13.0), &sub, FontId::proportional(10.0), t.text_faint, rect.width());
+        }
         let starred = view.favourites.contains(id);
         if hot || starred {
             let r = Rect::from_min_size(pos2(pic.right() - 24.0, pic.top() + 3.0), Vec2::splat(21.0));
