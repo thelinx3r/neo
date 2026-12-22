@@ -8,8 +8,7 @@
 //! [`folders`].
 //!
 //! The file is made from the one its author publishes by `tools/subject-model/make.py`: a fifth of
-//! the size, with outlines that differ from the original's less than those of the same photo saved
-//! as a JPEG file.
+//! the size, for the same subjects.
 
 use std::path::PathBuf;
 

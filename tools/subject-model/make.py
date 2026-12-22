@@ -13,9 +13,9 @@ The original is BiRefNet (general use, Swin-T) by Peng Zheng and others, MIT lic
   32-bit numbers as before.
 - The file is packed with gzip. Unpacked, it is an ordinary ONNX file.
 
-Coarser steps would make the file a quarter smaller still. That was tried: on one photo of a
-hundred, the outline then took in a stool that the original leaves out. With these, no outline
-changes to the eye.
+Checked on 105 photos: the subject comes out the same, and what moves at all is a fringe the original
+is unsure about itself, such as the end of a rope an owl sits on. Coarser steps would make the file a
+quarter smaller still, but then one outline took in a stool that the original mostly leaves out.
 
 The same input gives the same output, byte for byte, on every computer: `requirements.txt` pins the
 packages, and nothing here depends on the processor.

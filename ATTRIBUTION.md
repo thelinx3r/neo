@@ -40,8 +40,8 @@ ArtCraft Team and the PhotoCraft contributors, MIT OR Apache-2.0
 
 NeoSet does not contain this file. Someone who wants the precise finder downloads it in the app, or installs
 the version of NeoSet that comes with it, and NeoSet checks that it arrived unchanged. It is made from the
-file its author publishes, by [tools/subject-model](tools/subject-model/make.py): smaller, with the same
-results to the eye.
+file its author publishes, by [tools/subject-model](tools/subject-model/make.py): smaller, and it finds
+the same subjects.
 
 | Finder | Model | Author | License |
 | --- | --- | --- | --- |
