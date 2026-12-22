@@ -251,12 +251,19 @@ impl ParamSpec {
             }
             Value::Num(x) => {
                 let unit = self.unit_of();
-                let share = unit == Unit::Percent || (unit == Unit::None && self.range() == Some((0.0, 1.0)) && matches!(self.kind, ParamKind::Number { .. }));
+                let share = unit == Unit::Percent
+                    || (unit == Unit::None && self.range() == Some((0.0, 1.0)) && matches!(self.kind, ParamKind::Number { .. }));
                 if share {
                     return format!("{}%", (x * 100.0).round() + 0.0);
                 }
                 let span = self.range().map_or(1.0, |(lo, hi)| hi - lo);
-                let places = if matches!(self.kind, ParamKind::Int { .. }) || span >= 100.0 { 0 } else if span >= 10.0 { 1 } else { 2 };
+                let places = if matches!(self.kind, ParamKind::Int { .. }) || span >= 100.0 {
+                    0
+                } else if span >= 10.0 {
+                    1
+                } else {
+                    2
+                };
                 let mut text = format!("{x:.places$}");
                 if text.contains('.') {
                     text = text.trim_end_matches('0').trim_end_matches('.').to_owned();

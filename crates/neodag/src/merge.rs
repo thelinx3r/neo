@@ -442,7 +442,8 @@ mod tests {
         let m = restored(&g, merge(&version(&g), &version(&ours), &version(&theirs)).expect("merge"));
         assert!((number(&m, &[ids[0]]) - 0.25).abs() < 1e-6);
         assert!((number(&m, &[ids[1]]) - 0.5).abs() < 1e-6);
-        let names: Vec<String> = m.node(LOOK).expect("look").inputs().iter().filter_map(|e| m.node(&e.source)).map(|n| n.name.clone()).collect();
+        let names: Vec<String> =
+            m.node(LOOK).expect("look").inputs().iter().filter_map(|e| m.node(&e.source)).map(|n| n.name.clone()).collect();
         assert!(names.contains(&"Brighten".to_owned()) && names.contains(&"Newsprint Dots".to_owned()), "{names:?}");
         assert_eq!(names.len(), ids.len() + 2);
     }
@@ -494,10 +495,8 @@ mod tests {
     fn a_change_has_an_amount() {
         let g = opened("l.old_photograph");
         let ids = blocks(&g);
-        let after = with(
-            &g,
-            &[strength(vec![ids[0]], 0.2), add("m.newsprint"), Command::BlockRemove { parent: LOOK.into(), edge: ids[1] }],
-        );
+        let after =
+            with(&g, &[strength(vec![ids[0]], 0.2), add("m.newsprint"), Command::BlockRemove { parent: LOOK.into(), edge: ids[1] }]);
         let (a, b) = (version(&g), version(&after));
         let start = number(&g, &[ids[0]]);
         let half = restored(&g, between(&a, &b, 0.5).expect("between"));
