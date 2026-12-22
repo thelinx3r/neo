@@ -456,6 +456,8 @@ fn wires(ui: &mut Ui, st: &mut MapState, view: &View<'_>, out: &mut Vec<Intent>)
 fn edges(ui: &Ui, st: &MapState, view: &View<'_>, line: Option<&BTreeSet<NodeId>>) {
     let clip = ui.clip_rect();
     let many = st.at.len() > 160;
+    // Lines stay visible from afar: never thinner than on the screen at full size.
+    let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling).clamp(0.05, 1.0);
     for lit in [false, true] {
         for (id, p) in &st.at {
             let Some(n) = view.node(id) else { continue };
@@ -482,7 +484,7 @@ fn edges(ui: &Ui, st: &MapState, view: &View<'_>, line: Option<&BTreeSet<NodeId>
                     [from, from + d, to - d, to],
                     false,
                     Color32::TRANSPARENT,
-                    Stroke::new(w, theme::fade(base, k)),
+                    Stroke::new(w / zoom, theme::fade(base, k)),
                 ));
             }
         }

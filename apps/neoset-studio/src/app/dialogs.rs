@@ -240,7 +240,7 @@ impl Studio {
                 }
                 widgets::scrim(&p, full, 0.55);
                 let wide = (full.width() - 96.0).min(1500.0);
-                let columns = if wide > 1000.0 { 5 } else { 4 };
+                let columns = 5;
                 let gap = 14.0;
                 let rows = ids.len().div_ceil(columns);
                 let w = (wide - gap * (columns - 1) as f32) / columns as f32;
@@ -266,49 +266,56 @@ impl Studio {
                 p.text(top.min + vec2(1.0, 96.0), Align2::LEFT_TOP, line, FontId::proportional(14.0), t.text_dim);
                 let close = Rect::from_center_size(pos2(full.right() - 28.0, full.top() + 28.0), Vec2::splat(28.0));
                 done |= icons::button_at(ui, ui.scope_id().with("close"), Icon::Close, close, tr("Close"), Weight::Normal).clicked();
-                let tile = vec2(92.0, 62.0);
+                // Beside the words, or smaller above them in a narrow window.
+                let beside = wide > 1060.0;
+                let (tile, y) = if beside { (vec2(92.0, 62.0), top.top() + 50.0) } else { (vec2(62.0, 42.0), top.top() - 4.0) };
                 let mut x = top.right() - (tile.x + 8.0) * 5.0 + 8.0;
-                let y = top.top() + 50.0;
-                if x > top.left() + 560.0 {
+                if beside {
                     p.text(pos2(x, y - 12.0), Align2::LEFT_CENTER, tr("On this picture"), FontId::proportional(12.0), t.text_dim);
-                    for s in Sample::PHOTOS {
-                        let r = Rect::from_min_size(pos2(x, y), tile);
-                        let resp = ui.interact(r, ui.scope_id().with(("sample", s)), Sense::click());
-                        let label = trf("Show the looks on the {name} photo", &[("name", tr(s.label()))]);
-                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sample == Some(s), &label));
-                        widgets::thumb(ui, self.samples.get(s), r, 7, false);
-                        let line = match (sample == Some(s), resp.hovered()) {
-                            (true, _) => Stroke::new(2.5, t.accent),
-                            (_, true) => Stroke::new(1.5, Color32::WHITE),
-                            _ => Stroke::new(1.0, theme::fade(Color32::WHITE, 0.12)),
-                        };
-                        p.rect_stroke(r, 7.0, line, StrokeKind::Outside);
-                        if resp.on_hover_text(&label).clicked() {
-                            out.push(Intent::Act(Action::Sample(s)));
-                        }
-                        x += tile.x + 8.0;
-                    }
+                }
+                for s in Sample::PHOTOS {
                     let r = Rect::from_min_size(pos2(x, y), tile);
-                    let resp = ui.interact(r, ui.scope_id().with("yours"), Sense::click());
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Show the looks on your own picture")));
-                    let own = sample.is_none();
-                    if own && let Some(tex) = &self.panels.picture.original {
-                        widgets::cover(&p, tex, r, 7, Color32::WHITE);
-                        p.rect_stroke(r, 7.0, Stroke::new(2.5, t.accent), StrokeKind::Outside);
-                    } else {
-                        p.rect_filled(r, 7.0, theme::fade(t.accent, if resp.hovered() { 0.45 } else { 0.25 }));
-                        p.rect_stroke(r, 7.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
-                        icons::paint(
-                            &p,
-                            Icon::Plus,
-                            Rect::from_center_size(r.center() - vec2(0.0, 9.0), Vec2::splat(18.0)),
-                            Color32::WHITE,
-                        );
-                        p.text(r.center() + vec2(0.0, 13.0), Align2::CENTER_CENTER, tr("Yours…"), theme::semibold(12.0), Color32::WHITE);
+                    let resp = ui.interact(r, ui.scope_id().with(("sample", s)), Sense::click());
+                    let label = trf("Show the looks on the {name} photo", &[("name", tr(s.label()))]);
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sample == Some(s), &label));
+                    widgets::thumb(ui, self.samples.get(s), r, 7, false);
+                    let line = match (sample == Some(s), resp.hovered()) {
+                        (true, _) => Stroke::new(2.5, t.accent),
+                        (_, true) => Stroke::new(1.5, Color32::WHITE),
+                        _ => Stroke::new(1.0, theme::fade(Color32::WHITE, 0.12)),
+                    };
+                    p.rect_stroke(r, 7.0, line, StrokeKind::Outside);
+                    if resp.on_hover_text(&label).clicked() {
+                        out.push(Intent::Act(Action::Sample(s)));
                     }
-                    if resp.on_hover_text(tr("Open a picture of your own, or drop one on the window")).clicked() {
-                        out.push(Intent::Act(Action::OpenImage));
-                    }
+                    x += tile.x + 8.0;
+                }
+                let r = Rect::from_min_size(pos2(x, y), tile);
+                let resp = ui.interact(r, ui.scope_id().with("yours"), Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Show the looks on your own picture")));
+                let own = sample.is_none();
+                if own && let Some(tex) = &self.panels.picture.original {
+                    widgets::cover(&p, tex, r, 7, Color32::WHITE);
+                    p.rect_stroke(r, 7.0, Stroke::new(2.5, t.accent), StrokeKind::Outside);
+                } else {
+                    p.rect_filled(r, 7.0, theme::fade(t.accent, if resp.hovered() { 0.45 } else { 0.25 }));
+                    p.rect_stroke(r, 7.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
+                    icons::paint(
+                        &p,
+                        Icon::Plus,
+                        Rect::from_center_size(r.center() - vec2(0.0, tile.y * 0.15), Vec2::splat(tile.y * 0.29)),
+                        Color32::WHITE,
+                    );
+                    p.text(
+                        r.center() + vec2(0.0, tile.y * 0.21),
+                        Align2::CENTER_CENTER,
+                        tr("Yours…"),
+                        theme::semibold(tile.y * 0.194),
+                        Color32::WHITE,
+                    );
+                }
+                if resp.on_hover_text(tr("Open a picture of your own, or drop one on the window")).clicked() {
+                    out.push(Intent::Act(Action::OpenImage));
                 }
 
                 // The cards.

@@ -18,8 +18,8 @@ const PREFIX: &str = "built-in:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Sample {
-    Cheetah,
     Hornbill,
+    Cheetah,
     Flamingos,
     Peacock,
     Scene,
@@ -27,9 +27,9 @@ pub enum Sample {
 }
 
 impl Sample {
-    pub const ALL: [Sample; 6] = [Sample::Cheetah, Sample::Hornbill, Sample::Flamingos, Sample::Peacock, Sample::Scene, Sample::Chart];
+    pub const ALL: [Sample; 6] = [Sample::Hornbill, Sample::Cheetah, Sample::Flamingos, Sample::Peacock, Sample::Scene, Sample::Chart];
     /// The ones that show looks best.
-    pub const PHOTOS: [Sample; 4] = [Sample::Cheetah, Sample::Hornbill, Sample::Flamingos, Sample::Peacock];
+    pub const PHOTOS: [Sample; 4] = [Sample::Hornbill, Sample::Cheetah, Sample::Flamingos, Sample::Peacock];
 
     pub fn label(self) -> &'static str {
         match self {
