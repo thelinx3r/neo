@@ -123,7 +123,10 @@ fn header(ui: &mut Ui, view: &View<'_>, out: &mut Vec<Intent>) {
         Some(o) if changed => trf("Made from {name}", &[("name", tr(&o.name))]),
         Some(_) => tr("Change anything: the preset itself stays as it is").to_owned(),
         None if blank => tr("Nothing in it yet").to_owned(),
-        None => tr("Made from scratch").to_owned(),
+        None => match neolab::blend::sides(view.doc.look()) {
+            Some(s) => trf("A mix of {a} and {b}", &[("a", tr(&s.names[0])), ("b", tr(&s.names[1]))]),
+            None => tr("Made from scratch").to_owned(),
+        },
     };
     // Always the same height: a slider must not move away from under the hand that first drags it.
     ui.horizontal(|ui| {

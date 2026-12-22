@@ -5,7 +5,7 @@
 //! The blend is an ordinary look with two controls, so it can be moved on its pad for as long as
 //! it is open, also after it was saved and opened again.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use eframe::egui::epaint::{PathShape, PathStroke};
@@ -34,6 +34,9 @@ const SETTLE: f32 = 0.035;
 /// colours.
 const ENDS: [At; 4] = [At::FIRST, At::SECOND, At::SECOND_RECOLOURED, At::FIRST_RECOLOURED];
 
+/// The pad is painted from this many mixes each way.
+const FINE: usize = 5;
+
 enum Job {
     /// Mix two looks.
     Mix { library: Arc<Graph>, picks: [Pick; 2], photo: Arc<Image> },
@@ -43,7 +46,8 @@ enum Job {
 
 enum Made {
     Mixed(Box<Graph>, [Pick; 2]),
-    Pad(egui::ColorImage),
+    /// The pad, and whether it is the final one.
+    Pad(egui::ColorImage, bool),
     End(usize, egui::ColorImage),
     Failed(String),
 }
@@ -133,32 +137,32 @@ fn work() -> impl FnMut(Job, &Tray<Made>) + Send + 'static {
         Job::Paint { look, photo, side } => {
             let (w, h) = (photo.width.max(1), photo.height.max(1));
             let photo = Arc::new(photo.downscale(side * w.max(h) / w.min(h)));
-            // Quickly first, then with more steps in between.
-            for n in [3, 5] {
-                let places = blend::places(n);
-                let looks: Vec<Arc<Graph>> = places
-                    .iter()
-                    .filter_map(|at| {
-                        let mut one = (*look).clone();
-                        blend::set(&mut one, *at).ok()?;
-                        Some(Arc::new(one))
-                    })
-                    .collect();
-                let made: Vec<std::sync::OnceLock<Arc<Image>>> = looks.iter().map(|_| std::sync::OnceLock::new()).collect();
-                let done = neolab::pictures(&looks, &photo, tray.stop(), |i, p| {
-                    if n == 3
-                        && let Some(end) = ENDS.iter().position(|e| *e == places[i])
-                    {
+            let places = blend::places(FINE);
+            let all: Vec<OnceLock<Arc<Image>>> = places.iter().map(|_| OnceLock::new()).collect();
+            // Every other one first: enough to see what there is.
+            let (rough, rest): (Vec<usize>, Vec<usize>) = (0..places.len()).partition(|i| i % FINE % 2 == 0 && i / FINE % 2 == 0);
+            for part in [&rough, &rest] {
+                let mix = |i: &usize| {
+                    let mut one = (*look).clone();
+                    let _ = blend::set(&mut one, places[*i]);
+                    Arc::new(one)
+                };
+                let looks: Vec<Arc<Graph>> = part.iter().map(mix).collect();
+                let done = neolab::pictures(&looks, &photo, tray.stop(), |k, p| {
+                    let i = part[k];
+                    if let Some(end) = ENDS.iter().position(|e| *e == places[i]) {
                         tray.put(Made::End(end, to_screen(&p)));
                     }
-                    let _ = made[i].set(p);
+                    let _ = all[i].set(p);
                 });
                 if done.is_err() {
                     return;
                 }
-                let all: Vec<Arc<Image>> = made.into_iter().filter_map(std::sync::OnceLock::into_inner).collect();
-                match blend::chart(&all, side) {
-                    Some(pad) => tray.put(Made::Pad(to_screen(&pad))),
+                let first = part.len() == rough.len();
+                let made: Vec<Arc<Image>> =
+                    (0..places.len()).filter(|i| !first || rough.contains(i)).filter_map(|i| all[i].get().cloned()).collect();
+                match blend::chart(&made, side) {
+                    Some(pad) => tray.put(Made::Pad(to_screen(&pad), !first)),
                     None => return tray.put(Made::Failed(tr("This blend cannot be shown on the pad").to_owned())),
                 }
             }
@@ -200,13 +204,16 @@ fn receive(ui: &Ui, st: &mut BlendState, out: &mut Vec<Intent>) {
             Made::Mixed(look, picks) => {
                 st.mixing = None;
                 st.made_of = Some((middle(&look), picks));
+                (st.pad, st.ends) = (None, Default::default());
                 let name = look.node(LOOK).map(|n| n.name.clone()).unwrap_or_default();
                 let title = trf("Blend {names}", &[("names", &name)]);
                 out.push(Intent::Adopt { nodes: project::nodes(&look).cloned().collect(), title, why: String::new() });
             }
-            Made::Pad(img) => {
+            Made::Pad(img, last) => {
                 st.pad = Some(texture("pad", img));
-                st.painted = st.painting.unwrap_or(st.wanted);
+                if last {
+                    st.painted = st.painting.unwrap_or(st.wanted);
+                }
             }
             Made::End(i, img) => st.ends[i] = Some(texture("pad end", img)),
             Made::Failed(e) => {
@@ -537,14 +544,23 @@ fn drops(ui: &Ui, st: &mut BlendState, view: &View<'_>, area: Rect, shape: &Plac
     for i in 0..2 {
         let half = if i == 0 { area.with_max_x(area.center().x) } else { area.with_min_x(area.center().x) };
         let resp = ui.interact(half, ui.scope_id().with(("half", i)), Sense::hover());
-        if let Some(id) = dropped(ui, &resp, |ui, name| {
-            let [left, right, top, bottom] = shape.ends();
-            let tri = vec![top, if i == 0 { left } else { right }, bottom];
-            ui.painter().add(Shape::convex_polygon(tri, theme::fade(tokens().accent, 0.45), Stroke::new(2.0, tokens().accent)));
-            let text = trf("{new} instead of {old}", &[("new", name), ("old", &sides.names[i])]);
-            widgets::caption(ui.painter(), shape.centre + vec2(if i == 0 { -0.36 } else { 0.36 } * shape.reach, 0.0), Align2::CENTER_CENTER, &text);
-        }, view)
-            && let Some(mut picks) = st.parents(view.doc.look())
+        if let Some(id) = dropped(
+            ui,
+            &resp,
+            |ui, name| {
+                let [left, right, top, bottom] = shape.ends();
+                let tri = vec![top, if i == 0 { left } else { right }, bottom];
+                ui.painter().add(Shape::convex_polygon(tri, theme::fade(tokens().accent, 0.45), Stroke::new(2.0, tokens().accent)));
+                let text = trf("{new} instead of {old}", &[("new", name), ("old", &sides.names[i])]);
+                widgets::caption(
+                    ui.painter(),
+                    shape.centre + vec2(if i == 0 { -0.36 } else { 0.36 } * shape.reach, 0.0),
+                    Align2::CENTER_CENTER,
+                    &text,
+                );
+            },
+            view,
+        ) && let Some(mut picks) = st.parents(view.doc.look())
         {
             picks[i] = Pick::Preset(id);
             st.mix(ui, view, picks);

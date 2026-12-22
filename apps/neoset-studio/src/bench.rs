@@ -2,12 +2,27 @@
 //! film. Each view that needs one has a bench of its own. Only the newest request matters (a new
 //! one stops the one before it), and results arrive one by one, as they are made.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 
 use eframe::egui;
+
+/// Runs `work` on processors of the background's own. Rendering spreads over every processor it is
+/// given, and one that is asked for while others are at it waits for its turn: without this, the
+/// picture a person is dragging a slider for would stand in line behind the small ones.
+pub fn background<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+    let pool = POOL.get_or_init(|| {
+        let n = thread::available_parallelism().map_or(1, std::num::NonZero::get).saturating_sub(1).max(1);
+        rayon::ThreadPoolBuilder::new().num_threads(n).thread_name(|i| format!("neoset-background-{i}")).build().ok()
+    });
+    match pool {
+        Some(p) => p.install(work),
+        None => work(),
+    }
+}
 
 /// Hands results of `R` back to the view, and says when to stop.
 #[derive(Debug)]
@@ -72,9 +87,10 @@ impl<J: Send + 'static, R: Send + 'static> Bench<J, R> {
                     next = newer;
                     taken += 1;
                 }
-                work(next.job, &next.tray);
+                let (job, tray) = (next.job, &next.tray);
+                background(|| work(job, tray));
                 left.fetch_sub(taken, Ordering::AcqRel);
-                next.tray.ctx.request_repaint();
+                tray.ctx.request_repaint();
             }
         });
         if let Err(e) = spawned {
