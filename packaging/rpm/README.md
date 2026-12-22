@@ -48,11 +48,13 @@ main [README](../../README.md#install-on-linux) and on the repository's page,
    type the new tag `vX.Y.Z`, pick the branch, and publish. GitHub makes the tag, and step 3 fills in
    that release's title, notes and files.
 3. **RPM packages** (`.github/workflows/rpm.yml`) builds the packages on AlmaLinux 9, so they run on every
-   distribution with glibc 2.34 or newer, and the model packages; installs both versions and runs both
+   distribution with glibc 2.34 or newer, and the model packages (a model made from an original is made
+   again from it, and must come out byte for byte as the app expects); installs both versions and runs both
    programs on Fedora (x86_64 and ARM), AlmaLinux 9 and 10, openSUSE Tumbleweed and Leap 16, including
    the precise subject finder with the bundled model; signs everything; attaches the NeoSet packages,
-   the source package and the source tarballs to the GitHub release; and puts each model package whose
-   version is not there yet on the **repodata** release.
+   the source package and the source tarballs to the GitHub release; and puts each model package and
+   model file whose version is not there yet on the **repodata** release (the plain version downloads
+   its model from there, from inside the app).
 4. **RPM repository** (`.github/workflows/rpm-repo.yml`) then builds the repository's metadata from the
    signed packages of the latest eight releases and the model packages, signs it, and uploads it to the
    repodata release; it publishes the landing page, `neoset.repo` and the key on GitHub Pages; then it
@@ -63,7 +65,8 @@ main [README](../../README.md#install-on-linux) and on the repository's page,
 The repository's address is `https://github.com/thelinx3r/neo/releases/download/`: dnf and zypper read
 `repodata/repomd.xml` from the release tagged `repodata` and download each package from the release it
 belongs to (`vX.Y.Z/FILE`, `repodata/neoset-model-…`), so its size has no limit and GitHub Pages only
-carries small files. (GitHub Pages allows 1 GB in all; the models alone are about that.) The first
+carries small files. (GitHub Pages allows 1 GB in all, and every model version stays published for
+good, for the systems and older NeoSet versions that use it.) The first
 repository, on GitHub Pages at `/rpm/`, keeps serving the plain packages of the latest releases, so
 installs made from it before keep updating; its `neoset.repo` is the new one.
 
@@ -71,7 +74,10 @@ When a model changes: update `crates/neosubject/src/model.rs` as usual, change i
 `packaging/models/models.json` and raise its `version`, run
 `python3 packaging/rpm/models.py spec > packaging/rpm/neoset-models.spec`, and update the
 `Requires: neoset-model-…` lines of `neoset-studio-ai` in `neoset.spec`. CI fails until all of them
-agree.
+agree. A model that NeoSet makes itself from someone else's original (`made_from` in models.json) is
+made in CI with its `make` command and the pinned tools of its `requirements` file; its `url` is its
+place on the repodata release, where the app downloads it. Give a new version a new file name, so
+that older NeoSet versions keep downloading theirs.
 
 Pull requests that touch packaging or dependencies run the build and install tests of step 3
 without publishing anything.

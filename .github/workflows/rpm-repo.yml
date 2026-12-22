@@ -138,8 +138,10 @@ jobs:
           gh release upload repodata --clobber "${files[@]}"
           gh release upload repodata --clobber repo/repodata/repomd.xml repo/repodata/repomd.xml.asc repo/repodata/repomd.xml.key
           keep=$(cat repo/repodata/repomd.xml previous/repomd.xml 2> /dev/null | grep -o 'href="repodata/[^"]*"' | sed 's|href="repodata/||; s|"$||' | sort -u)
+          # Only metadata files (named by their checksum) are removed: model packages and model files
+          # stay for good, since installed systems and older NeoSet versions still point at them.
           gh release view repodata --json assets --jq '.assets[].name' | while read -r name; do
-            case "$name" in neoset-model-*.rpm | repomd.xml | repomd.xml.asc | repomd.xml.key) continue ;; esac
+            printf '%s\n' "$name" | grep -qE '^[0-9a-f]{64}-[a-z_]+\.xml(\.(gz|zst|xz|bz2))?$' || continue
             if ! printf '%s\n' "$keep" | grep -qxF "$name"; then
               echo "removing old metadata $name"
               gh release delete-asset repodata "$name" --yes
@@ -209,17 +211,26 @@ jobs:
           if command -v zypper > /dev/null; then zypper --non-interactive install --no-recommends curl; fi
           # Pages can take a minute to serve a new deployment everywhere.
           for _ in 1 2 3 4 5 6; do curl -fsS "$URL/neoset.repo" | grep -q releases/download && break; sleep 20; done
+          # The plain version offers the model, and downloads it from the repodata release when
+          # asked (the app checks its size and SHA-256); then it deletes it again.
+          raw() {
+            neoset finders | grep '^precise .*free download'
+            neoset finders get precise
+            neoset finders | grep '^precise .*on this computer'
+            neoset finders remove precise
+            neoset finders | grep '^precise .*free download'
+          }
           if command -v zypper > /dev/null; then
             rpm --import "$URL/RPM-GPG-KEY-neoset"
             zypper --non-interactive addrepo --refresh "$URL/neoset.repo"
             zypper --non-interactive refresh
             zypper --non-interactive install --no-recommends neoset-studio
-            neoset finders | grep '^precise .*free download'
+            raw
             zypper --non-interactive install --no-recommends neoset-studio-ai
           else
             curl -fsSL -o /etc/yum.repos.d/neoset.repo "$URL/neoset.repo"
             dnf -y install --setopt=install_weak_deps=False neoset-studio
-            neoset finders | grep '^precise .*free download'
+            raw
             dnf -y install --setopt=install_weak_deps=False neoset-studio-ai
           fi
           rpm -q neoset neoset-studio neoset-studio-ai

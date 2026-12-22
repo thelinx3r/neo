@@ -10,18 +10,16 @@
 #
 # Used by .github/workflows/rpm.yml in Fedora, AlmaLinux and openSUSE containers, as root.
 #
-#   smoke-test.sh RPM_DIR MODEL_RPM_DIR OUT_DIR [finest]
+#   smoke-test.sh RPM_DIR MODEL_RPM_DIR OUT_DIR
 #
 #   OUT_DIR/render.png      a look rendered by `neoset render`
 #   OUT_DIR/studio.png      NeoSet Studio's window, from its --screenshot option
 #   OUT_DIR/cutout.png      a cut-out look, its subject found by the bundled Precise model
-#   finest                  also run the Finest model (slow: about 40 s and 5 GB of memory)
 set -eu
 
 rpms=$1
 models=$2
 out=$3
-finest=${4:-}
 mkdir -p "$out"
 
 # shellcheck source=/dev/null
@@ -119,24 +117,24 @@ add "$rpms"/neoset-studio-ai-*.noarch.rpm "$models"/neoset-model-*.noarch.rpm
 rpm -q neoset-studio-ai
 rpm -qa 'neoset-model-*' | sort
 neoset finders | tee "$out/finders-ai.txt"
+# Every AI model is built in now: none is left to download.
 grep -q '^precise .*built in' "$out/finders-ai.txt"
-grep -q '^finest .*built in' "$out/finders-ai.txt"
+if grep 'free download' "$out/finders-ai.txt"; then
+    echo "neoset-studio-ai left a model to download" >&2
+    exit 1
+fi
 test -s /usr/share/licenses/neoset-model-precise/LICENSE
 timeout 600 neoset render l.sticker_pop -o "$out/cutout.png" --size 640x400 --subject precise 2> "$out/precise.txt"
 cat "$out/precise.txt"
 grep -q 'subject found (precise)' "$out/precise.txt"
 test -s "$out/cutout.png"
-if [ -n "$finest" ]; then
-    timeout 900 neoset render l.sticker_pop -o "$out/cutout-finest.png" --size 640x400 --subject finest 2> "$out/finest.txt"
-    cat "$out/finest.txt"
-    grep -q 'subject found (finest)' "$out/finest.txt"
-fi
 # A model that came with a package stays when the app is asked to delete it.
+before=$(rpm -ql neoset-model-precise | grep '^/usr/share/neoset/models/')
 if neoset finders remove precise; then
     echo "neoset finders remove deleted a model that a package installed" >&2
     exit 1
 fi
-test -f /usr/share/neoset/models/subject-precise.onnx
+test -f "$before"
 
 if [ -n "$window" ]; then
     echo "== all good on $PRETTY_NAME"
