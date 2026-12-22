@@ -141,7 +141,7 @@ Three of them need no knowledge of effects at all:
 and a brush puts the outline right where it is off. The cut-out presets lift the subject out: a sticker, torn
 paper, a neon tube bent around it, another world behind it. Drag it on the picture to move it, a corner to size
 it, the knob to turn it. Any block can work on the subject or on the background alone. A sharper finder, which
-also sees hair, fur and thin parts, is a free download of 32 MB; like the built-in one, it works on your own
+also sees hair, fur and thin parts, is a free download of 42 MB; like the built-in one, it works on your own
 computer. Finding the subject by itself can be turned off.
 
 ![Four photos, each with four cut-out presets: a hornbill as a sticker, in front of a striped sun, in bands of warm paper and inside a neon outline; a cheetah made of stars, torn from newsprint, repeated in color and drawn around by hand; flamingos as a two-ink flyer, stepping out of a frame, as a comic splash page and in front of a painted world; a peacock in a studio, with a golden halo, in color in a gray world and caught seven times by a flash](docs/images/cutouts.jpg)

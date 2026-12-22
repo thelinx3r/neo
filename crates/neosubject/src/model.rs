@@ -7,7 +7,7 @@
 //! system folder instead, where it is found the same way and never downloaded again; see
 //! [`folders`].
 //!
-//! The file is made from the one its author publishes by `tools/subject-model/make.py`: a seventh of
+//! The file is made from the one its author publishes by `tools/subject-model/make.py`: a fifth of
 //! the size, with outlines that differ from the original's less than those of the same photo saved
 //! as a JPEG file.
 
@@ -29,11 +29,11 @@ impl Model {
     /// The size of the download in bytes.
     pub fn bytes(self) -> u64 {
         match self {
-            Model::Precise => 31_594_327,
+            Model::Precise => 42_035_802,
         }
     }
 
-    /// The download size as people say it, such as "32 MB".
+    /// The download size as people say it, such as "42 MB".
     pub fn size_label(self) -> String {
         format!("{} MB", (self.bytes() + 500_000) / 1_000_000)
     }
@@ -53,7 +53,7 @@ impl Model {
     /// The SHA-256 of the file. Anything else is not used.
     fn sha256(self) -> &'static str {
         match self {
-            Model::Precise => "d547d2c0d65dd99310658112af588d223c3b4a45b55278fb81d69144475b1f20",
+            Model::Precise => "2dee77bf4bb72b7120c572bd831ee3dc3b3c0d3f35ca6801e42361b9b48caa39",
         }
     }
 

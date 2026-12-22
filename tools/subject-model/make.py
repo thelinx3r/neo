@@ -13,12 +13,15 @@ The original is BiRefNet (general use, Swin-T) by Peng Zheng and others, MIT lic
   32-bit numbers as before.
 - The file is packed with gzip. Unpacked, it is an ordinary ONNX file.
 
+Coarser steps would make the file a quarter smaller still. That was tried: on one photo of a
+hundred, the outline then took in a stool that the original leaves out. With these, no outline
+changes to the eye.
+
 The same input gives the same output, byte for byte, on every computer: `requirements.txt` pins the
 packages, and nothing here depends on the processor.
 """
 
 import hashlib
-import re
 import sys
 
 import numpy as np
@@ -63,27 +66,8 @@ BLOCKS = [("squeeze_module/squeeze_module.0", "squeeze_module.0", 32)] + [
 CONVS = ["aspp1", "aspp_deforms.0", "aspp_deforms.1", "aspp_deforms.2"]
 SKIPS = ["/Concat_6_output_0", "/Concat_4_output_0", "/Concat_2_output_0"]
 
-# How many steps the typical weight of an output is away from zero: more is finer and larger. Measured
-# by storing one part coarsely at a time: the early layers of the backbone, which decide what is
-# subject and what is not, need it fine, and the last ones and most of the decoder do not. The first
-# line that fits counts.
-FINENESS = [
-    (r"/bb/layers\.[01]/|/bb/patch_embed", 32),
-    (r"/bb/layers\.2/.*/attn/", 26),
-    (r"/bb/layers\.2/.*/mlp/", 8),
-    (r"/bb/layers\.2/downsample", 14),
-    (r"/bb/layers\.3/.*/attn/", 9),
-    (r"/bb/layers\.3/.*/mlp/", 6),
-    (r"^/(squeeze_module|decoder/decoder_block4)", 13),
-    (r"", 8),
-]
 # Weights smaller than this many numbers stay as they are.
 SMALL = 2000
-
-
-def fineness(name):
-    """How finely the weight used by the node `name` is stored."""
-    return next(f for where, f in FINENESS if re.search(where, name))
 
 
 def without_deformable(model):
@@ -132,20 +116,11 @@ def kernels(model):
             yield f"{at}.shift", (shift - mean * gain).astype(np.float32)
 
 
-def steps(rows, fine):
-    """The step for each row of weights, rounded to ten bits so that every computer agrees on it."""
-    rows = rows.astype(np.float64)
-    step = np.sqrt((rows * rows).mean(axis=1)) / fine
-    step = np.maximum(step, np.abs(rows).max(axis=1) / 127)
-    step[step == 0] = 1
-    mantissa, exponent = np.frexp(step)
-    return np.ldexp(np.round(mantissa * 1024) / 1024, exponent).astype(np.float32)
-
-
-def packed(name, weight, axis, fine):
+def packed(name, weight, axis):
     """`weight` as whole numbers and the node that multiplies them back into `name`."""
     rows = np.moveaxis(weight, axis, 0).reshape(weight.shape[axis], -1)
-    step = steps(rows, fine)
+    step = (np.abs(rows).max(axis=1).astype(np.float64) / 127).astype(np.float32)
+    step[step == 0] = 1
     along = [1] * weight.ndim
     along[axis] = -1
     codes = np.clip(np.round(weight.astype(np.float64) / step.astype(np.float64).reshape(along)), -127, 127).astype(np.int8)
@@ -160,17 +135,16 @@ def make(model):
     user = {}
     for n in reversed(nodes):
         for place, i in enumerate(n.input):
-            user[i] = user[n.output[0]] if n.op_type == "Identity" else (n.op_type, place, n.name)
-    # What is used, the axis its outputs lie on, and the node that uses it.
+            user[i] = user[n.output[0]] if n.op_type == "Identity" else (n.op_type, place)
+    # What is used, and the axis its outputs lie on.
     all_weights = []
     for t in weights:
-        op, place, node = user[t.name]
-        all_weights.append((t.name, numpy_helper.to_array(t), 1 if op == "MatMul" and place == 1 else 0, node))
-    all_weights += [(name, w, 0, name) for name, w in kernels(model)]
+        all_weights.append((t.name, numpy_helper.to_array(t), 1 if user[t.name] == ("MatMul", 1) else 0))
+    all_weights += [(name, w, 0) for name, w in kernels(model)]
     unpack, stored = [], []
-    for name, w, axis, node in all_weights:
+    for name, w, axis in all_weights:
         if w.dtype == np.float32 and w.ndim >= 2 and w.size >= SMALL:
-            n, tensors = packed(name, w, axis, fineness(node))
+            n, tensors = packed(name, w, axis)
             stored += tensors
             # The kernels are not part of the graph: NeoSet multiplies those back itself.
             if name in user:
