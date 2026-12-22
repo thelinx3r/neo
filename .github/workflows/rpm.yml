@@ -1,20 +1,26 @@
 # RPM packages of NeoSet (the `neoset` command and NeoSet Studio) for Fedora, RHEL and its rebuilds,
-# and openSUSE, in two versions: the plain neoset-studio, and neoset-studio-ai with the AI models of
-# the subject finders built in (each model a noarch package of its own, with its own version).
+# and openSUSE, with the AI model of the subject finder (a noarch package of its own, with its own
+# version, so updating NeoSet does not download it again).
 #
 # - Pull requests that touch packaging or dependencies: build for x86_64 and aarch64 and build the
-#   model packages, then install and run both versions on six distributions. Nothing is published.
+#   model packages, then install and run them on six distributions. Nothing is published.
 # - A tag vX.Y.Z (or vX.Y.Z-rc.N): the same, then sign the packages and attach them to a GitHub
 #   release; model packages and model files that are new go to the "repodata" release instead,
-#   once per model version (the plain version downloads its model from there, from inside the app).
-#   The "RPM repository" workflow then rebuilds the dnf/zypper repository.
+#   once per model version (a NeoSet without the model package downloads it from there, in the app).
+#   Then it starts the "Download site" workflow, which rebuilds the dnf/zypper repository.
 #   The tag can be pushed with git, or made by publishing a release with a new tag on the Releases
 #   page: this workflow then fills in that release.
 #
 # Releases need the RPM_SIGNING_KEY secret and a release with the tag "repodata": see
 # packaging/rpm/README.md.
 
-name: RPM packages
+name: Packages
+run-name: >-
+  ${{ startsWith(github.ref, 'refs/tags/v')
+  && format('Release {0}: build, test and publish the packages', github.ref_name)
+  || format('Packages: build and test {0}', github.event_name == 'pull_request'
+  && format('pull request #{0}, {1}', github.event.pull_request.number, github.event.pull_request.title)
+  || github.ref_name) }}
 
 on:
   push:
@@ -79,6 +85,11 @@ jobs:
       - name: Model packages match the models of the app
         run: python3 -I packaging/rpm/models.py check
 
+      # The release notes say what is new from the version's <release> entry in the AppStream
+      # metadata, which software centres show too.
+      - name: The version says what is new
+        run: python3 -I packaging/rpm/release-notes.py "${{ steps.version.outputs.version }}"
+
       - name: The repodata release exists
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -107,10 +118,18 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+      - name: The install test, with the studio's window test
+        run: |
+          mkdir smoke
+          cp packaging/rpm/smoke-test.sh smoke/
+          # Types into the real window and uses the system's clipboard, which the studio's other
+          # tests cannot (0.2.0 shipped without the clipboard).
+          if [ -f apps/neoset-studio/tests/window.sh ]; then cp apps/neoset-studio/tests/window.sh smoke/; fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: smoke-test
-          path: packaging/rpm/smoke-test.sh
+          path: smoke/
           if-no-files-found: error
 
   build:
@@ -149,24 +168,15 @@ jobs:
           # The source package is the same for both architectures: make it once.
           if [ "${{ matrix.arch }}" = x86_64 ]; then mode=-ba; else mode=-bb; fi
           rpmbuild $mode --without system_rust sources/neoset.spec
-          mkdir out noarch
+          mkdir out
           cp "$HOME"/rpmbuild/RPMS/${{ matrix.arch }}/*.rpm out/
           cp "$HOME"/rpmbuild/SRPMS/*.rpm out/ 2>/dev/null || true
-          # neoset-studio-ai holds no files, so both builds make the same one: keep the x86_64 one.
-          cp "$HOME"/rpmbuild/RPMS/noarch/*.rpm noarch/
-          for p in out/*.rpm noarch/*.rpm; do echo "== $p"; rpm -qpi "$p" | sed -n '1,4p;/^Size/p'; done
+          for p in out/*.rpm; do echo "== $p"; rpm -qpi "$p" | sed -n '1,4p;/^Size/p'; done
 
       - uses: actions/upload-artifact@v4
         with:
           name: rpms-${{ matrix.arch }}
           path: out/
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: matrix.arch == 'x86_64'
-        with:
-          name: rpms-noarch
-          path: noarch/
           if-no-files-found: error
 
   model-files:
@@ -268,11 +278,6 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: rpms-noarch
-          path: rpms
-
-      - uses: actions/download-artifact@v4
-        with:
           name: rpms-models
           path: models
 
@@ -281,7 +286,7 @@ jobs:
           name: smoke-test
           path: test
 
-      - name: Install both versions, render looks, open the studio, find a subject
+      - name: Install NeoSet, render looks, open the studio, find a subject
         run: sh test/smoke-test.sh rpms models "shots/${{ matrix.name }}"
 
       - name: rpmlint
@@ -352,6 +357,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # To start the "Download site" workflow.
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -386,14 +393,20 @@ jobs:
           for f in rpms/*.rpm; do
             case "$f" in */neoset-model-*) ;; *) files+=("$f") ;; esac
           done
-          cat > notes.md <<EOF
+          {
+            echo "## What's new"
+            echo
+            python3 -I packaging/rpm/release-notes.py "$VERSION"
+            echo
+          } > notes.md
+          cat >> notes.md <<EOF
           ## Install
 
           Fedora, RHEL, AlmaLinux, Rocky Linux:
 
           \`\`\`sh
           sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo $pages/neoset.repo
-          sudo dnf install neoset-studio      # or neoset-studio-ai
+          sudo dnf install neoset-studio
           \`\`\`
 
           openSUSE:
@@ -401,12 +414,12 @@ jobs:
           \`\`\`sh
           sudo rpm --import $pages/RPM-GPG-KEY-neoset
           sudo zypper addrepo --refresh $pages/neoset.repo
-          sudo zypper install neoset-studio   # or neoset-studio-ai
+          sudo zypper install neoset-studio
           \`\`\`
 
-          - \`neoset-studio\` is the desktop editor, and brings the \`neoset\` command with it. It downloads an AI model for finding the subject only if you ask for one in the app.
-          - \`neoset-studio-ai\` is the same editor with every AI model built in, so nothing is downloaded from inside the app. The models come in packages of their own (\`neoset-model-*\`, on the [repodata release](https://github.com/$GITHUB_REPOSITORY/releases/tag/repodata)) with versions of their own: updating NeoSet does not download them again unless they change.
-          - \`neoset\` alone is the command line only.
+          - \`neoset-studio\` is the desktop editor, and brings the \`neoset\` command with it. Install \`neoset\` alone for the command line only.
+          - Both come with the AI model that finds the subject of a picture, so nothing is downloaded from inside the app. The model has a package of its own (\`neoset-model-precise\`, on the [repodata release](https://github.com/$GITHUB_REPOSITORY/releases/tag/repodata)) with a version of its own: updating NeoSet does not download it again unless it changes.
+          - Installed NeoSet 0.2.0 as \`neoset-studio-ai\`? The update replaces it with \`neoset-studio\` by itself.
 
           The packages are signed with the key at $pages/RPM-GPG-KEY-neoset.
           The \`.src.rpm\` and the two source tarballs rebuild everything offline.
@@ -427,7 +440,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # A model package, and the model file that the plain version downloads from inside the
+          # A model package, and the model file that a NeoSet without it downloads from inside the
           # app, is uploaded once per version; the ones already there stay as they are, so users
           # who have them never download them again, and older NeoSet versions still find theirs.
           have=$(gh release view repodata --json assets --jq '.assets[].name')
@@ -440,3 +453,12 @@ jobs:
               gh release upload repodata "$f"
             fi
           done
+
+      - name: Start the "Download site" workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # On main, which the github-pages environment allows (a tag is not).
+          gh workflow run rpm-repo.yml --ref "${{ github.event.repository.default_branch }}" -f release="${GITHUB_REF#refs/tags/}"
+          echo "Started: https://github.com/$GITHUB_REPOSITORY/actions/workflows/rpm-repo.yml"

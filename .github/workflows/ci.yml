@@ -1,7 +1,16 @@
-name: CI
+# The tests: format, lint, the whole test suite, and the PhotoCraft plug-in in PhotoCraft's host.
+# They run on every pull request and on main, once per change: a release tag points at code that
+# main has already tested, so a release does not run them again (its packages are tested by the
+# "Packages" workflow).
+name: Tests
+run-name: >-
+  Tests: ${{ github.event_name == 'pull_request'
+  && format('pull request #{0}, {1}', github.event.pull_request.number, github.event.pull_request.title)
+  || github.ref_name }}
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

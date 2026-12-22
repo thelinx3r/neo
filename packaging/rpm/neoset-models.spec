@@ -4,8 +4,8 @@
 #
 # The AI models of NeoSet's subject finders, one noarch package each, installed where the app
 # finds them (/usr/share/neoset/models). A model package keeps its own version, raised only when
-# the model changes, so updating NeoSet never downloads a model again. neoset-studio-ai (in
-# neoset.spec) pulls them all in. `models.py fetch` puts the sources in place.
+# the model changes, so updating NeoSet never downloads a model again. The neoset package (in
+# neoset.spec) requires them all. `models.py fetch` puts the sources in place.
 
 # Model weights hardly compress: fast, multi-threaded zstd keeps the build quick.
 %global _binary_payload w3T0.zstdio

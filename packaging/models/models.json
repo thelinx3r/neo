@@ -2,15 +2,15 @@
   "about": [
     "The AI models of NeoSet's subject finders, as packages. Each becomes its own noarch package,",
     "neoset-model-KEY, that installs FILE in /usr/share/neoset/models, where the app finds it, and",
-    "neoset-studio-ai pulls in all of them. A package keeps its own version, so updating NeoSet does",
+    "the neoset package requires all of them. A package keeps its own version, so updating NeoSet does",
     "not download a model again: when a model's file changes (and its size and SHA-256 in",
     "crates/neosubject/src/model.rs with it), raise its version here, then run",
     "  python3 packaging/rpm/models.py spec > packaging/rpm/neoset-models.spec",
-    "and update the Requires of neoset-studio-ai in packaging/rpm/neoset.spec. CI checks all three.",
+    "and update the Requires of the neoset package in packaging/rpm/neoset.spec. CI checks all three.",
     "A model with made_from is made by NeoSet from that original: CI downloads the original, installs",
     "the pinned tools of its requirements file, runs its make command ({original} and {out} are the",
     "paths) and fails unless the result is exactly FILE. Its url is its place on the repodata release,",
-    "where the plain version downloads it from inside the app: give each version a new file name."
+    "where a NeoSet without the model package downloads it in the app: give each version a new file name."
   ],
   "models": [
     {
