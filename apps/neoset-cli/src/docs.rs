@@ -191,7 +191,7 @@ fn look_examples() -> Vec<(&'static str, Command)> {
                 path: vec![edge],
                 name: None,
                 blend: Some(BlendMode::Screen),
-                mask: Some(Some(Mask { source: MaskSource::Luma, lo: 0.6, hi: 1.0, soft: 0.2, invert: false })),
+                mask: Some(Some(Mask::range(MaskSource::Luma, 0.6, 1.0, 0.2))),
                 enabled: Some(true),
                 mode: None,
             },

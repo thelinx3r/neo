@@ -279,7 +279,7 @@ fn nearest(sites: &[bool], w: usize, h: usize) -> Vec<u32> {
         envelope(&f, row);
         for o in row.iter_mut() {
             let x = o.1 as usize;
-            o.1 = cols[x * h + y].1 * w as u32 + o.1;
+            o.1 += cols[x * h + y].1 * w as u32;
         }
     })
     .into_iter()

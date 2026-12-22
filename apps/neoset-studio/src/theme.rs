@@ -167,6 +167,7 @@ pub fn category_color(c: Option<Category>) -> Color32 {
         Some(Category::Glitch) => Color32::from_rgb(0xff, 0x5a, 0x5f),
         Some(Category::Film) => Color32::from_rgb(0xf0, 0x8a, 0x4b),
         Some(Category::Generate) => Color32::from_rgb(0x4f, 0xd1, 0xa5),
+        Some(Category::Cutout) => Color32::from_rgb(0xa9, 0xd8, 0x4e),
         None => Color32::from_rgb(0x8a, 0x8f, 0x98),
     }
 }

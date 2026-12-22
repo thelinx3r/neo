@@ -298,7 +298,7 @@ fn disc_blur(buf: &[[f32; 4]], w: usize, h: usize, r: f32) -> Vec<[f32; 4]> {
     });
     let reach = r.ceil() as isize;
     let chords: Vec<(isize, f32)> =
-        (-reach..=reach).filter_map(|dy| (r * r - (dy * dy) as f32 > 0.0).then(|| (dy, (r * r - (dy * dy) as f32).sqrt()))).collect();
+        (-reach..=reach).filter(|&dy| r * r - (dy * dy) as f32 > 0.0).map(|dy| (dy, (r * r - (dy * dy) as f32).sqrt())).collect();
     let upto = |y: usize, x: f32| -> [f32; 4] {
         let x = x.clamp(0.0, w as f32);
         let i = (x as usize).min(w - 1);
