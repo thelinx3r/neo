@@ -1,8 +1,11 @@
 //! Procedural sample images, made entirely from code (our own work, no photographs), for previews,
-//! tests and the agent's calibration.
+//! tests and trying looks out.
+
+use std::sync::Arc;
 
 use crate::color::{hsl_to_rgb, mix, smoothstep, to_srgb};
 use crate::image::Image;
+use crate::matte::Matte;
 use crate::{noise, par};
 
 /// A late-afternoon landscape with a broad palette: a blue sky warming to peach at the horizon,
@@ -29,7 +32,33 @@ pub fn scene(width: usize, height: usize) -> Image {
             }
         }
     });
-    Image::from_pixels(w, h, data)
+    Image::from_pixels(w, h, data).with_subject(Some(Arc::new(balloon(w, h))))
+}
+
+/// The balloon's size and place in the scene: its centre across and down, and its radius.
+const BALLOON: (f64, f64, f64) = (0.26, 0.27, 0.075);
+
+/// The scene's subject: the balloon with its basket (what is between them, a gap a person would
+/// not cut out, belongs to it).
+fn balloon(w: usize, h: usize) -> Matte {
+    let (bu, bv, br) = BALLOON;
+    let aspect = w as f64 / h as f64;
+    let data = par::build(w, h, 0.0f32, |y, row| {
+        for (x, o) in row.iter_mut().enumerate() {
+            // Sixteen samples a pixel give a smooth edge.
+            let hits = (0..16)
+                .filter(|s| {
+                    let u = (x as f64 + (f64::from(s % 4) + 0.5) / 4.0) / w as f64;
+                    let v = (y as f64 + (f64::from(s / 4) + 0.5) / 4.0) / h as f64;
+                    let (dx, dy) = ((u - bu) * aspect, (v - bv) * 1.15);
+                    let (kx, ky) = (dx, v - (bv + br * 1.25));
+                    (dx.hypot(dy) < br && dy < br * 0.95) || (kx.abs() < 0.012 && ky > -br * 0.4 && ky < 0.012)
+                })
+                .count();
+            *o = hits as f32 / 16.0;
+        }
+    });
+    Matte::new(w, h, data)
 }
 
 fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
@@ -66,7 +95,7 @@ fn land_and_sky(u: f64, v: f64, aspect: f64, horizon: f64) -> [f32; 3] {
         c = [0.035 * tex * lit, 0.13 * tex * lit, 0.03 * tex];
     }
     // The balloon: a striped envelope and a basket.
-    let (bu, bv, br) = (0.26, 0.27, 0.075);
+    let (bu, bv, br) = BALLOON;
     let (dx, dy) = ((u - bu) * aspect, (v - bv) * 1.15);
     let rr = dx.hypot(dy);
     if rr < br && dy < br * 0.95 {
@@ -108,7 +137,7 @@ fn scene_px(u: f64, v: f64, aspect: f64, horizon: f64) -> [f32; 4] {
 }
 
 /// A calibration chart: a smooth luma ramp, a hue × lightness field, flat patches, fine lines and
-/// a skin-tone band. The agent measures each node's effect on it.
+/// a skin-tone band. It shows what a node does to every tone and hue.
 pub fn chart(width: usize, height: usize) -> Image {
     let (w, h) = (width.max(8), height.max(8));
     let data = par::build(w, h, [0.0f32; 4], |y, row| {

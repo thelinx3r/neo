@@ -1,6 +1,6 @@
 [package]
 name = "neoagent"
-description = "NeoAgent: turns a text prompt or a reference image into a new NeoDAG node, with a local, explainable look classifier (no LLM, no downloaded weights)"
+description = "NeoAgent: turns wishes about a photo into NeoDAG looks, controls and choices, with the language model a person connects through their own API key"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,11 +12,25 @@ repository.workspace = true
 workspace = true
 
 [features]
-default = ["parallel"]
-parallel = ["neofx/parallel"]
+default = ["connect"]
+# The connections to providers and the computer's password store. Without it the crate is only the
+# engine: no network, no async runtime.
+connect = ["dep:anthropic", "dep:base64", "dep:keyring", "dep:reqwest", "dep:tokio"]
 
 [dependencies]
 neodag = { workspace = true }
 neofx = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
+image = { workspace = true }
+# Anthropic's own library for Claude (Apache-2.0).
+anthropic = { version = "0.4", default-features = false, features = ["rustls"], optional = true }
+base64 = { version = "0.23", optional = true }
+# The computer's own password store: Keychain, Credential Manager, Secret Service (MIT OR Apache-2.0).
+keyring = { version = "4.2", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip", "system-proxy"], optional = true }
+tokio = { version = "1.40", default-features = false, features = ["rt", "time"], optional = true }
+
+[dev-dependencies]
+anthropic = { version = "0.4", default-features = false, features = ["rustls", "test-util"] }

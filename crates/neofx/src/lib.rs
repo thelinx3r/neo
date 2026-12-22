@@ -16,6 +16,7 @@ pub mod fast;
 #[cfg(feature = "files")]
 pub mod files;
 pub mod image;
+pub mod matte;
 pub mod noise;
 pub mod ops;
 pub mod par;
@@ -23,6 +24,7 @@ pub mod render;
 pub mod sample;
 
 pub use image::{Ctx, Image, LOOK_SIDE, look_scale};
+pub use matte::Matte;
 pub use render::{RenderError, Renderer, max_reach, reach};
 
 #[cfg(test)]

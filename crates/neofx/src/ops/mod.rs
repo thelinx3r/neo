@@ -11,14 +11,20 @@
 //! - **Total**: any finite settings give finite pixels; nothing panics.
 
 pub mod art;
+pub mod cutout;
 pub mod distort;
 pub mod draw;
 pub mod glitch;
 pub mod graphic;
 pub mod optics;
+pub mod paint;
+pub mod place;
 pub mod print;
+pub mod scene;
+pub mod stage;
 pub mod style;
 pub mod tone;
+pub mod trace;
 
 use crate::image::{Ctx, Image};
 use crate::par;
@@ -53,6 +59,8 @@ pub const POINTWISE: &[&str] = &[
     "channel_swap",
     "invert",
     "color_fill",
+    "film_response",
+    "middle_tone",
 ];
 
 /// The kernel of an operation.
@@ -138,6 +146,20 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "vortex" => distort::vortex,
         "pinch" => distort::pinch,
         "polar_wrap" => distort::polar_wrap,
+        // Cut-out
+        "place_subject" => place::place_subject,
+        "backdrop" => stage::backdrop,
+        "shape_behind" => stage::shape_behind,
+        "pop_out" => stage::pop_out,
+        "portrait_blur" => stage::portrait_blur,
+        "sticker" => cutout::sticker,
+        "torn_edge" => cutout::torn_edge,
+        "doodle" => cutout::doodle,
+        "glow_behind" => cutout::glow_behind,
+        "contour_rings" => cutout::contour_rings,
+        "repeats" => cutout::repeats,
+        "cast_shadow" => cutout::cast_shadow,
+        "rim_light" => cutout::rim_light,
         // Glitch
         "rgb_shift" => glitch::rgb_shift,
         "pixel_sort" => glitch::pixel_sort,
@@ -171,6 +193,25 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "disperse" => art::disperse,
         "interference" => art::interference,
         "tracker" => art::tracker,
+        // Paint
+        "smooth_paint" => paint::smooth_paint,
+        "line_art" => paint::line_art,
+        "brushwork" => paint::brushwork,
+        "watercolour" => paint::watercolour,
+        // Light, air and paper
+        "auto_tone" => scene::auto_tone,
+        "middle_tone" => scene::middle_tone,
+        "film_response" => scene::film_response,
+        "light_rays" => scene::light_rays,
+        "prism_light" => scene::prism_light,
+        "cast_light" => scene::cast_light,
+        "particles" => scene::particles,
+        "night_sky" => scene::night_sky,
+        "aura" => scene::aura,
+        "wet_ground" => scene::wet_ground,
+        "print_wall" => scene::print_wall,
+        "torn_strips" => scene::torn_strips,
+        "date_stamp" => scene::date_stamp,
         _ => return None,
     })
 }

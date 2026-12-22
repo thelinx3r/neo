@@ -1,0 +1,32 @@
+[package]
+name = "neosubject"
+description = "NeoSet subject finder: which part of a picture is the subject, found instantly (built in) or precisely (optional model), and fixed with a brush"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["precise"]
+# The precise finder: runs a downloaded segmentation model on this computer.
+precise = ["dep:rten", "dep:rten-gemm", "dep:rten-tensor", "dep:sha2", "dep:ureq"]
+
+[dependencies]
+neodag = { workspace = true }
+neofx = { workspace = true, features = ["parallel"] }
+rayon = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+rten = { version = "0.28", optional = true, default-features = false, features = ["onnx_format"] }
+rten-gemm = { version = "0.28", optional = true }
+rten-tensor = { version = "0.28", optional = true }
+sha2 = { version = "0.10", optional = true }
+ureq = { version = "3", optional = true, default-features = false, features = ["rustls", "platform-verifier"] }
+
+[dev-dependencies]
+neofx = { workspace = true, features = ["files"] }

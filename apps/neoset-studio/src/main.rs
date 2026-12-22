@@ -1,24 +1,32 @@
-//! `neoset-studio [file.neodag.json] [options]`: opens NeoSet Studio.
+//! `neoset-studio [FILE] [options]`: opens NeoSet Studio.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use eframe::egui;
-use neoset_studio::{BottomTab, Options, SideTab, Studio};
+use neoset_studio::theme::Brightness;
+use neoset_studio::workspace::{Pane, Workspace};
+use neoset_studio::{Options, Studio};
 
-const HELP: &str = "NeoSet Studio: the NeoDAG editor
+const HELP: &str = "NeoSet Studio: looks for pictures, made of parts you can see, move and change
 
-Usage: neoset-studio [FILE.neodag.json] [options]
+Usage: neoset-studio [FILE] [options]
+
+FILE is a picture (PNG, JPEG, WebP), a project (.neoset) or presets (.neodag.json).
 
 Options:
-  --picture FILE      preview on this picture (PNG, JPEG or WebP)
-  --select NODE       select a node (by id) at start
-  --pin NODE          keep previewing a node while editing others
-  --stack | --graph   show the stack or the graph below the preview
-  --whole-graph       show the whole NeoDAG in the graph view
-  --agent PROMPT      ask NeoAgent at start, and preview its first proposal
+  --picture FILE      work on this picture
+  --open ID           open a preset (by id) as the look
+  --blend ID          mix the opened look with this preset, in the Blend view
+  --select NAME       select the look's block of this name
+  --workspace W       simple, explore, blend, build, watch or overview
+  --show VIEW         bring a view to the front: library, picture, controls, inspector,
+                      steps, blocks, nodes, timeline, map, explore, blend, watch
+                      or neoagent (may be repeated)
   --compare           start with the before/after split
-  --brightness B      interface brightness for this run: medium (default) or dark
+  --subject           start with the subject of the picture shown, and the brush for it
+  --start-screen      show the start screen
+  --brightness B      interface brightness for this run: dark or medium
   --size WxH          window size in points (default 1600x1000)
   --screenshot FILE   save a picture of the window once it has rendered, then quit
   -h, --help          show this help";
@@ -32,22 +40,23 @@ fn parse() -> Result<(Options, [f32; 2]), String> {
         match a.as_str() {
             "-h" | "--help" => return Err(String::new()),
             "--picture" => o.picture = Some(PathBuf::from(value("--picture")?)),
+            "--open" => o.open = Some(value("--open")?),
+            "--blend" => o.blend = Some(value("--blend")?),
             "--select" => o.select = Some(value("--select")?),
-            "--pin" => o.pin = Some(value("--pin")?),
-            "--stack" => o.bottom = Some(BottomTab::Stack),
-            "--graph" => o.bottom = Some(BottomTab::Graph),
-            "--whole-graph" => {
-                o.bottom = Some(BottomTab::Graph);
-                o.whole_graph = true;
+            "--workspace" => {
+                let v = value("--workspace")?;
+                o.workspace = Some(Workspace::from_key(&v).ok_or("--workspace takes simple, explore, blend, build, watch or overview")?);
             }
-            "--agent" => {
-                o.prompt = Some(value("--agent")?);
-                o.side = Some(SideTab::Agent);
+            "--show" => {
+                let v = value("--show")?;
+                o.show.push(Pane::from_key(&v).ok_or_else(|| format!("there is no view called {v}"))?);
             }
+            "--start-screen" => o.welcome = Some(true),
             "--compare" => o.compare = true,
+            "--subject" => o.subject = true,
             "--brightness" => {
                 let v = value("--brightness")?;
-                o.brightness = Some(neoset_studio::theme::Brightness::from_key(&v).ok_or("--brightness takes medium or dark")?);
+                o.brightness = Some(Brightness::from_key(&v).ok_or("--brightness takes medium or dark")?);
             }
             "--screenshot" => o.screenshot = Some(PathBuf::from(value("--screenshot")?)),
             "--size" => {

@@ -9,26 +9,30 @@ values.
 There are two kinds of node.
 
 - **Genesis nodes** (`g.*`) are the foundation: one image operation each, such as Exposure, Split Tone,
-  Film Grain or Slice Shift, with its own typed settings. There are 90, in nine families, listed in
+  Film Grain or Slice Shift, with its own typed settings. They come in ten families, listed in
   the [genesis reference](genesis.md). They are always present and cannot be changed or deleted.
-- **Composite nodes** are built from other nodes through paths. Every node of the stock library, every
-  node you make and every node NeoAgent proposes is a composite.
+- **Composite nodes** are built from other nodes through paths. Every node of the stock library and every
+  node you make is a composite.
 
 A node's **level** is 0 for a genesis node, and otherwise one more than the highest level among the
 nodes it uses. The stock library names its levels:
 
-| Level | Name | What it holds | Stock |
+| Level | Name | In the studio | What it holds |
 |---|---|---|---|
-| 0 | Genesis | single operations | 90 |
-| 1 | Micro | one operation with carefully chosen values (*Matte Fade*, *Fine Grain*) | 158 |
-| 2 | Component | a few micro settings working together (*Teal & Orange*, *Neon Tubes*) | 66 |
-| 3 | Look | a complete aesthetic (*Cyber Neon*, *Detective Noir*) | 45 |
-| 4 | Signature | looks combined and tuned (*LINXEN Signature*, *Neon Noir*) | 17 |
-| 5 | Opus | signatures blended (*LINXEN Odyssey*, *LINXEN Atlas*) | 2 |
+| 0 | Genesis | Basics | single operations |
+| 1 | Micro | Effects | one or a few operations with carefully chosen values (*Even Light*, *Soft Grain*) |
+| 2 | Component | Blocks | several of them working together (*Neon City Night*, *Painter's Colors*) |
+| 3 and up | Look | Presets | a complete aesthetic (*Detective Noir*, *Silk Embroidery*), looks combined and tuned (*Neon Noir*, *LINXEN Signature*), and those blended again (*LINXEN Odyssey*) |
+
+What makes a stock node a preset is its family: the name of one of the **genres** the library's shelves
+are named after (`neodag::stock::GENRES`), such as *Fine Art* or *Dark & Surreal*. A block can stand on
+as many levels as it needs and is still a block.
+
+The [stock NeoDAG](stock.md) lists all of them, with how many there are of each.
 
 Levels are a consequence, not a rule: a node may use a node from any level below it, not only the
-next one (LINXEN Signature, at level 4, uses the micro settings *Holo Foil* and *Slice Tear* directly), and there is no
-top level. Blend two signatures and you have level 6.
+next one (LINXEN Signature, at level 5, uses the micro settings *Holo Foil* and *Slice Tear* directly), and there is no
+top level.
 
 The only structural rule is that the graph stays acyclic: a node can never use itself, directly or
 through others. Every command that would close a cycle is refused.
@@ -43,11 +47,11 @@ A path is one use of a node inside another. It carries:
 | `values` | values for the source's settings (a genesis node's parameters, or a composite's macros); a setting left out takes its default |
 | `opacity` | how strongly the result applies, 0–1 |
 | `blend` | how the result is composited over what is below: one of 18 modes (Normal, Multiply, Screen, Overlay, Soft Light, Hard Light, Color Dodge, Color Burn, Darken, Lighten, Difference, Exclusion, Add, Subtract, Hue, Saturation, Color, Luminosity) |
-| `mask` | optionally, where it applies: by brightness, colourfulness or distance from the centre, between two values with soft edges, optionally inverted |
+| `mask` | optionally, where it applies: by brightness, colorfulness or distance from the center, between two values with soft edges, optionally inverted |
 | `enabled` | on or off |
 | `label` | an optional note |
 
-Because values live on the path, not on the node, one node serves many uses: *Film Grain* is used by
+Because values live on the path, not on the node, one node serves many uses: *Soft Grain* is used by
 dozens of nodes, each with its own amount and size. Changing a node changes every node that uses it,
 which is how a library stays consistent; duplicate a node to change it for one use only.
 
@@ -67,7 +71,7 @@ costs nothing.
 ## Macros and links
 
 A composite node can declare **macros**: its own settings (numbers, whole numbers, switches, choices or
-colours), which is what a path into it sets. Inside the node, any number a path carries, opacity
+colors), which is what a path into it sets. Inside the node, any number a path carries, opacity
 included, can be a **link** to a macro instead of a fixed value:
 
 ```json
@@ -75,30 +79,50 @@ included, can be a **link** to a macro instead of a fixed value:
 ```
 
 As the macro goes from its lowest to its highest value, the setting goes from `from` to `to` along the
-curve (`linear`, `smooth`, `easeIn`, `easeOut`). One macro can drive many settings in many paths, so a
-whole look gets a few meaningful knobs (LINXEN Signature has *Energy*, *Holo* and *Glitch*), and a
+curve (`linear`, `smooth`, `easeIn`, `easeOut`). With `direct` it takes the macro's value as it is. One macro can drive many settings in many paths, so a
+whole look gets a few meaningful knobs (LINXEN Signature has *Energy*, *Holographic sheen* and *Torn signal*), and a
 node above it sets those knobs on its own path: configurations all the way up.
+
+## The look being worked on
+
+A picture is edited with a **look**: a private copy of a preset, kept in the same graph as
+`project.look` and the nodes under it. Every block in it is its own, so changing one changes nothing else,
+in the look or in the library. The copy remembers where each part came from, which is how a block or the
+whole look can be put back, and how a preset saved from it says what it was made from. Blocks put aside
+while building are kept under `project.loose`.
+
+The look's macros are its **controls**. Opening a preset adds suggested ones to those it has, exact at their
+defaults; any setting of any block can be given one, however deep it is.
 
 ## Stacks
 
 A **stack** is the block-stack view of how one node is built: the node as the top block, resting on the
 blocks of the nodes it uses, in path order, down to the genesis bricks. Block widths count the genesis
-bricks underneath, so every brick has the same width and every block sits centred on what it is made
+bricks underneath, so every brick has the same width and every block sits centered on what it is made
 of. A block used by other nodes too is marked as shared. `neoset stack NODE` prints one:
 
 ```
-[L4] LINXEN Signature · chain
-├─[L3] Cyber Neon · mix
-│  ├─[L2] Neon Night · chain
-│  │  ├─[L0] Gradient Map  88%
-│  │  └─[L1] Fine Scanlines · chain
-│  │     └─[L0] Scanlines
-│  └─[L2] Neon Tubes · chain  85%  Screen
-│     ├─[L1] Neon Edges · chain
-│     │  └─[L0] Edges
-│     ├─[L0] Gradient Map
-│     └─[L0] Bloom
-├─[L1] Holo Foil · chain  54%  Color
+[L5] LINXEN Signature · chain
+├─[L4] Cyber Neon · chain
+│  ├─[L3] Neon Scene · mix
+│  │  ├─[L2] Neon City Night · chain
+│  │  │  ├─[L1] Even Light · chain
+│  │  │  │  └─[L0] Auto Balance
+│  │  │  ├─[L0] Contrast
+│  │  │  ├─[L0] Monochrome  55%
+│  │  │  ├─[L0] Color Ramp  86%
+│  │  │  └─[L0] Aura  75%  Soft Light
+│  │  └─[L1] Neon Tubing · chain  85%  Screen
+│  │     ├─[L0] Edges
+│  │     ├─[L0] Monochrome
+│  │     ├─[L0] Levels
+│  │     ├─[L0] Aura  Multiply
+│  │     └─[L0] Bloom
+│  ├─[L0] Color Fringing
+│  ├─[L0] Scanlines
+│  └─[L1] Dark Corners · chain
+│     └─[L0] Vignette
+├─[L1] Holo Foil · chain  28%  Color
 │  └─[L0] Holo Foil
 └─[L1] Slice Tear · chain
    └─[L0] Slice Shift
@@ -106,9 +130,10 @@ of. A block used by other nodes too is marked as shared. `neoset stack NODE` pri
 
 ## Commands
 
-Every change to a NeoDAG is one of 15 commands (`neoset.node.create`, `neoset.path.connect`,
-`neoset.path.value`, `neoset.macro.add`, …), serialised as JSON. The studio runs them for every edit,
-NeoAgent adds its proposals with them, and `neoset run script.json` runs a file of them. See the
+Every change to a NeoDAG is a command, serialised as JSON: `neoset.look.*`, `neoset.block.*` and
+`neoset.control.*` change the look being worked on, `neoset.node.*`, `neoset.path.*` and
+`neoset.macro.*` the library. The studio runs them for every edit, and `neoset run script.json` runs a
+file of them. See the
 [command reference](commands.md) for each one with an example.
 
 ## Files
@@ -139,12 +164,11 @@ A NeoDAG file (`.neodag.json`) holds the composite nodes; genesis nodes are neve
 }
 ```
 
-A file can use genesis nodes and the nodes it contains; the studio saves the whole NeoDAG (stock nodes
-included), so its files always stand alone. Nodes may appear in any order. Reading a file checks
+A file can use genesis nodes, stock nodes and the nodes it contains. Nodes may appear in any order. Reading a file checks
 everything: the format and version, unknown
 settings, values outside their domain (brought inside), links to missing macros, missing nodes and
-cycles. A file is merged all or nothing. *Share Node…* in the studio (or `neodag::io::bundle`) writes a
+cycles. A file is merged all or nothing. *Share this Look…* in the studio (or `neodag::io::bundle`) writes a
 node with everything it is built from, the smallest file that reproduces it.
 
 Ids are short, stable and readable: `g.` genesis, `m.` micro, `c.` component, `l.` look, `s.` signature,
-`x.` opus, `user.` yours, `agent.` NeoAgent's.
+`x.` opus, `user.` yours, `project.` the look being worked on.

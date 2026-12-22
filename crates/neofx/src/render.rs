@@ -14,6 +14,7 @@ use neodag::{Binding, Graph, Mask, MaskSource, Mode, NodeKind, ParamKind, ParamS
 use crate::blend;
 use crate::color::{luma, saturation};
 use crate::image::{Ctx, Image};
+use crate::matte::Matte;
 use crate::ops;
 use crate::par;
 
@@ -23,6 +24,8 @@ pub enum RenderError {
     NoNode(String),
     NoKernel(String),
     TooDeep,
+    /// The caller called it off (see [`Renderer::stopped_by`]).
+    Stopped,
 }
 
 impl std::fmt::Display for RenderError {
@@ -31,6 +34,7 @@ impl std::fmt::Display for RenderError {
             RenderError::NoNode(n) => write!(f, "no node {n:?}"),
             RenderError::NoKernel(op) => write!(f, "no kernel for operation {op:?}"),
             RenderError::TooDeep => write!(f, "the graph is too deep to render"),
+            RenderError::Stopped => write!(f, "the render was called off"),
         }
     }
 }
@@ -39,6 +43,15 @@ impl std::error::Error for RenderError {}
 
 /// Deepest nesting rendered (the graph is acyclic; this only bounds pathological files).
 pub const MAX_DEPTH: usize = 512;
+
+/// Says whether to give up a render (see [`Renderer::stopped_by`]).
+struct Stop(Box<dyn Fn() -> bool + Send + Sync>);
+
+impl std::fmt::Debug for Stop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Stop")
+    }
+}
 
 /// A renderer with a byte-bounded, least-recently-used cache.
 #[derive(Debug)]
@@ -51,6 +64,7 @@ pub struct Renderer {
     fuse: bool,
     /// Set while a lattice is being rendered (a lattice is never itself fused).
     in_lattice: bool,
+    stop: Option<Stop>,
     pub hits: u64,
     pub misses: u64,
 }
@@ -64,7 +78,17 @@ impl Default for Renderer {
 impl Renderer {
     /// A renderer whose cache holds at most `budget` bytes of pixels.
     pub fn new(budget: usize) -> Self {
-        Self { cache: HashMap::new(), order: VecDeque::new(), bytes: 0, budget, fuse: false, in_lattice: false, hits: 0, misses: 0 }
+        Self {
+            cache: HashMap::new(),
+            order: VecDeque::new(),
+            bytes: 0,
+            budget,
+            fuse: false,
+            in_lattice: false,
+            stop: None,
+            hits: 0,
+            misses: 0,
+        }
     }
 
     /// A renderer that bakes each run of two or more colour-only steps in a chain (see
@@ -74,6 +98,14 @@ impl Renderer {
     /// otherwise exceed the host's instruction allowance.
     pub fn fused(mut self, on: bool) -> Self {
         self.fuse = on;
+        self
+    }
+
+    /// A renderer that asks `stop` before every step, and ends the render with
+    /// [`RenderError::Stopped`] once it says so. The steps it has finished stay in the cache, so
+    /// nothing done is done again.
+    pub fn stopped_by(mut self, stop: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.stop = Some(Stop(Box::new(stop)));
         self
     }
 
@@ -144,6 +176,9 @@ impl Renderer {
             self.hits += 1;
             return Ok(img.clone());
         }
+        if self.stop.as_ref().is_some_and(|s| (s.0)()) {
+            return Err(RenderError::Stopped);
+        }
         self.misses += 1;
         let out = match &node.kind {
             NodeKind::Genesis { op } => {
@@ -151,6 +186,10 @@ impl Renderer {
                 let mut o = k(&input, values, ctx);
                 sanitize(&mut o, &input);
                 o.fp = key;
+                // An operation that moves the subject says where it is now.
+                if o.subject.is_none() {
+                    o.subject.clone_from(&input.subject);
+                }
                 Arc::new(o)
             }
             NodeKind::Composite { mode, inputs, macros } => {
@@ -296,7 +335,7 @@ fn apply_lattice(img: &Image, table: &Image) -> Image {
 
 /// Whether a path changes each pixel by its colour alone.
 fn edge_pointwise(g: &Graph, e: &neodag::Edge, depth: usize) -> bool {
-    e.mask.is_none_or(|m| m.source != MaskSource::Radial) && node_pointwise(g, &e.source, depth)
+    e.mask.is_none_or(|m| !matches!(m.source, MaskSource::Radial | MaskSource::Subject)) && node_pointwise(g, &e.source, depth)
 }
 
 fn node_pointwise(g: &Graph, id: &str, depth: usize) -> bool {
@@ -344,12 +383,56 @@ fn mask_weight(m: &Mask, ctx: &Ctx, x: usize, y: usize, p: [f32; 4]) -> f32 {
     let v = match m.source {
         MaskSource::Luma => luma(p),
         MaskSource::Saturation => saturation(p),
+        // Measured on the matte instead (see `composite`); without one, everything is the subject.
+        MaskSource::Subject => return if m.invert { 0.0 } else { 1.0 },
         MaskSource::Radial => {
             let (u, v) = ctx.uv(x, y);
             ((((u - 0.5) * 2.0).powi(2) + ((v - 0.5) * 2.0).powi(2)).sqrt() / std::f64::consts::SQRT_2) as f32
         }
     };
     m.weight(v)
+}
+
+/// What [`composite`] works on.
+struct Layers<'a> {
+    below: &'a Image,
+    layer: &'a Image,
+    base: &'a Image,
+    opacity: f32,
+    mask: Option<&'a Mask>,
+    /// How much of the subject each pixel is, for a mask that asks for it.
+    matte: Option<Arc<Matte>>,
+    ctx: &'a Ctx,
+}
+
+impl Layers<'_> {
+    /// Every pixel through `f(below, layer, amount)`.
+    #[inline]
+    fn composite(&self, f: impl Fn([f32; 4], [f32; 4], f32) -> [f32; 4] + Sync + Send) -> Vec<[f32; 4]> {
+        let w = self.below.width;
+        par::build(w, self.below.height, [0.0f32; 4], |y, row| {
+            let at = y * w..(y + 1) * w;
+            let (below, layer) = (&self.below.data[at.clone()], &self.layer.data[at.clone()]);
+            match (self.mask, &self.matte) {
+                (Some(m), Some(matte)) => {
+                    for (((o, b), t), s) in row.iter_mut().zip(below).zip(layer).zip(&matte.data[at]) {
+                        *o = f(*b, *t, self.opacity * if m.invert { 1.0 - s } else { *s });
+                    }
+                }
+                (None, _) => {
+                    for ((o, b), t) in row.iter_mut().zip(below).zip(layer) {
+                        *o = f(*b, *t, self.opacity);
+                    }
+                }
+                (Some(m), None) => {
+                    let base = &self.base.data[at];
+                    for (x, (((o, b), t), p)) in row.iter_mut().zip(below).zip(layer).zip(base).enumerate() {
+                        *o = f(*b, *t, self.opacity * mask_weight(m, self.ctx, x, y, *p));
+                    }
+                }
+            }
+        })
+    }
 }
 
 /// Composites `layer` over `below` with a blend mode, an opacity and an optional mask measured on
@@ -363,17 +446,26 @@ pub fn composite(
     mask: Option<&Mask>,
     ctx: &Ctx,
 ) -> Image {
-    let w = below.width;
-    let data = par::build(w, below.height, [0.0f32; 4], |y, row| {
-        for (x, o) in row.iter_mut().enumerate() {
-            let i = y * w + x;
-            let a = match mask {
-                Some(m) => opacity * mask_weight(m, ctx, x, y, base.data[i]),
-                None => opacity,
-            };
-            *o = blend::composite(mode, below.data[i], layer.data[i], a);
+    use neodag::BlendMode as B;
+    let matte = match (mask, &base.subject) {
+        (Some(m), Some(s)) if m.source == MaskSource::Subject && s.data.len() == below.data.len() => {
+            let (grow, feather) = (ctx.px(f64::from(m.grow)), ctx.px(f64::from(m.feather)));
+            Some(if grow == 0.0 && feather == 0.0 { s.clone() } else { Arc::new(s.shaped(grow, feather)) })
         }
-    });
+        _ => None,
+    };
+    let layers = Layers { below, layer, base, opacity, mask, matte, ctx };
+    // One loop for each mode: choosing between them pixel by pixel costs far more than the
+    // blending itself.
+    macro_rules! each {
+        ($($m:ident)*) => {
+            match mode {
+                $(B::$m => layers.composite(|b, t, a| blend::composite(B::$m, b, t, a)),)*
+                m => layers.composite(|b, t, a| blend::composite(m, b, t, a)),
+            }
+        };
+    }
+    let data = each!(Normal Multiply Screen Overlay SoftLight HardLight ColorDodge ColorBurn Darken Lighten Difference Exclusion Add Subtract Color Luminosity);
     let mut h = Fnv::new();
     h.write_u64(below.fp);
     h.write_u64(layer.fp);
@@ -382,7 +474,10 @@ pub fn composite(
     if let Some(m) = mask {
         h.write_str(&format!("{m:?}"));
     }
-    Image { width: below.width, height: below.height, data, fp: h.finish() }
+    // A layer that moved the subject takes it along.
+    let moved = matches!((&layer.subject, &base.subject), (Some(l), Some(b)) if !Arc::ptr_eq(l, b));
+    let subject = if moved { layer.subject.clone() } else { below.subject.clone() };
+    Image { width: below.width, height: below.height, data, fp: h.finish(), subject }
 }
 
 fn ctx_hash(ctx: &Ctx) -> u64 {
@@ -461,7 +556,7 @@ fn node_hash(g: &Graph, id: &str, memo: &BTreeMap<String, u64>) -> u64 {
                     None => h.write(&[0]),
                     Some(m) => {
                         h.write(&[1, m.source as u8, u8::from(m.invert)]);
-                        for v in [m.lo, m.hi, m.soft] {
+                        for v in [m.lo, m.hi, m.soft, m.grow, m.feather] {
                             h.write(&v.to_bits().to_le_bytes());
                         }
                     }

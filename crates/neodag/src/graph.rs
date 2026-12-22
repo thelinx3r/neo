@@ -123,6 +123,10 @@ pub enum MaskSource {
     Saturation,
     /// Distance from the frame's centre (0 centre – 1 corner).
     Radial,
+    /// The picture's subject (1 on the subject – 0 behind it); inverted, the background. It
+    /// follows the subject's own edge, so `lo`, `hi` and `soft` do not apply; [`Mask::grow`] and
+    /// [`Mask::feather`] shape the edge instead.
+    Subject,
 }
 
 /// Limits a path to part of the image: where `source` lies in `lo..=hi`, with soft edges.
@@ -137,18 +141,45 @@ pub struct Mask {
     pub soft: f32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub invert: bool,
+    /// Moves the subject's edge outwards (or inwards, when negative), in length units.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub grow: f32,
+    /// Softens the subject's edge over this distance, in length units.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub feather: f32,
 }
 
 fn default_soft() -> f32 {
     0.1
 }
 
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
 impl Mask {
-    /// How much of the path applies at a measured value `v` (0..=1).
+    /// Limits a path to where `source` lies in `lo..=hi`, with edges `soft` wide.
+    pub const fn range(source: MaskSource, lo: f32, hi: f32, soft: f32) -> Self {
+        Self { source, lo, hi, soft, invert: false, grow: 0.0, feather: 0.0 }
+    }
+
+    /// Limits a path to the picture's subject.
+    pub const fn subject() -> Self {
+        Self { source: MaskSource::Subject, lo: 0.0, hi: 1.0, soft: 0.0, invert: false, grow: 0.0, feather: 0.0 }
+    }
+
+    /// Limits a path to everything but the subject.
+    pub const fn background() -> Self {
+        Self { invert: true, ..Self::subject() }
+    }
+
+    /// How much of the path applies at a measured value `v` (0..=1). A range that starts at the
+    /// very lowest value, or ends at the highest, has no soft edge there: "the shadows" include
+    /// pure black.
     pub fn weight(&self, v: f32) -> f32 {
         let s = self.soft.max(1e-4);
-        let up = smoothstep(self.lo - s, self.lo + s, v);
-        let down = 1.0 - smoothstep(self.hi - s, self.hi + s, v);
+        let up = if self.lo <= 0.0 { 1.0 } else { smoothstep(self.lo - s, self.lo + s, v) };
+        let down = if self.hi >= 1.0 { 1.0 } else { 1.0 - smoothstep(self.hi - s, self.hi + s, v) };
         let w = (up * down).clamp(0.0, 1.0);
         if self.invert { 1.0 - w } else { w }
     }
@@ -174,13 +205,17 @@ pub enum Curve {
     EaseIn,
     /// Fast start, slow end.
     EaseOut,
+    /// The setting takes the macro's own value, unchanged: how a control reaches a setting deep
+    /// inside a look exactly (`from` and `to` are not used). The only curve for switches, choices
+    /// and colours.
+    Direct,
 }
 
 impl Curve {
     pub fn apply(self, t: f64) -> f64 {
         let t = t.clamp(0.0, 1.0);
         match self {
-            Curve::Linear => t,
+            Curve::Linear | Curve::Direct => t,
             Curve::Smooth => t * t * (3.0 - 2.0 * t),
             Curve::EaseIn => t * t,
             Curve::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
@@ -202,6 +237,13 @@ pub struct Link {
     pub to: f64,
     #[serde(default, skip_serializing_if = "Curve::is_linear")]
     pub curve: Curve,
+}
+
+impl Link {
+    /// A link that hands on the macro's value unchanged.
+    pub fn direct(macro_key: &str) -> Self {
+        Self { macro_key: macro_key.to_owned(), from: 0.0, to: 0.0, curve: Curve::Direct }
+    }
 }
 
 /// What a path carries for one setting: a fixed value, or a link to a parent macro.
@@ -262,6 +304,9 @@ impl Binding {
             Binding::Const(v) => Some(v.clone()),
             Binding::Link(l) => {
                 let spec = macros.iter().find(|m| m.key == l.macro_key)?;
+                if l.curve == Curve::Direct || !spec.is_linkable() {
+                    return Some(values.0.get(&l.macro_key).cloned().unwrap_or_else(|| spec.default_value()));
+                }
                 let x = values.0.get(&l.macro_key).and_then(Value::as_f64).unwrap_or_else(|| spec.default_value().as_f64().unwrap_or(0.0));
                 let t = spec.to_unit(x).unwrap_or(0.0);
                 Some(Value::Num(l.from + (l.to - l.from) * l.curve.apply(t)))
@@ -308,9 +353,16 @@ pub struct Edge {
     pub mask: Option<Mask>,
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub enabled: bool,
-    /// Optional note shown on the path.
+    /// Optional note shown on the path (in a project: the name given to this use of an effect).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// In a private copy (see [`crate::project`]): which path of the node its parent was copied
+    /// from this one is, so it can be put back as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<u32>,
+    /// Editor-only placement of this use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pos: Option<[f32; 2]>,
 }
 
 impl Edge {
@@ -325,6 +377,8 @@ impl Edge {
             mask: None,
             enabled: true,
             label: None,
+            home: None,
+            pos: None,
         }
     }
 
@@ -373,7 +427,7 @@ pub enum Origin {
     /// Made by a person.
     #[default]
     User,
-    /// Made by NeoAgent.
+    /// Made by the agent of NeoSet 0.1 (files from then still open).
     Agent,
 }
 
@@ -424,6 +478,14 @@ pub struct Node {
     pub description: String,
     #[serde(default)]
     pub origin: Origin,
+    /// The library node this one was made from (a saved preset's origin, a private copy's
+    /// original).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub based_on: Option<NodeId>,
+    /// The preset this node is a private part of. Parts belong to their preset: they are saved,
+    /// shown and deleted with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<NodeId>,
     #[serde(default, skip_serializing_if = "NodeUi::is_empty")]
     pub ui: NodeUi,
 }
@@ -439,6 +501,8 @@ impl Node {
             tags: spec.tags.clone(),
             description: spec.description.clone(),
             origin: Origin::Genesis,
+            based_on: None,
+            part_of: None,
             ui: NodeUi::default(),
         }
     }
@@ -453,6 +517,8 @@ impl Node {
             tags: Vec::new(),
             description: String::new(),
             origin: Origin::User,
+            based_on: None,
+            part_of: None,
             ui: NodeUi::default(),
         }
     }
@@ -640,10 +706,33 @@ impl Graph {
         }
         self.nodes.remove(&node.id);
         match self.insert(node) {
-            Ok(_) => Ok(()),
+            Ok(id) => {
+                self.prune_values(&id);
+                Ok(())
+            }
             Err(e) => {
                 self.nodes.insert(old.id.clone(), old);
                 Err(e)
+            }
+        }
+    }
+
+    /// Drops values that paths into `id` carry for settings it does not have (any more).
+    pub(crate) fn prune_values(&mut self, id: &str) {
+        let Some(settings) = self.nodes.get(id).map(|n| n.settings().to_vec()) else { return };
+        for n in self.nodes.values_mut() {
+            let macros = n.settings().to_vec();
+            for e in n.inputs_mut().into_iter().flatten().filter(|e| e.source == id) {
+                e.values.retain(|k, b| {
+                    settings.iter().any(|s| {
+                        &s.key == k
+                            && match b {
+                                Binding::Const(v) => s.coerce(v).is_ok(),
+                                Binding::Link(l) => macros.iter().any(|m| m.key == l.macro_key && s.can_follow(m)),
+                            }
+                    })
+                });
+                coerce_values(e, &settings);
             }
         }
     }
@@ -908,9 +997,58 @@ impl Graph {
         count.into_iter().max_by_key(|(c, n)| (*n, std::cmp::Reverse(*c))).map(|(c, _)| c)
     }
 
+    /// `root` for a host that only hands over bands of the picture: each *Auto Balance* in it, which
+    /// measures the whole picture first, becomes a *Middle Tone*, which aims for the same middle tone
+    /// and takes the picture as evenly lit already. `None` when nothing in `root` measures.
+    pub fn unmeasured(&self, root: &str) -> Option<Graph> {
+        const MEASURES: &str = "g.auto_tone";
+        const TAKES_AS_IS: &str = "g.middle_tone";
+        let kept: BTreeSet<&str> = self.nodes.get(TAKES_AS_IS)?.settings().iter().map(|s| s.key.as_str()).collect();
+        let mut inside = self.descendants(root);
+        if !inside.contains(MEASURES) {
+            return None;
+        }
+        inside.insert(root.to_owned());
+        // The two start from different middle tones, so one left at its default is written down.
+        let middle = self.nodes.get(MEASURES)?.settings().iter().find(|s| s.key == "middle")?.default_value();
+        let mut g = self.clone();
+        for id in &inside {
+            for e in g.node_mut(id).and_then(Node::inputs_mut).into_iter().flatten().filter(|e| e.source == MEASURES) {
+                TAKES_AS_IS.clone_into(&mut e.source);
+                e.values.retain(|k, _| kept.contains(k.as_str()));
+                e.values.entry("middle".to_owned()).or_insert_with(|| Binding::Const(middle.clone()));
+            }
+        }
+        Some(g)
+    }
+
     /// Whether any operation inside needs the whole frame.
     pub fn needs_full_frame(&self, id: &str) -> bool {
-        self.genesis_ops(id).iter().filter_map(|op| catalog().get(op)).any(|s| s.full_frame)
+        self.genesis_ops(id).iter().filter_map(|op| catalog().get(op)).any(|s| s.full_frame) || self.needs_subject(id)
+    }
+
+    /// Whether `id` works on the picture's subject: a cut-out effect is part of it, or a path that
+    /// applies to the subject or the background only. Whoever renders it finds the subject first.
+    pub fn needs_subject(&self, id: &str) -> bool {
+        // Only what is switched on counts: a muted block must not start a search.
+        let mut seen = BTreeSet::new();
+        let mut todo = vec![id];
+        while let Some(id) = todo.pop() {
+            let Some(node) = self.nodes.get(id) else { continue };
+            if !seen.insert(id) {
+                continue;
+            }
+            if node.spec().is_some_and(|s| s.category == Category::Cutout) {
+                return true;
+            }
+            for e in node.inputs().iter().filter(|e| e.enabled) {
+                if e.mask.is_some_and(|m| m.source == MaskSource::Subject) {
+                    return true;
+                }
+                todo.push(&e.source);
+            }
+        }
+        false
     }
 
     /// Checks every invariant: ids, existing sources, no cycles, known keys, valid macro links.
@@ -994,6 +1132,14 @@ impl Graph {
     pub(crate) fn raw_insert(&mut self, node: Node) {
         self.nodes.insert(node.id.clone(), node);
     }
+
+    pub(crate) fn raw_remove(&mut self, id: &str) -> Option<Node> {
+        self.nodes.remove(id)
+    }
+
+    pub(crate) fn raw_retain(&mut self, keep: impl Fn(&Node) -> bool) {
+        self.nodes.retain(|_, n| keep(n));
+    }
 }
 
 fn validate_macros(n: &Node) -> Result<()> {
@@ -1005,9 +1151,6 @@ fn validate_macros(n: &Node) -> Result<()> {
             }
             if !keys.insert(m.key.as_str()) {
                 return Err(Error::Invalid(format!("{}: duplicate macro {:?}", n.id, m.key)));
-            }
-            if !m.is_linkable() {
-                return Err(Error::Invalid(format!("{}: macro {:?} must be a number", n.id, m.key)));
             }
             if let Some((lo, hi)) = m.range()
                 && !(lo.is_finite() && hi.is_finite() && lo <= hi)
@@ -1027,15 +1170,20 @@ fn check_values(e: &Edge, settings: &[ParamSpec], parent_macros: &[ParamSpec]) -
                 spec.coerce(v).map_err(Error::Invalid)?;
             }
             Binding::Link(l) => {
-                if !spec.is_linkable() {
-                    return Err(Error::Invalid(format!("`{k}` is not a number, so it cannot follow a macro")));
-                }
                 check_link(l, parent_macros)?;
+                if !parent_macros.iter().any(|m| m.key == l.macro_key && spec.can_follow(m)) {
+                    return Err(Error::Invalid(format!("`{k}` cannot follow `{}`: they are different kinds of setting", l.macro_key)));
+                }
             }
         }
     }
     match &e.opacity {
-        Binding::Link(l) => check_link(l, parent_macros)?,
+        Binding::Link(l) => {
+            check_link(l, parent_macros)?;
+            if parent_macros.iter().any(|m| m.key == l.macro_key && !m.is_linkable()) {
+                return Err(Error::Invalid(format!("the strength cannot follow `{}`: it is not a number", l.macro_key)));
+            }
+        }
         Binding::Const(v) => {
             if v.as_f64().is_none_or(|x| !x.is_finite()) {
                 return Err(Error::Invalid("opacity must be a number".into()));
@@ -1043,7 +1191,7 @@ fn check_values(e: &Edge, settings: &[ParamSpec], parent_macros: &[ParamSpec]) -
         }
     }
     if let Some(m) = &e.mask
-        && !(m.lo.is_finite() && m.hi.is_finite() && m.soft.is_finite())
+        && ![m.lo, m.hi, m.soft, m.grow, m.feather].iter().all(|v| v.is_finite())
     {
         return Err(Error::Invalid("mask bounds must be numbers".into()));
     }
@@ -1106,6 +1254,18 @@ mod tests {
             i.push(Edge::to("g.white_balance").link("temperature", "strength", 0.0, 0.8));
         }
         n
+    }
+
+    #[test]
+    fn a_graph_for_bands_measures_nothing_and_keeps_every_control() {
+        let g = crate::stock::graph().expect("stock");
+        let root = "l.cyber_neon";
+        assert!(g.genesis_ops(root).contains("auto_tone"));
+        let b = g.unmeasured(root).expect("a graph without measuring");
+        b.validate().expect("valid");
+        assert!(!b.genesis_ops(root).contains("auto_tone") && b.genesis_ops(root).contains("middle_tone"));
+        assert_eq!(b.node(root), g.node(root), "only the measuring step changes");
+        assert!(b.unmeasured(root).is_none() && g.unmeasured("g.blur").is_none());
     }
 
     #[test]

@@ -13,17 +13,18 @@
 
   <description>
     <p>
-      NeoSet builds photo looks the way a graphic artist thinks about them: small, precise adjustments
-      combined into components, components into looks, looks into signature styles. The stock library
-      goes well past colour grades, with neon contours, holographic chrome, pencil and charcoal drawings,
-      oil paint, halftone and two-ink prints, photocopies, tiny planets, light leaks and signal damage.
+      NeoSet Studio turns a photo into a bold, finished picture, and lets you take that picture apart.
+      A hundred presets in ten genres, from neon and painting to print, film, collage and night skies,
+      are each built from smaller blocks that you can open, change, move and swap.
     </p>
     <ul>
-      <li>Every look is a stack you can open, down to the smallest adjustment, and change</li>
-      <li>Live before and after preview on your own picture, with thumbnails of every look</li>
-      <li>Graph and block-stack views of how a look is built</li>
-      <li>NeoAgent turns a description or a reference picture into a new look, on your computer, without a language model or any download</li>
-      <li>Every change can be undone; Ctrl+K finds any action or look</li>
+      <li>Pick a preset and adjust it with ready-made controls: it is your own copy, so nothing you change affects another look</li>
+      <li>Explore by picture: click the variation you like best and the next ones grow from it; or blend two presets on a pad</li>
+      <li>Take a look apart, or start from scratch: steps, building blocks and connected nodes, by drag and drop</li>
+      <li>Every block shows the picture without it, and lights up what it changes</li>
+      <li>The subject is found by itself, for cut-outs and for effects on it or only behind it</li>
+      <li>A timeline keeps every version, with branches: go back to any of them at any time</li>
+      <li>Say what you want in words, with your own key for an AI service (optional)</li>
       <li>Any look can be exported as a PhotoCraft filter plug-in</li>
     </ul>
   </description>
@@ -36,16 +37,12 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>A look in the studio: library, live before and after preview, stack and inspector</caption>
+      <caption>A preset on a photo, with its ready-made controls and steps</caption>
       <image>https://raw.githubusercontent.com/thelinx3r/neo/HEAD/docs/images/studio.jpg</image>
     </screenshot>
     <screenshot>
-      <caption>NeoAgent building a pencil sketch look from a description</caption>
-      <image>https://raw.githubusercontent.com/thelinx3r/neo/HEAD/docs/images/studio-agent.jpg</image>
-    </screenshot>
-    <screenshot>
-      <caption>The graph of operations a look is built from</caption>
-      <image>https://raw.githubusercontent.com/thelinx3r/neo/HEAD/docs/images/studio-graph.jpg</image>
+      <caption>The same look as connected nodes and as blocks</caption>
+      <image>https://raw.githubusercontent.com/thelinx3r/neo/HEAD/docs/images/studio-build.jpg</image>
     </screenshot>
   </screenshots>
 
@@ -79,6 +76,18 @@
   </keywords>
 
   <releases>
+    <release version="0.2.0" date="2026-12-22" type="development">
+      <description>
+        <p>A new NeoSet Studio: every look is yours to take apart.</p>
+        <ul>
+          <li>A new interface with views you can arrange, six workspaces, ready-made controls, steps, blocks and nodes, a map and a timeline</li>
+          <li>101 new presets in ten genres</li>
+          <li>Explore by picture, blend two looks, and watch a look being built</li>
+          <li>Finds the subject of the photo by itself, for cut-outs and for effects on it or only behind it</li>
+          <li>A new NeoAgent that works with your own key for an AI service</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-19" type="development">
       <description>
         <p>First packaged release: NeoSet Studio, the neoset command, the stock looks and NeoAgent.</p>

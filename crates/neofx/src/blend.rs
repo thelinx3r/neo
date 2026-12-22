@@ -3,7 +3,7 @@
 
 use neodag::BlendMode;
 
-#[inline]
+#[inline(always)]
 fn sep(mode: BlendMode, b: f32, s: f32) -> f32 {
     match mode {
         BlendMode::Normal => s,
@@ -99,7 +99,7 @@ fn set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
 }
 
 /// The colour of `top` blended onto `base` with `mode` (alpha untouched).
-#[inline]
+#[inline(always)]
 pub fn blend(mode: BlendMode, base: [f32; 4], top: [f32; 4]) -> [f32; 4] {
     let b = [base[0], base[1], base[2]];
     let s = [top[0], top[1], top[2]];
@@ -114,7 +114,7 @@ pub fn blend(mode: BlendMode, base: [f32; 4], top: [f32; 4]) -> [f32; 4] {
 }
 
 /// Composites `top` over `base`: blended colour mixed in by `amount` (0..=1), alpha mixed too.
-#[inline]
+#[inline(always)]
 pub fn composite(mode: BlendMode, base: [f32; 4], top: [f32; 4], amount: f32) -> [f32; 4] {
     if amount <= 0.0 {
         return base;

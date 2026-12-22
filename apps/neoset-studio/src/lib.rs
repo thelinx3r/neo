@@ -1,19 +1,28 @@
-//! NeoSet Studio: the NeoDAG editor.
+//! NeoSet Studio: looks for pictures, made of parts anyone can see, move and change.
 //!
-//! A library of every node, an inspector where every value of every path can be changed, the
-//! NeoDAG as a graph and any node as a block stack, a live before/after preview, and
-//! NeoAgent, which turns a description or a reference picture into a new stack. Every change is
-//! a [`neodag::Command`], so it can be undone, scripted, or done by the agent the same way.
+//! The person opens a preset from the library and works on a private copy of it (a *look*): as
+//! ready-made controls, as a list of steps, as building blocks or as connected nodes. Every
+//! change is a [`neodag::Command`] on the [`doc::Document`], and a version on its timeline. The
+//! views ([`panels`]) stand in a dock the person arranges ([`workspace`]); they only read the
+//! document and report [`panels::Intent`]s, which the [`app`] carries out.
 #![forbid(unsafe_code)]
 
 pub mod actions;
+pub mod agent;
 pub mod app;
+pub mod bench;
 pub mod doc;
+pub mod history;
 pub mod i18n;
+pub mod icons;
 pub mod jobs;
+pub mod masks;
 pub mod panels;
 pub mod prefs;
+pub mod samples;
+pub mod shelves;
 pub mod theme;
 pub mod widgets;
+pub mod workspace;
 
-pub use app::{BottomTab, Options, SideTab, Studio};
+pub use app::{Options, Studio};

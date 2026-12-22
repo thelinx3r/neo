@@ -24,8 +24,11 @@
 //!   to a few thousand pixels, so bands join without seams: every NeoSet kernel works in absolute
 //!   canvas coordinates; on larger pictures a far-reaching look is held to what the overlap can
 //!   carry;
-//! * nodes that need the whole frame at once (lens distortion, radial blur, mirror, kaleidoscope)
-//!   cannot run in bands and are refused at export.
+//! * *Auto Balance* measures the whole picture before it changes a pixel, which a band cannot do:
+//!   an export takes the picture as evenly lit already and says so in its warnings
+//!   ([`neodag::Graph::unmeasured`]);
+//! * other nodes that need the whole frame at once (lens distortion, radial blur, mirror,
+//!   kaleidoscope) cannot run in bands and are refused at export.
 
 pub mod dials;
 pub mod manifest;
@@ -99,7 +102,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Payload(s) => write!(f, "plug-in payload: {s}"),
-            Error::Mode(m) => write!(f, "colour mode {m} is not supported (RGB, indexed, grayscale and duotone are)"),
+            Error::Mode(m) => write!(f, "color mode {m} is not supported (RGB, indexed, grayscale and duotone are)"),
             Error::Buffer(s) => write!(f, "pixel buffer: {s}"),
             Error::Params(s) => write!(f, "parameters: {s}"),
             Error::Render(s) => write!(f, "render: {s}"),
@@ -305,7 +308,21 @@ pub struct Exported {
 /// crate) with the node written into its payload slot, its building blocks' dials included
 /// ([`dials::with_dials`]).
 pub fn export(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> Result<Exported, Error> {
-    export_as(template, &dials::with_dials(graph, root, dials::MAX_DEPTH), root, meta, false)
+    let banded = graph.unmeasured(root);
+    let mut out = export_as(template, &dials::with_dials(banded.as_ref().unwrap_or(graph), root, dials::MAX_DEPTH), root, meta, false)?;
+    if banded.is_some() {
+        out.warnings.push(taken_as_lit(graph, root));
+    }
+    Ok(out)
+}
+
+/// What a person should know about a look whose first step measures the picture in NeoSet.
+fn taken_as_lit(graph: &Graph, root: &str) -> String {
+    format!(
+        "{} evens out the light of a photo first, which takes the whole picture; PhotoCraft hands a plug-in only parts of it. The \
+         filter takes the photo as well lit already, so give a very dark or very pale one normal brightness before using it",
+        graph.node(root).map_or(root, |n| n.name.as_str())
+    )
 }
 
 fn export_as(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta, fuse: bool) -> Result<Exported, Error> {
@@ -376,6 +393,9 @@ pub const MAX_BUDGET_SHARE: f64 = 0.9;
 pub fn export_checked(template: &[u8], graph: &Graph, root: &str, meta: PluginMeta) -> Result<Exported, Error> {
     // Every dial down to the deepest level; if, with all of them at their extremes, the look
     // would run out of PhotoCraft's allowance, only its own blocks' dials; then none.
+    let banded = graph.unmeasured(root);
+    let measures = banded.is_some();
+    let graph = banded.as_ref().unwrap_or(graph);
     let mut over = None;
     for depth in [dials::MAX_DEPTH, 1, 0] {
         match checked(template, &dials::with_dials(graph, root, depth), root, meta.clone())? {
@@ -386,6 +406,9 @@ pub fn export_checked(template: &[u8], graph: &Graph, root: &str, meta: PluginMe
                         graph.node(root).map_or(root, |n| n.name.as_str()),
                         if depth == 0 { "its own settings only" } else { "only its own blocks' dials, not the blocks inside them" }
                     ));
+                }
+                if measures {
+                    out.warnings.push(taken_as_lit(graph, root));
                 }
                 return Ok(out);
             }

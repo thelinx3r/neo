@@ -1,11 +1,11 @@
 //! Theme tokens: every colour and size the panels use, in one place.
 //!
 //! The studio wears PhotoCraft's own "Pro" look, so it feels like part of the app it works for:
-//! the same two dark interface brightnesses (Medium Gray, PhotoCraft's default, and Dark), the
+//! the same two dark interface brightnesses (Dark and Medium Gray), the
 //! same flat panels with tab strips, blue accent, pill buttons, Inter for words and JetBrains Mono
 //! for numbers. The values are those PhotoCraft's theme uses for its Pro palettes. NeoSet adds
 //! only what PhotoCraft has no token for: the colours of the operation families, a green for
-//! "done" and the LINXEN magenta that marks NeoAgent's work.
+//! "done" and the LINXEN magenta of its mark.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -16,9 +16,9 @@ use neodag::Category;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Brightness {
     /// #535353 panels: PhotoCraft's default.
-    #[default]
     MediumGray,
-    /// #323232 panels.
+    /// #323232 panels: the studio's default, as the picture and its thumbnails stand out more.
+    #[default]
     Dark,
 }
 
@@ -79,8 +79,8 @@ pub struct Tokens {
     pub warning: Color32,
     /// Done, added, yours.
     pub ok: Color32,
-    /// NeoAgent's work (the LINXEN magenta).
-    pub agent: Color32,
+    /// The LINXEN magenta: the mark, and what is marked.
+    pub brand: Color32,
     pub radius_sm: u8,
     pub radius: u8,
     pub radius_lg: u8,
@@ -112,7 +112,7 @@ const DARK: Tokens = Tokens {
     danger: Color32::from_rgb(236, 91, 98),
     warning: Color32::from_rgb(232, 176, 70),
     ok: Color32::from_rgb(79, 209, 165),
-    agent: Color32::from_rgb(255, 92, 210),
+    brand: Color32::from_rgb(255, 92, 210),
     radius_sm: 3,
     radius: 4,
     radius_lg: 6,
@@ -167,28 +167,21 @@ pub fn category_color(c: Option<Category>) -> Color32 {
         Some(Category::Glitch) => Color32::from_rgb(0xff, 0x5a, 0x5f),
         Some(Category::Film) => Color32::from_rgb(0xf0, 0x8a, 0x4b),
         Some(Category::Generate) => Color32::from_rgb(0x4f, 0xd1, 0xa5),
+        Some(Category::Cutout) => Color32::from_rgb(0xa9, 0xd8, 0x4e),
         None => Color32::from_rgb(0x8a, 0x8f, 0x98),
     }
-}
-
-/// The name of a level of the NeoDAG (how far a node is from the genesis nodes).
-pub fn level_name(level: u32) -> String {
-    let key = match level {
-        0 => "Genesis",
-        1 => "Micro",
-        2 => "Component",
-        3 => "Look",
-        4 => "Signature",
-        5 => "Opus",
-        _ => return crate::i18n::trf("Level {n}", &[("n", &level.to_string())]),
-    };
-    crate::i18n::tr(key).to_owned()
 }
 
 /// A darker or lighter version of `c` (`k` < 1 darkens).
 pub fn shade(c: Color32, k: f32) -> Color32 {
     let f = |v: u8| ((v as f32) * k).round().clamp(0.0, 255.0) as u8;
     Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
+}
+
+/// `a` with `k` (0..1) of `b` in it.
+pub fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
+    let f = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * k.clamp(0.0, 1.0)).round() as u8;
+    Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }
 
 /// `c` with opacity `a` (0..1).

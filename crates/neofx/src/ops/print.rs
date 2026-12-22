@@ -187,22 +187,45 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
     let (l, t, r, b) = match style.as_str() {
         "instant" => (m, m, m, m * 3.2),
         "film_strip" => (m * 0.3, m * 1.7, m * 0.3, m * 1.7),
+        "letterbox" => (-1.0e6, m, -1.0e6, m),
         _ => (m, m, m, m),
     };
+    // How far each side strays from its straight line; the same all along a row or a column.
+    let edge_noise = |along: f32, side: u64| -> f32 {
+        let (a, k) = (f64::from(along), seed ^ side.wrapping_mul(0x9e37));
+        match style.as_str() {
+            "torn" => {
+                unit * rough
+                    * (0.45 * noise::fbm(a / f64::from(unit * 0.9), 0.0, 3, k) + 0.2 * noise::value2(a / f64::from(unit * 0.12), 5.0, k))
+            }
+            "deckle" => unit * rough * 0.35 * noise::fbm(a / f64::from(unit * 0.35), 9.0, 2, k),
+            // Emulsion brushed onto the sheet by hand, stroke beside stroke: along the sides each
+            // stroke stops where the brush was lifted, above and below its edge only wanders.
+            "emulsion" => {
+                let fine = noise::value2(a / f64::from(unit * 0.045), 11.0, k);
+                let slow = noise::value2(a / f64::from(unit * 1.6), 3.0, k);
+                if side <= 2 {
+                    let q = a / f64::from(unit * 0.62);
+                    let q = q + 0.22 * f64::from(noise::value2(q * 1.7, 5.0, k));
+                    let (stroke, t) = (q.floor(), (q - q.floor()) as f32);
+                    let stop = |i: f64| noise::rand(i as i64, 0, k, 3) * 2.0 - 1.0;
+                    let next = smoothstep(0.86, 1.0, t);
+                    // The end of a stroke is a little round, and its bristles trail off.
+                    let round = 0.20 * (2.0 * t - 1.0).powi(2);
+                    unit * rough * (0.62 * mix(stop(stroke), stop(stroke + 1.0), next) + round + 0.25 * slow + 0.24 * fine.max(0.0))
+                } else {
+                    let mid = noise::value2(a / f64::from(unit * 0.5), 7.0, k);
+                    unit * rough * (0.40 * slow + 0.12 * mid + 0.05 * fine)
+                }
+            }
+            _ => 0.0,
+        }
+    };
+    let sides: Vec<[f32; 2]> = (0..img.height).map(|y| c2.ay(y) as f32 + 0.5).map(|ay| [edge_noise(ay, 1), edge_noise(ay, 2)]).collect();
+    let ends: Vec<[f32; 2]> = (0..img.width).map(|x| c2.ax(x) as f32 + 0.5).map(|ax| [edge_noise(ax, 3), edge_noise(ax, 4)]).collect();
+    let frayed = matches!(style.as_str(), "torn" | "deckle" | "emulsion");
     map_xy(img, move |x, y, c| {
         let (ax, ay) = (c2.ax(x) as f32 + 0.5, c2.ay(y) as f32 + 0.5);
-        let edge_noise = |along: f32, side: u64| -> f32 {
-            let (a, k) = (f64::from(along), seed ^ side.wrapping_mul(0x9e37));
-            match style.as_str() {
-                "torn" => {
-                    unit * rough
-                        * (0.45 * noise::fbm(a / f64::from(unit * 0.9), 0.0, 3, k)
-                            + 0.2 * noise::value2(a / f64::from(unit * 0.12), 5.0, k))
-                }
-                "deckle" => unit * rough * 0.35 * noise::fbm(a / f64::from(unit * 0.35), 9.0, 2, k),
-                _ => 0.0,
-            }
-        };
         // Signed distance into the picture area (positive inside).
         let d = if style == "rounded" {
             let rad = (m * 1.2).max(cw.min(ch) * 0.04);
@@ -210,15 +233,75 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
             let (qx, qy) = ((ax - (l + hx)).abs() - (hx - rad), (ay - (t + hy)).abs() - (hy - rad));
             let outside = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0);
             rad - outside
+        } else if style == "arch" {
+            // A window with a round top as wide as the picture area.
+            let hx = (cw - l - r) * 0.5;
+            let dx = ax - (l + hx);
+            let spring = t + hx.min((ch - t - b) * 0.62);
+            let side = hx - dx.abs();
+            if ay < spring {
+                // An ellipse on short pictures, a half circle on tall ones.
+                let rise = spring - t;
+                let q = (dx / hx).hypot((ay - spring) / rise);
+                (1.0 - q) * hx.min(rise)
+            } else {
+                side.min(ch - b - ay)
+            }
+        } else if style == "hoop" {
+            // An oval touching the margins, measured about evenly all the way round.
+            let (hx, hy) = ((cw * 0.5 - m).max(1.0), (ch * 0.5 - m).max(1.0));
+            let (dx, dy) = (ax - cw * 0.5, ay - ch * 0.5);
+            let q = (dx / hx).hypot(dy / hy);
+            let slope = (dx / (hx * hx)).hypot(dy / (hy * hy)).max(1.0e-6);
+            // Dividing by the slope turns the oval's own scale into pixels.
+            if q < 1.0e-4 { hx.min(hy) } else { ((1.0 - q) * q / slope).min(hx.min(hy)) }
+        } else if style == "stamp" {
+            // Perforations: a row of round bites along each edge, evenly spaced to meet the corners.
+            let bite = m * 0.42;
+            let inner = (ax - m * 0.5).min(cw - m * 0.5 - ax).min(ay - m * 0.5).min(ch - m * 0.5 - ay);
+            let holes = |along: f32, total: f32, across: f32| -> f32 {
+                let span = (total - m).max(1.0);
+                let n = (span / (bite * 2.9)).round().max(1.0);
+                let step = span / n;
+                let q = (along - m * 0.5) / step;
+                let near = (q - q.round()) * step;
+                near.hypot(across) - bite
+            };
+            let cut = holes(ax, cw, ay - m * 0.5).min(holes(ax, cw, ch - m * 0.5 - ay)).min(holes(ay, ch, ax - m * 0.5)).min(holes(
+                ay,
+                ch,
+                cw - m * 0.5 - ax,
+            ));
+            let sheet = smoothstep(-0.75, 0.75, inner.min(cut));
+            // Outside the stamp: the album page, a little darker than the stamp's own margin.
+            let w = m * 1.75;
+            let window = (ax - w).min(cw - w - ax).min(ay - w).min(ch - w - ay);
+            let page = [0.20f32, 0.18, 0.17];
+            let tooth = 1.0 + 0.03 * noise::value2(f64::from(ax) / 2.5, f64::from(ay) / 2.5, seed ^ 0xb0);
+            let drop = shadow * 0.6 * crate::fast::exp((inner.min(cut) / (m * 0.22)).min(0.0));
+            let k = smoothstep(-0.75, 0.75, window);
+            let mut o = c;
+            for i in 0..3 {
+                let margin = mix(page[i] * (1.0 - drop), col[i] * tooth, sheet);
+                o[i] = mix(margin, c[i], k);
+            }
+            o[3] = mix(1.0, c[3], k);
+            return o;
         } else {
-            let dl = ax - l - edge_noise(ay, 1);
-            let dr = cw - r - ax - edge_noise(ay, 2);
-            let dt = ay - t - edge_noise(ax, 3);
-            let db = ch - b - ay - edge_noise(ax, 4);
-            dl.min(dr).min(dt).min(db)
+            let ([left, right], [top, bottom]) = (sides[y], ends[x]);
+            (ax - l - left).min(cw - r - ax - right).min(ay - t - top).min(ch - b - ay - bottom)
         };
-        let feather = if style == "deckle" { 1.0 + unit * 0.06 * rough } else { 0.75 };
+        let feather = match style.as_str() {
+            "deckle" => 1.0 + unit * 0.06 * rough,
+            "emulsion" => 1.0 + unit * 0.05 * rough,
+            _ => 0.75,
+        };
         let inside = smoothstep(-feather, feather, d);
+        // A mount casts a little shade onto the picture's edge.
+        let inner = if frayed { 0.0 } else { shadow * 0.3 * crate::fast::exp(-d.max(0.0) / (unit * 0.12 + 0.5)) };
+        if inside >= 1.0 {
+            return [c[0] * (1.0 - inner), c[1] * (1.0 - inner), c[2] * (1.0 - inner), c[3]];
+        }
         // The mount or backdrop, with a faint paper tooth.
         let tooth = 1.0 + 0.025 * noise::value2(f64::from(ax) / 2.5, f64::from(ay) / 2.5, seed ^ 0xb0);
         let mut bg = [col[0] * tooth, col[1] * tooth, col[2] * tooth];
@@ -237,6 +320,37 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
                 *v = mix(*v, 0.9, hole);
             }
         }
+        if style == "keyline" {
+            // A fine line runs round the margin, in a dark shade of the paper.
+            let line = (m * 0.045).max(0.6);
+            let k = 1.0 - smoothstep(line * 0.5, line * 0.5 + 0.8, (d + m * 0.36).abs());
+            for v in &mut bg {
+                *v = mix(*v, *v * 0.22, k * 0.9);
+            }
+        }
+        if style == "hoop" {
+            // Plain-woven cloth outside, and the wooden ring that stretches it, lit from the top left.
+            let thread = (m * 0.075).max(1.2);
+            let (u, v) = (ax / thread, ay / thread);
+            let over = if ((u.floor() + v.floor()) as i64).rem_euclid(2) == 0 { u } else { v };
+            let bump = 1.0 - (2.0 * (over - over.floor()) - 1.0).powi(2);
+            let ring = (m * 0.62).max(2.0);
+            let across = (-d / ring).clamp(0.0, 1.0);
+            let (dx, dy) = (ax - cw * 0.5, ay - ch * 0.5);
+            let facing = -(dx + dy) / dx.hypot(dy).max(1.0) * std::f32::consts::FRAC_1_SQRT_2;
+            let wood = [0.72f32, 0.50, 0.30];
+            let around = f64::from(dy.atan2(dx)) * 40.0;
+            let grain = 0.90 + 0.12 * noise::fbm(around * 0.4, f64::from(across) * 9.0, 3, seed ^ 0x33);
+            // The ring is round in section: it faces the light on one flank and turns away on the other.
+            let tilt = (across * 2.0 - 1.0) * facing;
+            let shade = (0.80 + 0.42 * tilt) * (1.0 - 0.35 * (across * 2.0 - 1.0).abs().powi(4)) * grain;
+            let on_ring = 1.0 - smoothstep(ring - 0.75, ring + 0.75, -d);
+            let drop = shadow * 0.7 * crate::fast::exp(-((-d - ring).max(0.0)) / (m * 0.22)) * (0.65 - 0.35 * facing);
+            for (v, w) in bg.iter_mut().zip(wood) {
+                let cloth = *v * (0.86 + 0.14 * bump) * (1.0 - drop);
+                *v = mix(cloth, w * shade, on_ring);
+            }
+        }
         if style == "torn" {
             // Torn paper shows its white core along the tear, then a soft drop shadow.
             let rim = smoothstep(-unit * 0.28 * (0.4 + rough), -0.5, d) * (1.0 - inside);
@@ -246,12 +360,6 @@ pub fn border(img: &Image, p: &Params, ctx: &Ctx) -> Image {
                 *v = mix(*v * (1.0 - drop), 0.97 * fib, rim);
             }
         }
-        // A mount casts a little shade onto the picture's edge.
-        let inner = if matches!(style.as_str(), "torn" | "deckle") {
-            0.0
-        } else {
-            shadow * 0.3 * crate::fast::exp(-d.max(0.0) / (unit * 0.12 + 0.5))
-        };
         let mut o = c;
         for i in 0..3 {
             o[i] = mix(bg[i], c[i] * (1.0 - inner), inside);
@@ -274,7 +382,9 @@ mod tests {
     fn a_border_frames_the_picture_and_leaves_its_middle_alone() {
         let img = crate::sample::scene(120, 80);
         let ctx = Ctx::full(&img);
-        for style in ["instant", "margin", "rounded", "film_strip", "torn", "deckle"] {
+        for style in
+            ["instant", "margin", "rounded", "film_strip", "torn", "deckle", "emulsion", "arch", "stamp", "keyline", "letterbox", "hoop"]
+        {
             let mut p = defaults("border");
             p.set("style", Value::Text(style.into()));
             let out = border(&img, &p, &ctx);

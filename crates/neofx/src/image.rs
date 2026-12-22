@@ -1,6 +1,10 @@
 //! Images and the render context.
 
+use std::sync::Arc;
+
 use neodag::hash::Fnv;
+
+use crate::matte::Matte;
 
 /// An RGBA image: straight (not premultiplied) alpha, non-linear sRGB-encoded samples in
 /// `0..=1` (high-dynamic-range values above 1 pass through untouched), row-major.
@@ -12,12 +16,15 @@ pub struct Image {
     /// Identity of the content, for caches: set from the pixels of a source image, and derived
     /// from the input's id and the settings for every rendered result.
     pub fp: u64,
+    /// The picture's subject, once someone has found it. It stays with the picture through every
+    /// step of a look. Without one, the whole picture counts as the subject.
+    pub subject: Option<Arc<Matte>>,
 }
 
 impl Image {
     /// A solid image.
     pub fn filled(width: usize, height: usize, px: [f32; 4]) -> Self {
-        let mut img = Self { width, height, data: vec![px; width * height], fp: 0 };
+        let mut img = Self { width, height, data: vec![px; width * height], fp: 0, subject: None };
         img.fp = img.content_hash();
         img
     }
@@ -26,7 +33,7 @@ impl Image {
     /// transparent black, a long one cut).
     pub fn from_pixels(width: usize, height: usize, mut data: Vec<[f32; 4]>) -> Self {
         data.resize(width * height, [0.0; 4]);
-        let mut img = Self { width, height, data, fp: 0 };
+        let mut img = Self { width, height, data, fp: 0, subject: None };
         img.fp = img.content_hash();
         img
     }
@@ -35,7 +42,7 @@ impl Image {
     /// one-off renders such as a plug-in band, where hashing would cost more than it saves.
     pub fn with_identity(width: usize, height: usize, mut data: Vec<[f32; 4]>, fp: u64) -> Self {
         data.resize(width * height, [0.0; 4]);
-        Self { width, height, data, fp }
+        Self { width, height, data, fp, subject: None }
     }
 
     /// From interleaved 8-bit RGBA.
@@ -151,13 +158,41 @@ impl Image {
                 *px = if a > 1e-6 { [acc[0] / a, acc[1] / a, acc[2] / a, a / wsum.max(1.0)] } else { [0.0, 0.0, 0.0, 0.0] };
             }
         }
-        Image::from_pixels(w, h, data)
+        let small = Image::from_pixels(w, h, data);
+        match &self.subject {
+            Some(m) => small.with_subject(Some(m.clone())),
+            None => small,
+        }
+    }
+
+    /// This picture with its subject known (or forgotten). The matte is brought to the picture's
+    /// size.
+    #[must_use]
+    pub fn with_subject(mut self, subject: Option<Arc<Matte>>) -> Image {
+        let subject = subject
+            .map(|m| if (m.width, m.height) == (self.width, self.height) { m } else { Arc::new(m.resized(self.width, self.height)) });
+        // Same pixels, another subject: another input as far as caches are concerned.
+        self.fp = self.pixels() ^ subject.as_deref().map_or(0, spread);
+        self.subject = subject;
+        self
+    }
+
+    /// The identity of the picture whatever its subject: `fp` as it is without one.
+    pub fn pixels(&self) -> u64 {
+        self.fp ^ self.subject.as_deref().map_or(0, spread)
     }
 
     /// A same-size image with new pixels (and a derived fingerprint).
     pub fn with_data(&self, data: Vec<[f32; 4]>) -> Image {
-        Image { width: self.width, height: self.height, data, fp: self.fp }
+        Image { width: self.width, height: self.height, data, fp: self.fp, subject: self.subject.clone() }
     }
+}
+
+/// What a subject adds to the identity of its picture.
+fn spread(m: &Matte) -> u64 {
+    let mut h = Fnv::new();
+    h.write_u64(m.fp);
+    h.finish()
 }
 
 /// The picture size that lengths in settings are measured on: a look's lengths are thousandths of
@@ -194,7 +229,7 @@ impl Ctx {
     }
 
     /// The context of a whole picture whose lengths follow its size (see [`LOOK_SIDE`]): what the
-    /// studio, the command line and NeoAgent render with.
+    /// studio and the command line render with.
     pub fn look(img: &Image) -> Self {
         Self { scale: look_scale(img.width, img.height), ..Self::full(img) }
     }

@@ -10,19 +10,25 @@
 //! no limit on height: a node sits one level above its highest input, and paths may skip levels.
 //!
 //! The graph is a directed acyclic graph by construction ([`Graph::connect`] refuses loops).
-//! Every change is a [`Command`], so editors, scripts and agents share one interface, and the
+//! Every change is a [`Command`], so editors and scripts share one interface, and the
 //! whole thing saves to the small, versioned [`io`] format.
 #![forbid(unsafe_code)]
 
 pub mod catalog;
 pub mod command;
+pub mod controls;
+pub mod diff;
 pub mod error;
 pub mod graph;
 pub mod hash;
 pub mod io;
+pub mod merge;
 pub mod param;
+pub mod project;
+pub mod search;
 pub mod stack;
 pub mod stock;
+pub mod words;
 
 pub use catalog::{Category, GenesisSpec, catalog};
 pub use command::{Command, Outcome};

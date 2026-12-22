@@ -243,7 +243,7 @@ mod tests {
             blur_plane(&mut a, w, h, sigma);
             let mut b: Vec<[f32; 4]> = plane.iter().map(|v| [*v, 0.0, 0.0, 0.0]).collect();
             blur_rgba(&mut b, w, h, sigma, sigma);
-            assert!(a.iter().zip(&b).all(|(x, y)| *x == y[0]), "sigma {sigma}: the plane and the colour blur differ");
+            assert!(a.iter().zip(&b).all(|(x, y)| *x == y[0]), "sigma {sigma}: the plane and the color blur differ");
         }
     }
 }

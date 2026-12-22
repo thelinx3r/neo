@@ -25,6 +25,10 @@ pub const MAX_PARAMS: usize = 64;
 /// than half again the overlap of the look as designed.
 pub const REACH_GROWTH: f64 = 1.5;
 
+/// Settings that get no dial of their own: twice the value is four times the work, and one such dial at
+/// its end would keep a whole look out of PhotoCraft. A look's own settings still reach them.
+const HEAVY: &[&str] = &["grow"];
+
 pub use crate::manifest::is_dial;
 
 /// How deep into the hierarchy dials go: the look's blocks, their blocks, and theirs.
@@ -110,7 +114,7 @@ fn candidates(graph: &Graph, root: &str, depth: usize) -> Vec<Vec<Candidate>> {
                         .help(&format!("How much of {} shows (100 = fully)", names.last().map_or("", String::as_str)));
                     opacities.push((path[0], Candidate { path: path.clone(), parents: site.parents.clone(), setting: None, spec }));
                 }
-                for s in child.settings() {
+                for s in child.settings().iter().filter(|s| !HEAVY.contains(&s.key.as_str())) {
                     let current = match e.values.get(&s.key) {
                         Some(Binding::Link(_)) => continue,
                         Some(Binding::Const(v)) => v.as_f64(),
