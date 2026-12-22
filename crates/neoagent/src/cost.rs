@@ -73,6 +73,10 @@ const PRICES: &[(&str, Price)] = &[
     // Prompts of over 100,000 tokens cost more; NeoAgent's stay far below.
     ("claude-haiku-5-5", Price::new(0.1, 0.125, 0.01, 0.5)),
     ("claude-haiku-4-5", Price::new(1.0, 1.25, 0.1, 5.0)),
+    ("gemini-4-carbon", Price::new(4.0, 4.0, 0.2, 20.0)),
+    ("gemini-4-neon", Price::new(3.0, 3.0, 0.15, 15.0)),
+    ("gemini-4-hydrogen", Price::new(1.5, 1.5, 0.075, 7.5)),
+    ("gemini-helium", Price::new(1.5, 1.5, 0.075, 7.5)),
     // The full price; until the end of 2026 it is half.
     ("gemini-3.8-flash", Price::new(1.5, 1.5, 0.15, 7.5)),
     ("gemini-3.6-flash", Price::new(1.5, 1.5, 0.15, 7.5)),
@@ -85,6 +89,10 @@ pub fn price_of(model: &str) -> Option<Price> {
     let model = model.trim_start_matches("models/");
     PRICES.iter().filter(|(id, _)| model.starts_with(id)).max_by_key(|(id, _)| id.len()).map(|(_, p)| *p)
 }
+
+/// What to reckon with when the price of a model is not known: as much as the dearer ones cost, so
+/// a limit errs on the safe side.
+pub const UNKNOWN: Price = Price::new(5.0, 6.25, 0.5, 25.0);
 
 /// Dollars as people read them: "$0.04", "under 1¢".
 pub fn dollars(x: f64) -> String {

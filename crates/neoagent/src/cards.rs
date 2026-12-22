@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use neodag::diff::{self, Difference};
 use neodag::{EdgeId, Graph, Node, NodeId, project};
+use neofx::Image;
 
 use crate::change::Reasons;
 use crate::panel::Panel;
@@ -52,6 +53,8 @@ pub struct Choice {
     /// Its character in single words.
     pub words: Vec<String>,
     pub look: Version,
+    /// The photo in this look.
+    pub image: Arc<Image>,
     /// Made from scratch or from a preset, not from the look that was there.
     pub fresh: bool,
     pub panel: Option<Panel>,
@@ -65,6 +68,8 @@ pub struct Change {
     pub why: String,
     pub before: Version,
     pub after: Version,
+    /// The photo after the change.
+    pub image: Arc<Image>,
     pub fresh: bool,
     /// What is different, in the order people see the blocks.
     pub moved: Vec<Difference>,
@@ -112,6 +117,7 @@ impl Change {
             moved: diff::differences(&before.0, &choice.look.0),
             before,
             after: choice.look.clone(),
+            image: Arc::clone(&choice.image),
             fresh: choice.fresh,
             reasons: choice.reasons.clone(),
             panel: choice.panel.clone(),

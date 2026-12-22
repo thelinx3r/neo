@@ -24,6 +24,8 @@
 pub mod brief;
 pub mod cards;
 pub mod change;
+#[cfg(feature = "connect")]
+pub mod connect;
 pub mod cost;
 pub mod measure;
 pub mod menu;

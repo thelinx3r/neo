@@ -327,6 +327,7 @@ impl Session {
             why: String::new(),
             words: Vec::new(),
             look: Version(Arc::clone(&d.graph)),
+            image: Arc::clone(&d.image),
             fresh: d.fresh,
             panel: d.panel.clone(),
             reasons: d.reasons.clone(),
@@ -687,6 +688,7 @@ impl Session {
                     .take(3)
                     .collect(),
                 look: Version(graph),
+                image: Arc::clone(&d.image),
                 fresh: d.fresh,
                 panel: d.panel.clone(),
                 reasons: d.reasons.clone(),
@@ -726,6 +728,7 @@ impl Session {
             before: base.clone(),
             moved: diff::differences(&base.0, &after.0),
             after,
+            image: d.image,
             fresh: d.fresh,
             reasons: d.reasons,
             panel: d.panel,
