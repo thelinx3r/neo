@@ -260,8 +260,8 @@ impl ExploreState {
 
     /// Lets a picture that is being tried pass by, where the last one has been there the longest.
     fn glimpse(&mut self, tex: TextureHandle, now: f64) {
-        // The picked one stays in the middle.
-        let free = (0..TILES).filter(|i| self.asked.is_none() || *i != MIDDLE);
+        // The picked one keeps the middle.
+        let free = (0..TILES).filter(|i| self.flight.is_none() || *i != MIDDLE);
         let since = |i: &usize| self.glimpses[*i].as_ref().map_or(f64::MIN, |g| g.since);
         if let Some(i) = free.min_by(|a, b| since(a).total_cmp(&since(b)))
             && now - since(&i) > GLIMPSE
@@ -436,6 +436,8 @@ fn header(ui: &mut Ui, st: &mut ExploreState, view: &View<'_>, side: usize, out:
             let presets = || trf("Trying {n} presets on your picture…", &[("n", &neolab::presets(view.doc.library()).count().to_string())]);
             title(ui, &if st.asked.is_some() { tr("Growing eight more around it…").to_owned() } else { presets() });
             progress(ui, st.bench.as_ref().map_or(0.0, Bench::share));
+        } else if st.problem.is_some() {
+            title(ui, tr("No pictures yet"));
         } else {
             title(ui, if fresh { tr("Click the one you like best") } else { tr("Click the best one: eight more grow around it") });
         }
