@@ -1,12 +1,13 @@
 # NeoSet packages by LINXEN, for dnf (Fedora, RHEL, AlmaLinux, Rocky Linux) and zypper (openSUSE).
-# @URL@/rpm/
+# The repository's files are on NeoSet's GitHub releases: repodata/ is the release with the tag
+# "repodata", and each package is a file of the release it came with. See @URL@/
 [neoset]
 name=NeoSet
 type=rpm-md
-baseurl=@URL@/rpm/
+baseurl=@BASEURL@
 enabled=1
 autorefresh=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=@URL@/rpm/RPM-GPG-KEY-neoset
+gpgkey=@URL@/RPM-GPG-KEY-neoset
 metadata_expire=6h

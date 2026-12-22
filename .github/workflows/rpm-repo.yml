@@ -1,11 +1,16 @@
-# The dnf/zypper repository on GitHub Pages: https://OWNER.github.io/REPO/rpm/
+# The dnf/zypper repository of NeoSet.
 #
-# Rebuilt from the signed packages attached to the most recent GitHub releases, after every release
-# made by the "RPM packages" workflow, or by hand (Actions > RPM repository > Run workflow). It runs
-# from the default branch, which is the branch GitHub Pages is allowed to deploy from.
+# Its files are on NeoSet's GitHub releases, so it has no size limit and a model package that is
+# already installed is never downloaded again: dnf and zypper use
+# https://github.com/OWNER/REPO/releases/download/ as the repository, where repodata/ is the release
+# with the tag "repodata" (the metadata and the model packages) and vX.Y.Z/FILE is a package of
+# release vX.Y.Z. GitHub Pages carries the landing page, neoset.repo and the key, and keeps the
+# first repository (Pages /rpm/, packages on Pages) going for the plain packages, so installs made
+# from it keep updating.
 #
-# Needs GitHub Pages set to "GitHub Actions" (Settings > Pages) and the RPM_SIGNING_KEY secret, to
-# sign the repository metadata: see packaging/rpm/README.md.
+# Rebuilt after every release made by the "RPM packages" workflow, or by hand (Actions > RPM
+# repository > Run workflow). Needs GitHub Pages set to "GitHub Actions", the RPM_SIGNING_KEY secret
+# and the repodata release: see packaging/rpm/README.md.
 
 name: RPM repository
 
@@ -23,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # How many releases the repository keeps, so `dnf downgrade` has somewhere to go.
+  # How many NeoSet releases the repository offers, so `dnf downgrade` has somewhere to go.
   KEEP_RELEASES: 8
 
 jobs:
@@ -35,8 +40,11 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     outputs:
       url: ${{ steps.site.outputs.url }}
+      baseurl: ${{ steps.site.outputs.baseurl }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,27 +58,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          mkdir -p site/rpm/packages
-          gh release list --limit "$KEEP_RELEASES" --exclude-drafts --json tagName --jq '.[].tagName' > releases.txt
-          if [ ! -s releases.txt ]; then echo "::error::No releases yet: push a tag vX.Y.Z first."; exit 1; fi
+          if ! gh release view repodata > /dev/null 2>&1; then
+            echo "::error::There is no release with the tag repodata yet: publish one (it may be empty) on the Releases page, then run this workflow again. See packaging/rpm/README.md."
+            exit 1
+          fi
+          gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName' |
+            grep '^v' | head -n "$KEEP_RELEASES" > releases.txt || true
+          if [ ! -s releases.txt ]; then echo "::error::No NeoSet releases yet: publish one with a tag vX.Y.Z first."; exit 1; fi
           while read -r tag; do
             echo "== $tag"
-            gh release download "$tag" --dir site/rpm/packages --pattern '*.x86_64.rpm' --pattern '*.aarch64.rpm' || true
+            gh release download "$tag" --dir "packages/$tag" \
+              --pattern '*.x86_64.rpm' --pattern '*.aarch64.rpm' --pattern '*.noarch.rpm' || true
           done < releases.txt
+          echo "== repodata"
+          gh release download repodata --dir packages/repodata --pattern 'neoset-model-*.rpm' || true
           # Every package must carry a valid signature from the published key.
           db=$(mktemp -d)
           rpmkeys --dbpath "$db" --import packaging/rpm/RPM-GPG-KEY-neoset
-          for p in site/rpm/packages/*.rpm; do
+          for p in packages/*/*.rpm; do
             out=$(rpmkeys --dbpath "$db" --checksig "$p")
             echo "$out"
             case "$out" in *"signatures OK"*) ;; *) echo "::error::$p is not signed with packaging/rpm/RPM-GPG-KEY-neoset"; exit 1 ;; esac
+          done
+          # The models this version of NeoSet needs must be there.
+          python3 -I packaging/rpm/models.py rpms | while read -r name; do
+            test -f "packages/repodata/$name" || { echo "::error::$name is not on the repodata release"; exit 1; }
           done
 
       - name: Repository metadata, signed
         env:
           RPM_SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
         run: |
-          createrepo_c --no-database --general-compress-type=gz site/rpm
           if [ -z "$RPM_SIGNING_KEY" ]; then
             echo "::error::The RPM_SIGNING_KEY secret is not set (Settings > Secrets and variables > Actions). See packaging/rpm/README.md."
             exit 1
@@ -79,25 +97,78 @@ jobs:
           export GNUPGHOME
           printf '%s\n' "$RPM_SIGNING_KEY" | gpg --batch --quiet --import
           want=$(gpg --batch --with-colons --show-keys packaging/rpm/RPM-GPG-KEY-neoset | awk -F: '/^fpr/ { print $10; exit }')
-          gpg --batch --yes --local-user "$want" --armor --detach-sign site/rpm/repodata/repomd.xml
-          gpg --batch --verify site/rpm/repodata/repomd.xml.asc site/rpm/repodata/repomd.xml
-          cp packaging/rpm/RPM-GPG-KEY-neoset site/rpm/RPM-GPG-KEY-neoset
-          # zypper looks for the key next to the metadata.
-          cp packaging/rpm/RPM-GPG-KEY-neoset site/rpm/repodata/repomd.xml.key
+          sign() {
+            gpg --batch --yes --local-user "$want" --armor --detach-sign "$1/repodata/repomd.xml"
+            gpg --batch --verify "$1/repodata/repomd.xml.asc" "$1/repodata/repomd.xml"
+            # zypper looks for the key next to the metadata.
+            cp packaging/rpm/RPM-GPG-KEY-neoset "$1/repodata/repomd.xml.key"
+          }
+          echo "== the repository (on the releases)"
+          packaging/rpm/build-repo.sh packages repo
+          sign repo
+          echo "== the first repository (on Pages, plain packages only)"
+          mkdir -p site/rpm
+          packaging/rpm/build-repo.sh packages site/rpm --plain
+          sign site/rpm
+          for dir in packages/v*/; do
+            tag=$(basename "$dir")
+            mkdir -p "site/rpm/$tag"
+            find "$dir" -name '*.rpm' ! -name 'neoset-studio-ai-*' ! -name '*.src.rpm' -exec cp {} "site/rpm/$tag/" \;
+          done
+
+      - name: Publish the metadata on the repodata release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release edit repodata --prerelease --title "Package repository (not a NeoSet version)" --notes "$(cat << EOF
+          The files of NeoSet's dnf/zypper repository: its metadata, and the AI model packages of neoset-studio-ai, one per model version (a model package that is already installed is never downloaded again). The packages of NeoSet itself are on each NeoSet release.
+
+          To use the repository, follow https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/. The workflow .github/workflows/rpm-repo.yml keeps this release up to date; please do not edit or delete it.
+          EOF
+          )"
+          # The metadata the previous run published stays one more round, for anyone reading it now.
+          mkdir -p previous
+          gh release download repodata --dir previous --pattern repomd.xml || true
+          # New data files first, then the index that names them, then its signature.
+          files=()
+          for f in repo/repodata/*; do
+            case "$(basename "$f")" in repomd.xml*) ;; *) files+=("$f") ;; esac
+          done
+          gh release upload repodata --clobber "${files[@]}"
+          gh release upload repodata --clobber repo/repodata/repomd.xml repo/repodata/repomd.xml.asc repo/repodata/repomd.xml.key
+          keep=$(cat repo/repodata/repomd.xml previous/repomd.xml 2> /dev/null | grep -o 'href="repodata/[^"]*"' | sed 's|href="repodata/||; s|"$||' | sort -u)
+          gh release view repodata --json assets --jq '.assets[].name' | while read -r name; do
+            case "$name" in neoset-model-*.rpm | repomd.xml | repomd.xml.asc | repomd.xml.key) continue ;; esac
+            if ! printf '%s\n' "$keep" | grep -qxF "$name"; then
+              echo "removing old metadata $name"
+              gh release delete-asset repodata "$name" --yes
+            fi
+          done
 
       - name: Repository file and landing page
         id: site
         run: |
           url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          baseurl="https://github.com/$GITHUB_REPOSITORY/releases/download/"
           fingerprint=$(gpg --batch --with-colons --show-keys packaging/rpm/RPM-GPG-KEY-neoset | awk -F: '/^fpr/ { print $10; exit }' | sed 's/.\{4\}/& /g; s/ $//')
-          sed "s|@URL@|$url|g" packaging/rpm/neoset.repo.in > site/rpm/neoset.repo
-          packages=$(find site/rpm/packages -name '*.rpm' -printf '%f\n' | sort | sed 's|.*|<li><code>&</code></li>|' | tr -d '\n')
+          sed -e "s|@URL@|$url|g" -e "s|@BASEURL@|$baseurl|g" packaging/rpm/neoset.repo.in > site/neoset.repo
+          # The first instructions fetched rpm/neoset.repo and rpm/RPM-GPG-KEY-neoset: same files.
+          cp site/neoset.repo site/rpm/neoset.repo
+          cp packaging/rpm/RPM-GPG-KEY-neoset site/RPM-GPG-KEY-neoset
+          cp packaging/rpm/RPM-GPG-KEY-neoset site/rpm/RPM-GPG-KEY-neoset
+          latest=$(head -n 1 releases.txt)
+          packages=$(find "packages/$latest" packages/repodata -name '*.rpm' ! -name '*.src.rpm' -printf '%f\n' | sort | sed 's|.*|<li><code>&</code></li>|' | tr -d '\n')
+          models=$(python3 -I packaging/rpm/models.py rpms | sed 's|^|packages/repodata/|' | xargs du -cb | tail -n 1 | cut -f1)
+          modelsize="$(( (models + 500000) / 1000000 )) MB"
           sed -e "s|@URL@|$url|g" -e "s|@FINGERPRINT@|$fingerprint|g" -e "s|@PACKAGES@|$packages|g" \
-            -e "s|@REPOSITORY@|https://github.com/$GITHUB_REPOSITORY|g" \
+            -e "s|@MODELSIZE@|$modelsize|g" -e "s|@REPOSITORY@|https://github.com/$GITHUB_REPOSITORY|g" \
             packaging/site/index.html > site/index.html
           cp packaging/linux/com.linxen.neoset.svg site/icon.svg
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "baseurl=$baseurl" >> "$GITHUB_OUTPUT"
           find site -type f | sort
+          du -sh site
 
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -127,25 +198,46 @@ jobs:
           - { name: Fedora, image: "fedora:latest" }
           - { name: AlmaLinux 9, image: "almalinux:9" }
           - { name: openSUSE Tumbleweed, image: "opensuse/tumbleweed" }
+          - { name: openSUSE Leap 16, image: "opensuse/leap:16.0" }
     runs-on: ubuntu-24.04
     container: ${{ matrix.image }}
     steps:
-      - name: Add the repository and install, as the README says
+      - name: Add the repository and install both versions, as the landing page says
         env:
           URL: ${{ needs.site.outputs.url }}
         run: |
           if command -v zypper > /dev/null; then zypper --non-interactive install --no-recommends curl; fi
           # Pages can take a minute to serve a new deployment everywhere.
-          for _ in 1 2 3 4 5 6; do curl -fsS -o /dev/null "$URL/rpm/repodata/repomd.xml.asc" && break; sleep 20; done
+          for _ in 1 2 3 4 5 6; do curl -fsS "$URL/neoset.repo" | grep -q releases/download && break; sleep 20; done
           if command -v zypper > /dev/null; then
-            rpm --import "$URL/rpm/RPM-GPG-KEY-neoset"
-            zypper --non-interactive addrepo --refresh "$URL/rpm/neoset.repo"
+            rpm --import "$URL/RPM-GPG-KEY-neoset"
+            zypper --non-interactive addrepo --refresh "$URL/neoset.repo"
             zypper --non-interactive refresh
             zypper --non-interactive install --no-recommends neoset-studio
+            neoset finders | grep '^precise .*free download'
+            zypper --non-interactive install --no-recommends neoset-studio-ai
           else
-            curl -fsSL -o /etc/yum.repos.d/neoset.repo "$URL/rpm/neoset.repo"
+            curl -fsSL -o /etc/yum.repos.d/neoset.repo "$URL/neoset.repo"
             dnf -y install --setopt=install_weak_deps=False neoset-studio
+            neoset finders | grep '^precise .*free download'
+            dnf -y install --setopt=install_weak_deps=False neoset-studio-ai
           fi
-          rpm -q neoset neoset-studio
+          rpm -q neoset neoset-studio neoset-studio-ai
+          rpm -qa 'neoset-model-*'
+          neoset finders | tee finders.txt
+          grep -q '^precise .*built in' finders.txt
           neoset list --level 5
           neoset-studio --help | head -n 1
+
+      - name: The first repository on Pages still serves the plain packages
+        if: matrix.name == 'Fedora'
+        env:
+          URL: ${{ needs.site.outputs.url }}
+        shell: bash
+        run: |
+          first=("--repofrompath=first,$URL/rpm/" --setopt=first.repo_gpgcheck=1
+                 "--setopt=first.gpgkey=$URL/rpm/RPM-GPG-KEY-neoset" --repo=first)
+          dnf -y "${first[@]}" makecache
+          dnf -y "${first[@]}" repoquery --location neoset-studio | tee locations.txt
+          grep -q . locations.txt
+          while read -r location; do curl -fsSI -o /dev/null "$location"; done < locations.txt

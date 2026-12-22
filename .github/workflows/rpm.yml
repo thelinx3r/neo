@@ -1,14 +1,17 @@
 # RPM packages of NeoSet (the `neoset` command and NeoSet Studio) for Fedora, RHEL and its rebuilds,
-# and openSUSE.
+# and openSUSE, in two versions: the plain neoset-studio, and neoset-studio-ai with the AI models of
+# the subject finders built in (each model a noarch package of its own, with its own version).
 #
-# - Pull requests that touch packaging or dependencies: build for x86_64 and aarch64, then install and
-#   run both programs on six distributions. Nothing is published.
+# - Pull requests that touch packaging or dependencies: build for x86_64 and aarch64 and build the
+#   model packages, then install and run both versions on six distributions. Nothing is published.
 # - A tag vX.Y.Z (or vX.Y.Z-rc.N): the same, then sign the packages and attach them to a GitHub
-#   release. The "RPM repository" workflow then rebuilds the dnf/zypper repository on GitHub Pages.
+#   release; model packages that are new go to the "repodata" release instead, once per model
+#   version. The "RPM repository" workflow then rebuilds the dnf/zypper repository.
 #   The tag can be pushed with git, or made by publishing a release with a new tag on the Releases
 #   page: this workflow then fills in that release.
 #
-# Releases need the RPM_SIGNING_KEY secret: see packaging/rpm/README.md.
+# Releases need the RPM_SIGNING_KEY secret and a release with the tag "repodata": see
+# packaging/rpm/README.md.
 
 name: RPM packages
 
@@ -18,6 +21,7 @@ on:
   pull_request:
     paths:
       - "packaging/**"
+      - "crates/neosubject/src/model.rs"
       - ".github/workflows/rpm.yml"
       - ".github/workflows/rpm-repo.yml"
       - "Cargo.toml"
@@ -69,6 +73,21 @@ jobs:
 
       - name: License tags match the crates built into each binary
         run: python3 -I packaging/rpm/licenses.py check packaging/rpm/neoset.spec
+
+      - name: Model packages match the models of the app
+        run: python3 -I packaging/rpm/models.py check
+
+      - name: The repodata release exists
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view repodata > /dev/null 2>&1; then
+            new="https://github.com/$GITHUB_REPOSITORY/releases/new?tag=repodata&target=${{ github.event.repository.default_branch }}&title=Package%20repository&prerelease=true"
+            echo "::error::The package repository lives on a release with the tag repodata, which does not exist yet. Publish it once ($new), then run this workflow again."
+            exit 1
+          fi
 
       - name: Desktop entry and AppStream metadata are valid
         run: |
@@ -128,10 +147,12 @@ jobs:
           # The source package is the same for both architectures: make it once.
           if [ "${{ matrix.arch }}" = x86_64 ]; then mode=-ba; else mode=-bb; fi
           rpmbuild $mode --without system_rust sources/neoset.spec
-          mkdir out
-          cp "$HOME"/rpmbuild/RPMS/*/*.rpm out/
+          mkdir out noarch
+          cp "$HOME"/rpmbuild/RPMS/${{ matrix.arch }}/*.rpm out/
           cp "$HOME"/rpmbuild/SRPMS/*.rpm out/ 2>/dev/null || true
-          for p in out/*.rpm; do echo "== $p"; rpm -qpi "$p" | sed -n '1,4p;/^Size/p'; done
+          # neoset-studio-ai holds no files, so both builds make the same one: keep the x86_64 one.
+          cp "$HOME"/rpmbuild/RPMS/noarch/*.rpm noarch/
+          for p in out/*.rpm noarch/*.rpm; do echo "== $p"; rpm -qpi "$p" | sed -n '1,4p;/^Size/p'; done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -139,14 +160,59 @@ jobs:
           path: out/
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'x86_64'
+        with:
+          name: rpms-noarch
+          path: noarch/
+          if-no-files-found: error
+
+  models:
+    name: Build the model packages
+    runs-on: ubuntu-24.04
+    container: almalinux:9
+    steps:
+      - name: Build tools
+        run: dnf -y -q install rpm-build python3 tar
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packaging
+
+      - name: Cache the models
+        uses: actions/cache@v4
+        with:
+          path: model-sources
+          key: model-sources-${{ hashFiles('packaging/models/*') }}
+
+      - name: Download the models (size and SHA-256 checked)
+        run: python3 -I packaging/rpm/models.py fetch model-sources
+
+      - name: rpmbuild
+        run: |
+          mkdir -p "$HOME/rpmbuild/SOURCES" models
+          for f in model-sources/*; do ln -sf "$PWD/$f" "$HOME/rpmbuild/SOURCES/"; done
+          rpmbuild -bb packaging/rpm/neoset-models.spec
+          mv "$HOME"/rpmbuild/RPMS/noarch/*.rpm models/
+          for p in models/*.rpm; do echo "== $p"; rpm -qpi "$p" | sed -n '1,3p;/^Size/p'; rpm -qpl "$p"; done
+          python3 -I packaging/rpm/models.py rpms | while read -r n; do test -f "models/$n"; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpms-models
+          path: models/
+          if-no-files-found: error
+          # They hardly compress.
+          compression-level: 0
+
   test:
     name: Install on ${{ matrix.name }}
-    needs: build
+    needs: [build, models]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: Fedora, image: "fedora:latest", arch: x86_64, runner: ubuntu-24.04, lint: true }
+          - { name: Fedora, image: "fedora:latest", arch: x86_64, runner: ubuntu-24.04, lint: true, finest: true }
           - { name: Fedora ARM, image: "fedora:latest", arch: aarch64, runner: ubuntu-24.04-arm }
           - { name: AlmaLinux 9, image: "almalinux:9", arch: x86_64, runner: ubuntu-24.04 }
           - { name: AlmaLinux 10, image: "almalinux:10", arch: x86_64, runner: ubuntu-24.04 }
@@ -162,11 +228,21 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          name: rpms-noarch
+          path: rpms
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpms-models
+          path: models
+
+      - uses: actions/download-artifact@v4
+        with:
           name: smoke-test
           path: test
 
-      - name: Install, render a look, open the studio
-        run: sh test/smoke-test.sh rpms "shots/${{ matrix.name }}"
+      - name: Install both versions, render looks, open the studio, find a subject
+        run: sh test/smoke-test.sh rpms models "shots/${{ matrix.name }}" ${{ matrix.finest && 'finest' || '' }}
 
       - name: rpmlint
         if: matrix.lint
@@ -174,7 +250,7 @@ jobs:
         run: |
           dnf -y -q install rpmlint appstream
           appstreamcli validate --no-net /usr/share/metainfo/com.linxen.neoset.metainfo.xml
-          rpmlint rpms/*.rpm
+          rpmlint rpms/*.rpm models/*.rpm
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -254,9 +330,13 @@ jobs:
           VERSION: ${{ needs.sources.outputs.version }}
         run: |
           tag=${GITHUB_REF#refs/tags/}
-          pages="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/rpm"
+          pages="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
           prerelease=false
           case "$VERSION" in *~*) prerelease=true ;; esac
+          files=(sources/*.tar.xz)
+          for f in rpms/*.rpm; do
+            case "$f" in */neoset-model-*) ;; *) files+=("$f") ;; esac
+          done
           cat > notes.md <<EOF
           ## Install
 
@@ -264,7 +344,7 @@ jobs:
 
           \`\`\`sh
           sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo $pages/neoset.repo
-          sudo dnf install neoset-studio
+          sudo dnf install neoset-studio      # or neoset-studio-ai
           \`\`\`
 
           openSUSE:
@@ -272,10 +352,13 @@ jobs:
           \`\`\`sh
           sudo rpm --import $pages/RPM-GPG-KEY-neoset
           sudo zypper addrepo --refresh $pages/neoset.repo
-          sudo zypper install neoset-studio
+          sudo zypper install neoset-studio   # or neoset-studio-ai
           \`\`\`
 
-          \`neoset-studio\` is the desktop editor and brings the \`neoset\` command with it; install \`neoset\` alone for the command line only.
+          - \`neoset-studio\` is the desktop editor, and brings the \`neoset\` command with it. It downloads an AI model for finding the subject only if you ask for one in the app.
+          - \`neoset-studio-ai\` is the same editor with every AI model built in, so nothing is downloaded from inside the app. The models come in packages of their own (\`neoset-model-*\`, on the [repodata release](https://github.com/$GITHUB_REPOSITORY/releases/tag/repodata)) with versions of their own: updating NeoSet does not download them again unless they change.
+          - \`neoset\` alone is the command line only.
+
           The packages are signed with the key at $pages/RPM-GPG-KEY-neoset.
           The \`.src.rpm\` and the two source tarballs rebuild everything offline.
           EOF
@@ -284,9 +367,25 @@ jobs:
             # fill it in.
             gh release edit "$tag" --prerelease="$prerelease" \
               --title "NeoSet $VERSION" --notes-file notes.md
-            gh release upload "$tag" --clobber rpms/*.rpm sources/*.tar.xz
+            gh release upload "$tag" --clobber "${files[@]}"
           else
             gh release create "$tag" --verify-tag --prerelease="$prerelease" \
-              --title "NeoSet $VERSION" --notes-file notes.md \
-              rpms/*.rpm sources/*.tar.xz
+              --title "NeoSet $VERSION" --notes-file notes.md "${files[@]}"
           fi
+
+      - name: Put new model packages on the repodata release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A model package is uploaded once per version; the ones already there stay as they are, so
+          # users who have them never download them again.
+          have=$(gh release view repodata --json assets --jq '.assets[].name')
+          for f in rpms/neoset-model-*.rpm; do
+            name=$(basename "$f")
+            if printf '%s\n' "$have" | grep -qxF "$name"; then
+              echo "$name: already on the repodata release"
+            else
+              gh release upload repodata "$f"
+            fi
+          done

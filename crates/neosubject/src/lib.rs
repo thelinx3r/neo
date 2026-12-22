@@ -5,7 +5,8 @@
 //! - **Instant** is built in: classical computer vision, about a second, good when the subject
 //!   stands out from what is behind it.
 //! - **Precise** runs a neural network on this computer, about ten seconds, good on busy pictures
-//!   and on hair and fur. Its [`Model`] is an optional download that NeoSet does not contain.
+//!   and on hair and fur. Its [`Model`] is an optional download, or comes built in with copies of
+//!   NeoSet that include it.
 //!
 //! What neither gets right, a [`Stroke`] of the brush puts right ([`fix`]).
 //!
@@ -25,7 +26,7 @@ use serde::{Deserialize, Serialize};
 pub use brush::{Stroke, fix};
 #[cfg(feature = "precise")]
 pub use model::download;
-pub use model::{DownloadError, Model, folder};
+pub use model::{DownloadError, Model, folder, folders};
 
 use classic::grid::RgbImage;
 
@@ -151,7 +152,7 @@ fn precise(img: &Image, method: Method, progress: &(dyn Fn(f32) -> bool + Sync))
     const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
     const SPREAD: [f32; 3] = [0.229, 0.224, 0.225];
     let missing = FindError::NoModel(method.key());
-    let Some(path) = method.model().filter(|m| m.installed()).and_then(Model::path) else { return Err(missing) };
+    let Some(path) = method.model().and_then(Model::found) else { return Err(missing) };
     if !progress(0.0) {
         return Err(FindError::Stopped);
     }

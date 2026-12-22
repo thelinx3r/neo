@@ -1,9 +1,11 @@
 //! The optional models behind the precise finder: where they come from, and keeping them on this
 //! computer.
 //!
-//! NeoSet does not contain them. The person decides to download one, once, straight from its
-//! author's own release page; from then on everything happens on this computer and no picture ever
-//! leaves it.
+//! The plain NeoSet does not contain them. The person decides to download one, once, straight from
+//! its author's own release page; from then on everything happens on this computer and no picture
+//! ever leaves it. A copy of NeoSet with the models built in (such as the `neoset-studio-ai`
+//! package) puts them in a system folder instead, where they are found the same way and never
+//! downloaded again; see [`folders`].
 
 use std::path::PathBuf;
 
@@ -63,14 +65,31 @@ impl Model {
         }
     }
 
-    /// The model's file on this computer, whether or not it is there yet.
+    /// Where a download of the model goes, in the person's own [`folder`], whether or not it is
+    /// there yet.
     pub fn path(self) -> Option<PathBuf> {
         folder().map(|f| f.join(self.file_name()))
     }
 
+    /// The model's file on this computer: the first complete copy in [`folders`], downloaded or
+    /// built in.
+    pub fn found(self) -> Option<PathBuf> {
+        folders()
+            .into_iter()
+            .map(|f| f.join(self.file_name()))
+            .find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == self.bytes()))
+    }
+
     /// Whether the model is on this computer.
     pub fn installed(self) -> bool {
-        self.path().and_then(|p| std::fs::metadata(p).ok()).is_some_and(|m| m.is_file() && m.len() == self.bytes())
+        self.found().is_some()
+    }
+
+    /// Whether the model came with this copy of NeoSet (from a system folder) rather than being
+    /// downloaded. Such a copy is not the person's to delete: it goes with the package that brought
+    /// it.
+    pub fn built_in(self) -> bool {
+        self.found().is_some_and(|p| Some(p) != self.path())
     }
 
     /// How much of the model an interrupted download has already brought (0 to 1).
@@ -79,7 +98,8 @@ impl Model {
         part.and_then(|p| std::fs::metadata(p).ok()).map_or(0.0, |m| (m.len() as f64 / self.bytes() as f64) as f32).min(1.0)
     }
 
-    /// Deletes the model, and any unfinished download of it, from this computer.
+    /// Deletes the downloaded model, and any unfinished download of it, from this computer. A
+    /// [built-in](Model::built_in) copy stays.
     pub fn remove(self) -> std::io::Result<()> {
         let Some(path) = self.path() else { return Ok(()) };
         for p in [path.with_extension("part"), path] {
@@ -92,11 +112,29 @@ impl Model {
     }
 }
 
-/// The folder the models are kept in: `$NEOSET_MODELS`, or `models` in NeoSet's data folder
+/// The folder downloaded models are kept in: `$NEOSET_MODELS`, or `models` in NeoSet's data folder
 /// (`$XDG_DATA_HOME/neoset`, `~/.local/share/neoset`, `%APPDATA%\neoset` or
 /// `~/Library/Application Support/neoset`).
 pub fn folder() -> Option<PathBuf> {
-    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    user_folder(&env)
+}
+
+/// Every folder a model is looked for in, in order: the person's own [`folder`], then the folders
+/// a copy of NeoSet with built-in models puts them in. On Linux and other Unix systems those are
+/// `neoset/models` in each of `$XDG_DATA_DIRS` (`/usr/local/share` and `/usr/share` when it is not
+/// set); everywhere, `share/neoset/models` beside the folder of the program itself (so
+/// `/usr/share/neoset/models` for `/usr/bin/neoset`, or the same place inside an unpacked archive).
+pub fn folders() -> Vec<PathBuf> {
+    let exe = std::env::current_exe().ok();
+    search_path(&env, exe.as_deref(), cfg!(all(unix, not(target_os = "macos"))))
+}
+
+fn env(k: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(k).filter(|v| !v.is_empty())
+}
+
+fn user_folder(var: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let var = |k: &str| var(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(f) = var("NEOSET_MODELS") {
         return Some(f);
     }
@@ -108,6 +146,23 @@ pub fn folder() -> Option<PathBuf> {
         var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))
     };
     data.map(|d| d.join("neoset").join("models"))
+}
+
+/// [`folders`], from the environment `var`, the program's path `exe`, and whether the XDG system
+/// data folders apply.
+fn search_path(var: &dyn Fn(&str) -> Option<std::ffi::OsString>, exe: Option<&std::path::Path>, xdg: bool) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = user_folder(var).into_iter().collect();
+    if xdg {
+        let dirs = var("XDG_DATA_DIRS").filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+        // Relative entries are not allowed by the XDG rules, and would depend on where NeoSet starts.
+        all.extend(std::env::split_paths(&dirs).filter(|d| d.is_absolute()).map(|d| d.join("neoset").join("models")));
+    }
+    if let Some(prefix) = exe.and_then(std::path::Path::parent).and_then(std::path::Path::parent) {
+        all.push(prefix.join("share").join("neoset").join("models"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    all.retain(|f| seen.insert(f.clone()));
+    all
 }
 
 /// Why a download did not finish.
@@ -215,6 +270,46 @@ fn download_from(
     std::fs::rename(&part, path)?;
     progress(1.0);
     Ok(true)
+}
+
+#[cfg(test)]
+mod search_tests {
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+
+    fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+        let pairs: Vec<(String, OsString)> = pairs.iter().map(|(k, v)| ((*k).to_owned(), OsString::from(v))).collect();
+        move |k: &str| pairs.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn the_persons_own_folder_comes_before_the_built_in_ones() {
+        let var = vars(&[("NEOSET_MODELS", "/home/a/models"), ("XDG_DATA_DIRS", "/opt/share:/usr/share")]);
+        let got = search_path(&var, Some(Path::new("/usr/bin/neoset")), true);
+        let want: Vec<PathBuf> =
+            ["/home/a/models", "/opt/share/neoset/models", "/usr/share/neoset/models"].iter().map(PathBuf::from).collect();
+        // The program's own share folder is /usr/share here too, and is listed once.
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn without_xdg_data_dirs_the_usual_system_folders_are_searched() {
+        let var = vars(&[("NEOSET_MODELS", "/m")]);
+        let got = search_path(&var, None, true);
+        assert!(got.contains(&PathBuf::from("/usr/share/neoset/models")));
+        assert!(got.contains(&PathBuf::from("/usr/local/share/neoset/models")));
+        assert_eq!(got[0], PathBuf::from("/m"));
+    }
+
+    #[test]
+    fn relative_entries_and_other_systems_add_only_the_programs_own_folder() {
+        let var = vars(&[("NEOSET_MODELS", "/m"), ("XDG_DATA_DIRS", "share:/usr/share")]);
+        assert!(!search_path(&var, None, true).iter().any(|f| f.is_relative()));
+        let got = search_path(&var, Some(Path::new("/opt/neoset/bin/neoset")), false);
+        assert_eq!(got, vec![PathBuf::from("/m"), PathBuf::from("/opt/neoset/share/neoset/models")]);
+    }
 }
 
 #[cfg(feature = "precise")]
