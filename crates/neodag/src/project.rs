@@ -1248,7 +1248,7 @@ mod tests {
         let mut g = opened("l.cyber_neon");
         let (e, inner) = {
             let look = g.node(LOOK).expect("look");
-            let e = &look.inputs()[1];
+            let e = look.inputs().iter().find(|e| g.node(&e.source).is_some_and(|n| !n.is_genesis())).expect("a group");
             (e.id, e.source.clone())
         };
         let before = g.clone();
