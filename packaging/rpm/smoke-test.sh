@@ -3,7 +3,9 @@
 # manager pulls the dependencies from the distribution's own repositories), then checks that the
 # neoset command renders a look, that NeoSet Studio opens a window and renders itself on a virtual X
 # display, and that the AI model came with them: the app finds it where its package put it, the
-# precise finder runs with it, and it cannot be deleted from the app.
+# precise finder runs with it, and it cannot be deleted from the app. If window.sh (the studio's own
+# window test, apps/neoset-studio/tests/window.sh) is beside this script, it runs on the installed
+# studio too: it types into the real window, pasting and copying with the system's clipboard.
 #
 # Used by .github/workflows/rpm.yml in Fedora, AlmaLinux and openSUSE containers, as root.
 #
@@ -17,6 +19,7 @@ set -eu
 rpms=$1
 models=$2
 out=$3
+here=$(dirname "$0")
 mkdir -p "$out"
 
 # shellcheck source=/dev/null
@@ -116,6 +119,18 @@ if command -v Xvfb > /dev/null; then
     DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 timeout 300 neoset-studio --size 1400x900 --screenshot "$out/studio.png"
     test -s "$out/studio.png"
     window=1
+    if [ -f "$here/window.sh" ]; then
+        if [ -n "$suse" ]; then
+            zypper --non-interactive install --no-recommends xdotool xclip || true
+        else
+            dnf -y install --setopt=install_weak_deps=False xdotool xclip || true
+        fi
+        if command -v xdotool > /dev/null && command -v xclip > /dev/null; then
+            DISPLAY=:99 sh "$here/window.sh" /usr/bin/neoset-studio
+        else
+            echo "::warning::$PRETTY_NAME offers no xdotool or xclip, so the clipboard test did not run here"
+        fi
+    fi
 else
     # Reported, not hidden: the window test then runs on the other distributions only.
     echo "::warning::$PRETTY_NAME offers no virtual X server (Xvfb), so NeoSet Studio's window was not opened here"

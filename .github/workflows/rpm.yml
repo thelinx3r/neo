@@ -85,6 +85,11 @@ jobs:
       - name: Model packages match the models of the app
         run: python3 -I packaging/rpm/models.py check
 
+      # The release notes say what is new from the version's <release> entry in the AppStream
+      # metadata, which software centres show too.
+      - name: The version says what is new
+        run: python3 -I packaging/rpm/release-notes.py "${{ steps.version.outputs.version }}"
+
       - name: The repodata release exists
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -113,10 +118,18 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+      - name: The install test, with the studio's window test
+        run: |
+          mkdir smoke
+          cp packaging/rpm/smoke-test.sh smoke/
+          # Types into the real window and uses the system's clipboard, which the studio's other
+          # tests cannot (0.2.0 shipped without the clipboard).
+          if [ -f apps/neoset-studio/tests/window.sh ]; then cp apps/neoset-studio/tests/window.sh smoke/; fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: smoke-test
-          path: packaging/rpm/smoke-test.sh
+          path: smoke/
           if-no-files-found: error
 
   build:
@@ -380,7 +393,13 @@ jobs:
           for f in rpms/*.rpm; do
             case "$f" in */neoset-model-*) ;; *) files+=("$f") ;; esac
           done
-          cat > notes.md <<EOF
+          {
+            echo "## What's new"
+            echo
+            python3 -I packaging/rpm/release-notes.py "$VERSION"
+            echo
+          } > notes.md
+          cat >> notes.md <<EOF
           ## Install
 
           Fedora, RHEL, AlmaLinux, Rocky Linux:
