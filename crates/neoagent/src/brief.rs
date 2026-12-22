@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use neodag::Graph;
+use neofx::Image;
 
 use crate::measure::Readings;
 use crate::menu;
@@ -49,6 +50,27 @@ pub fn opening(r: &Request, photo: &Readings, earlier: &[String]) -> String {
         }
     }
     out
+}
+
+/// What is known of the subject's outline, which blocks can follow.
+pub fn subject(photo: &Image) -> String {
+    let found = photo.subject.as_ref().filter(|m| !m.is_flat()).and_then(|m| m.extent().map(|e| (m, e)));
+    let Some((m, e)) = found else {
+        return "The app does not know the outline of the photo's subject. Do not limit blocks to the subject or the background, and leave the \
+                cut-out blocks alone: they would do nothing here.\n"
+            .into();
+    };
+    let (w, h) = (m.width.max(1) as f32, m.height.max(1) as f32);
+    let part = |x: f32, of: f32| (x / of * 100.0).round();
+    format!(
+        "The app knows the outline of the photo's subject: it covers {}% of the picture, from {}% to {}% across and from {}% to {}% down. Blocks can \
+         apply to the subject or the background alone, and cut-out blocks follow the outline.\n",
+        (e.share * 100.0).round(),
+        part(e.x0, w),
+        part(e.x1, w),
+        part(e.y0, h),
+        part(e.y1, h)
+    )
 }
 
 /// The look as it is now.

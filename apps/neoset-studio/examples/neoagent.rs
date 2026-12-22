@@ -170,7 +170,7 @@ impl Demo {
                 self.events.push_back(vec![Event::PointerMoved(r.center() + vec2(2.0, 1.0))]);
                 self.events.push_back(vec![Event::PointerMoved(r.center())]);
             }
-            Step::Away => self.events.push_back(vec![Event::PointerMoved(pos2(700.0, 6.0))]),
+            Step::Away => self.events.push_back(vec![Event::PointerMoved(pos2(700.0, 990.0))]),
             Step::Drag(name, a, b) => {
                 let Some((r, _)) = find(name) else { return };
                 let on = |p: Pos2| r.min + r.size() * p.to_vec2();
@@ -258,24 +258,24 @@ fn directions(_: &Studio) -> Vec<Reply> {
     vec![
         calls(&[(
             "try_out",
-            json!({"items": ["c.neon_night", "c.live_wire", "c.woodcut_block", "c.watercolour", "c.silkscreen", "c.dusk_duotone",
-                "c.leaded_glass", "c.impasto_swirl", "c.paper_diorama", "c.golden_hour"]}),
+            json!({"items": ["l.cyber_neon", "s.neon_noir", "l.copperplate", "l.watercolour_journal", "l.gallery_screenprint",
+                "l.swirling_night", "l.golden_seams", "l.brush_and_ink", "l.layered_paper", "l.last_light"]}),
         )]),
         calls(&[(
             "draft",
-            json!({"name": "neon", "from": "l.cyber_neon", "changes": [
+            json!({"name": "neon", "from": "s.neon_noir", "changes": [
                 {"do": "add", "use": "m.lens_streak", "opacity": 0.4, "why": "Light spills off the bill, right across the frame"},
                 {"do": "add", "use": "m.grain_fine", "opacity": 0.5, "why": "Keeps the dark leaves alive"}]}),
         )]),
         calls(&[
             (
                 "draft",
-                json!({"name": "plate", "from": "l.field_sketchbook", "changes": [
+                json!({"name": "plate", "from": "l.copperplate", "changes": [
                     {"do": "add", "use": "m.amber_wash", "opacity": 0.4, "why": "Ages the paper by a century"}]}),
             ),
             (
                 "draft",
-                json!({"name": "poster", "from": "l.halftone_poster", "changes": [
+                json!({"name": "poster", "from": "l.gallery_screenprint", "changes": [
                     {"do": "add", "use": "m.newsprint_paper", "opacity": 0.7, "why": "Gives the ink something to sit on"}]}),
             ),
         ]),
@@ -284,8 +284,8 @@ fn directions(_: &Studio) -> Vec<Reply> {
             (
                 "show",
                 json!({"kind": "directions", "title": "Three lives for this hornbill", "options": [
-                    {"draft": "neon", "title": "Neon Canopy", "why": "Every feather edge becomes a tube of light in a dark forest.", "words": ["electric", "nocturnal"]},
-                    {"draft": "plate", "title": "Expedition Plate", "why": "A profile this clean belongs in a naturalist's sketchbook.", "words": ["patient", "inky", "aged"]},
+                    {"draft": "neon", "title": "Night Witness", "why": "That sideways stare has seen something. Neon through the blinds does the rest.", "words": ["electric", "nocturnal"]},
+                    {"draft": "plate", "title": "Expedition Plate", "why": "A profile this clean belongs in a naturalist's book of engravings.", "words": ["patient", "inky", "aged"]},
                     {"draft": "poster", "title": "Loud Bird", "why": "That huge curved bill already wants to be a poster.", "words": ["graphic", "playful"]}],
                 "next": ["Something calmer", "Only black and white", "More like a film"]}),
             ),
@@ -298,13 +298,18 @@ fn late_summer(_: &Studio) -> Vec<Reply> {
         "apply",
         json!({"title": "Late summer evening", "why": "Low sun through the leaves, and the haze of a warm day over it.",
             "changes": [
-                {"do": "add", "use": "c.golden_hour", "as": "sun", "why": "The last hour of light, from the left"},
+                {"do": "add", "use": "c.golden_hour", "as": "sun", "why": "The last hour of light over everything"},
+                {"do": "add", "use": "g.light_rays", "as": "rays", "values": [
+                    {"setting": "center_x", "value": 0.86}, {"setting": "center_y", "value": -0.12}, {"setting": "length", "value": 0.75},
+                    {"setting": "threshold", "value": 0.55}, {"setting": "streaks", "value": 0.7}, {"setting": "tint", "value": "#ffcc7a"}],
+                    "why": "Sun through the leaves, from the upper right"},
                 {"do": "add", "use": "m.mist", "as": "haze", "why": "Warm air between you and the bird"},
                 {"do": "add", "use": "m.leak_warm", "as": "leak", "opacity": 0.4, "why": "A little light gets into the camera"},
                 {"do": "add", "use": "m.grain_fine", "as": "grain", "opacity": 0.8, "why": "Grain like film left in the sun"}],
             "panel": {"title": "Late summer", "dials": [
                 {"name": "Sun warmth", "low": "Overcast", "high": "Golden", "start": 0.62, "moves": [
-                    {"block": "sun", "setting": "opacity", "from": 0.1, "to": 1.0}, {"block": "leak", "setting": "opacity", "from": 0.0, "to": 0.7}]},
+                    {"block": "sun", "setting": "opacity", "from": 0.1, "to": 1.0}, {"block": "rays", "setting": "intensity", "from": 0.0, "to": 1.6},
+                    {"block": "rays", "setting": "haze", "from": 0.0, "to": 0.75}, {"block": "leak", "setting": "opacity", "from": 0.0, "to": 0.7}]},
                 {"name": "Haze", "low": "Clear", "high": "Dreamy", "start": 0.4, "moves": [{"block": "haze", "setting": "opacity", "from": 0.0, "to": 1.0}]},
                 {"name": "Nostalgia", "low": "Today", "high": "Old film", "start": 0.35, "moves": [
                     {"block": "grain", "setting": "opacity", "from": 0.2, "to": 1.0}]}],
@@ -361,8 +366,8 @@ fn which_dramatic(s: &Studio) -> Vec<Reply> {
 fn why_so_dark(s: &Studio) -> Vec<Reply> {
     vec![calls(&[(
         "answer",
-        json!({"text": "Neon Night pulls the leaves down to violet so that the bill is the brightest thing left. Turn its strength down to get them back.",
-            "blocks": [block(s, "Neon Night")], "next": ["Lighter leaves", "Darker still"]}),
+        json!({"text": "Noir with Neon turns the leaves almost black, so that the bill is the brightest thing left. Turn its strength down to get them back.",
+            "blocks": [block(s, "Noir with Neon")], "next": ["Lighter leaves", "Darker still"]}),
     )])]
 }
 
@@ -426,10 +431,10 @@ fn story() -> Vec<Step> {
         Shot("11-drafts-arriving"),
         Settle,
         Shot("12-three-directions"),
-        Point("Use Neon Canopy"),
+        Point("Use Night Witness"),
         Wait(300),
         Shot("13-pointing-at-one"),
-        Click("Use Neon Canopy"),
+        Click("Use Night Witness"),
         Away,
         Wait(1500),
         Shot("14-being-built"),

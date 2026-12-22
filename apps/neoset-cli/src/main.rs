@@ -187,11 +187,13 @@ fn level_name(level: u32) -> String {
         0 => "genesis".into(),
         1 => "micro".into(),
         2 => "component".into(),
-        3 => "look".into(),
-        4 => "signature".into(),
-        5 => "opus".into(),
         n => format!("level {n}"),
     }
+}
+
+/// What a node is called in lists: a finished look by that name, anything else by its level.
+fn kind_name(n: &neodag::Node, level: u32) -> String {
+    if neodag::stock::is_preset(n) { "look".into() } else { level_name(level) }
 }
 
 fn list(g: &Graph, args: &Args) {
@@ -209,7 +211,7 @@ fn list(g: &Graph, args: &Args) {
         .collect();
     rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
     for (level, n) in &rows {
-        say!("{:<26} {:<10} {:<28} {}", n.id, level_name(*level), n.name, n.description);
+        say!("{:<26} {:<10} {:<28} {}", n.id, kind_name(n, *level), n.name, n.description);
     }
     eprintln!("{} nodes", rows.len());
 }
@@ -230,7 +232,7 @@ fn hex(c: [f32; 3]) -> String {
 
 fn show(g: &Graph, args: &Args) -> Result<(), String> {
     let n = node_arg(g, args)?;
-    say!("{} ({})  ·  {}", n.name, n.id, level_name(g.level(&n.id)));
+    say!("{} ({})  ·  {}", n.name, n.id, kind_name(n, g.level(&n.id)));
     if !n.description.is_empty() {
         say!("{}", n.description);
     }
@@ -440,8 +442,10 @@ fn check(args: &Args) -> Result<(), String> {
         *by_level.entry(*l).or_default() += 1;
     }
     let summary: Vec<String> = by_level.iter().map(|(l, n)| format!("{n} {}", level_name(*l))).collect();
-    say!("valid NeoDAG: {}", summary.join(", "));
-    let frame: Vec<&str> = g.nodes().filter(|n| !n.is_genesis() && g.needs_full_frame(&n.id)).map(|n| n.id.as_str()).collect();
+    let looks = g.nodes().filter(|n| neodag::stock::is_preset(n)).count();
+    say!("valid NeoDAG: {}; {looks} finished looks", summary.join(", "));
+    let needs_all = |id: &str| g.unmeasured(id).as_ref().unwrap_or(&g).needs_full_frame(id);
+    let frame: Vec<&str> = g.nodes().filter(|n| !n.is_genesis() && needs_all(&n.id)).map(|n| n.id.as_str()).collect();
     if !frame.is_empty() {
         say!("{} nodes need the whole frame and cannot become PhotoCraft plug-ins: {}", frame.len(), frame.join(", "));
     }

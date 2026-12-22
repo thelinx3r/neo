@@ -952,7 +952,8 @@ impl Studio {
         }
         // Only a text field takes the keys: undo must work right after moving a slider.
         let typing = ctx.text_edit_focused();
-        let popup = egui::Popup::is_any_open(ctx);
+        // Escape closes a menu or what NeoAgent shows first, and lets go of the block after that.
+        let over = egui::Popup::is_any_open(ctx) || self.panels.agent.takes_escape();
         let mut fired = Vec::new();
         // egui matches a shortcut without Shift to a press with Shift too, so the longer
         // combinations (Ctrl+Shift+S) must be tried before the shorter ones (Ctrl+S).
@@ -960,8 +961,8 @@ impl Studio {
         order.sort_by_key(|a| std::cmp::Reverse(a.info().shortcut.map_or(0, |s| u8::from(s.modifiers.shift) + u8::from(s.modifiers.alt))));
         ctx.input_mut(|i| {
             for a in order {
-                // While typing, some keys belong to the text field; Escape closes a menu first.
-                if typing && a.yields_to_typing() || popup && a == Action::Deselect {
+                // While typing, some keys belong to the text field.
+                if typing && a.yields_to_typing() || over && a == Action::Deselect {
                     continue;
                 }
                 if let Some(s) = a.info().shortcut

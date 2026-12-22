@@ -287,6 +287,12 @@ impl Studio {
             tr("Ctrl+G groups the chosen blocks. Delete takes them out.").to_owned()
         } else if !self.sel.path.is_empty() {
             trf("{name} is selected: its settings are in the Inspector. Escape lets it go.", &[("name", &name(&self.sel.path))])
+        } else if self.workspace == Workspace::Explore {
+            tr("Click the picture you like best, and eight more grow around it. The strip below leads back.").to_owned()
+        } else if self.workspace == Workspace::Blend && !self.doc.is_blank() {
+            tr("Drag the dot on the pad, or drop another preset on one of its sides.").to_owned()
+        } else if self.workspace == Workspace::Watch && !self.doc.is_blank() {
+            tr("Space plays and pauses. Click any step to stop there and change it.").to_owned()
         } else if self.doc.is_blank() {
             tr("Point at a preset to try it on your picture, click it to use it.").to_owned()
         } else {

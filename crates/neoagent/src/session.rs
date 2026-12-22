@@ -130,6 +130,8 @@ pub struct Session {
     small: Arc<Image>,
     photo: Readings,
     photo_id: u64,
+    /// Which outline of its subject the model knows of.
+    outline: Option<u64>,
     show_photo: bool,
     drafts: BTreeMap<String, Draft>,
     order: Vec<String>,
@@ -181,6 +183,7 @@ impl Session {
             small: Arc::new(Image::filled(1, 1, [0.0, 0.0, 0.0, 1.0])),
             photo: Readings::default(),
             photo_id: 0,
+            outline: None,
             show_photo: true,
             drafts: BTreeMap::new(),
             order: Vec::new(),
@@ -356,9 +359,18 @@ impl Session {
             self.small = Arc::new(r.photo.downscale(DRAFT_SIDE));
             self.photo = measure::read(&self.small, &self.small);
             self.photo_id = id;
+            self.outline = r.photo.subject.as_ref().map(|m| m.fp);
             self.renderer.clear();
             self.earlier.clear();
             self.close();
+        }
+        // The same photo, with its subject found (or outlined anew) in the meantime.
+        let outline = r.photo.subject.as_ref().map(|m| m.fp);
+        let outlined = outline != self.outline;
+        if outlined {
+            self.small = Arc::new(r.photo.downscale(DRAFT_SIDE));
+            self.outline = outline;
+            self.seen = None;
         }
         let stale = self.last.elapsed() > FRESH_FOR && self.read > LONG;
         if self.show_photo != r.show_photo || stale || self.read > TOO_LONG {
@@ -376,7 +388,10 @@ impl Session {
                 parts.push(photo(&r.photo, PHOTO_SIDE)?);
             }
             parts.push(Part::Text(brief::opening(r, &self.photo, &self.earlier)));
+            parts.push(Part::Text(brief::subject(&r.photo)));
             self.open = true;
+        } else if outlined {
+            parts.push(Part::Text(brief::subject(&r.photo)));
         }
         if self.seen.as_ref().is_none_or(|s| !s.same(base)) {
             let blank = r.graph.node(LOOK).is_none_or(|n| n.inputs().is_empty());

@@ -30,8 +30,8 @@ The Smithsonian does not endorse NeoSet.
 
 ## Sample photos (`docs/images`)
 
-The pictures in the documentation are the stock looks applied to photos from the
-[scikit-image](https://scikit-image.org) sample data:
+The pictures of the studio show the hornbill above. The others are the stock looks applied to photos
+from the [scikit-image](https://scikit-image.org) sample data:
 
 - “Chelsea” the cat, by Stefan van der Walt, released under CC0.
 - Astronaut Eileen Collins, NASA, in the public domain.

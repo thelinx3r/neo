@@ -196,7 +196,9 @@ fn directions() -> Vec<Reply> {
     let draft = |name: &str, from: &str| ("draft", json!({"name": name, "from": from}));
     let option = |name: &str, title: &str| json!({"draft": name, "title": title, "why": "It suits the bird"});
     vec![
-        Scripted::calls(&[draft("a", "l.live_wire"), draft("b", "l.halftone_poster"), draft("c", "l.vapor_dream")].map(|(t, j)| (t, j))),
+        Scripted::calls(
+            &[draft("a", "s.neon_noir"), draft("b", "l.gallery_screenprint"), draft("c", "l.vapor_dream")].map(|(t, j)| (t, j)),
+        ),
         Scripted::calls(&[(
             "show",
             json!({"kind": "directions", "title": "Three moods", "options": [option("a", "Wires"), option("b", "Poster"), option("c", "Dream")], "next": []}),
@@ -243,7 +245,7 @@ fn three_directions_show_large_and_a_key_takes_one() {
     assert_eq!(a.versions(), before + 1);
     assert!(a.h.state().neoagent().on_stage().is_none());
     // It is a copy of a preset like any other, and knows where it is from.
-    assert_eq!(project::origin(a.graph()).map(|n| n.id.as_str()), Some("l.halftone_poster"));
+    assert_eq!(project::origin(a.graph()).map(|n| n.id.as_str()), Some("l.gallery_screenprint"));
     // Another one from the same card takes its place; the first is history.
     click(&mut a.h, "Open the card: Three moods");
     click(&mut a.h, "Use Wires");
@@ -259,7 +261,7 @@ fn three_directions_show_large_and_a_key_takes_one() {
 
 #[test]
 fn a_block_has_alternatives_right_there() {
-    let mut a = agent(open("l.old_photograph"));
+    let mut a = agent(open("l.faded_summer"));
     let name = a.blocks()[1].clone();
     let block = format!("#{}", a.handle(&name));
     let others = a.graph().clone();
@@ -285,6 +287,11 @@ fn a_block_has_alternatives_right_there() {
     assert_eq!(a.blocks()[1], "Neon Edges");
     let moved = diff::differences(&others, a.graph());
     assert_eq!(moved.len(), 1, "only that block: {moved:?}");
+    // Escape puts the window away and keeps the block; the next one lets go of it.
+    press(&mut a.h, NONE, egui::Key::Escape);
+    assert!(a.h.state().neoagent().popup.is_none() && !a.h.state().selected().is_empty());
+    press(&mut a.h, NONE, egui::Key::Escape);
+    assert!(a.h.state().selected().is_empty());
 }
 
 #[test]

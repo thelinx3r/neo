@@ -213,8 +213,8 @@ fn point(ui: &mut Ui, icon: Icon, text: &str) {
 // Before there is a key
 
 /// Presets that show, without any model, what three directions look like: by how light the photo is.
-const DARK: [&str; 3] = ["l.dusk_duotone", "l.live_wire", "l.paper_diorama"];
-const LIGHT: [&str; 3] = ["l.silkscreen_pop", "l.blueprint", "l.vapor_dream"];
+const DARK: [&str; 3] = ["s.neon_noir", "l.watercolour_journal", "l.swirling_night"];
+const LIGHT: [&str; 3] = ["l.travel_poster", "l.golden_seams", "l.vapor_dream"];
 
 fn connect(ui: &mut Ui, st: &mut AgentState, view: &View<'_>, out: &mut Vec<Intent>) {
     let t = tokens();

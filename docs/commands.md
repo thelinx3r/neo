@@ -93,7 +93,7 @@ Adds a copy of a node as a block of a group: of the look itself, or of `project.
 ```json
 {
   "command": "neoset.block.add",
-  "source": "m.film_grain",
+  "source": "m.soft_grain",
   "parent": "project.look",
   "index": 1,
   "pos": null

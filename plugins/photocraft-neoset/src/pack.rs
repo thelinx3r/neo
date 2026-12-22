@@ -23,7 +23,7 @@ pub struct PackItem {
 
 /// The nodes a pack offers by default: the finished looks and signatures, in library order.
 pub fn ready_made(graph: &Graph) -> Vec<NodeId> {
-    graph.nodes().filter(|n| matches!(n.family.as_str(), "Look" | "Signature")).map(|n| n.id.clone()).collect()
+    graph.nodes().filter(|n| neodag::stock::is_preset(n)).map(|n| n.id.clone()).collect()
 }
 
 /// The file name of a node's plug-in.

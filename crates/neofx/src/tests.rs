@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use neodag::{Params, Value, catalog};
+use neodag::{Category, Params, Value, catalog};
 
 use crate::image::{Ctx, Image};
 use crate::ops::kernel;
@@ -44,9 +44,11 @@ fn every_kernel_gives_finite_pixels_of_the_same_size_at_its_domain_corners() {
 fn every_default_genesis_node_visibly_changes_the_image() {
     // Large enough for sparse effects (dust specks, scratches) to land somewhere.
     let img = sample::scene(192, 128);
-    let ctx = Ctx::full(&img);
     for s in catalog().all() {
         let k = kernel(&s.op).expect("kernel");
+        // The cut-out effects work around a balloon of a few pixels, so their lengths have to be as
+        // small as the picture is.
+        let ctx = if s.category == Category::Cutout { Ctx::look(&img) } else { Ctx::full(&img) };
         let out = k(&img, &Params::defaults(&s.params), &ctx);
         let diff: f32 = out.data.iter().zip(&img.data).map(|(a, b)| (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>()).sum::<f32>()
             / img.data.len() as f32;
@@ -151,19 +153,50 @@ fn macros_reach_into_the_look() {
     // Turning a look's macro from its minimum to its maximum changes the rendered result.
     let g = neodag::stock::graph().expect("stock");
     let img = Arc::new(sample::scene(96, 64));
-    let ctx = Ctx::full(&img);
+    // Up close, and with the look shrunk to fit so small a picture.
+    let views = [Ctx::full(&img), Ctx::look(&img)];
     let mut r = Renderer::default();
+    let mut idle = Vec::new();
     for n in g.composites().into_iter().filter(|n| !n.settings().is_empty()) {
         for m in n.settings() {
             let mut lo = Params::default();
             lo.set(&m.key, Value::Num(m.from_unit(0.0).unwrap_or(0.0)));
             let mut hi = Params::default();
             hi.set(&m.key, Value::Num(m.from_unit(1.0).unwrap_or(1.0)));
-            let a = r.render(&g, &n.id, &lo, &img, &ctx).expect("render");
-            let b = r.render(&g, &n.id, &hi, &img, &ctx).expect("render");
-            assert!(a.data != b.data, "{}: macro {} does nothing", n.id, m.key);
+            let mut at = |p: &Params, ctx: &Ctx| r.render(&g, &n.id, p, &img, ctx).expect("render");
+            if views.iter().all(|ctx| at(&lo, ctx).data == at(&hi, ctx).data) {
+                idle.push(format!("{}: {}", n.id, m.key));
+            }
         }
     }
+    assert!(idle.is_empty(), "controls that do nothing: {idle:?}");
+}
+
+#[test]
+fn every_look_stays_a_picture_with_each_control_at_its_ends() {
+    // Whatever one control is set to, what the picture shows can still be made out: some of its
+    // light and dark is left, and it has not gone black or white.
+    let g = neodag::stock::graph().expect("stock");
+    let img = Arc::new(sample::scene(120, 80));
+    let ctx = Ctx::look(&img);
+    let mut r = Renderer::default();
+    let mut lost = Vec::new();
+    for n in g.nodes().filter(|n| neodag::stock::is_preset(n)) {
+        for m in n.settings() {
+            for end in [0.0, 1.0] {
+                let mut p = Params::default();
+                p.set(&m.key, Value::Num(m.from_unit(end).unwrap_or(end)));
+                let out = r.render(&g, &n.id, &p, &img, &ctx).expect("render");
+                let l: Vec<f32> = out.data.iter().map(|c| crate::color::luma(*c)).collect();
+                let mean = l.iter().sum::<f32>() / l.len() as f32;
+                let spread = (l.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / l.len() as f32).sqrt();
+                if !(0.06..=0.92).contains(&mean) || spread < 0.05 {
+                    lost.push(format!("{} with {} at {end}: mean {mean:.2}, spread {spread:.2}", n.id, m.key));
+                }
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
 }
 
 #[test]

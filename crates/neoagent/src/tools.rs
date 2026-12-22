@@ -45,10 +45,10 @@ fn changes() -> Json {
             "values": list(object(&["setting", "value"], json!({"setting": text("the setting's key"), "value": text("a number, on/off, an option or a colour such as #ff8800, as text")})), "the settings to change; the others stay"),
             "opacity": {"type": "number", "description": "how much of the block shows, 0 to 1"},
             "blend": {"type": "string", "enum": change::blend_names(), "description": "how it is laid over what comes before it"},
-            "where": object(&["by", "from", "to"], json!({
-                "by": {"type": "string", "enum": change::area_names(), "description": "brightness 0 black to 1 white; colourfulness 0 grey to 1 vivid; distance 0 the centre of the frame to 1 its corners"},
-                "from": {"type": "number", "description": "0 to 1"},
-                "to": {"type": "number", "description": "0 to 1"},
+            "where": object(&["by"], json!({
+                "by": {"type": "string", "enum": change::area_names(), "description": "subject: only what the photo is of; background: only what is behind it; or from..to of brightness (0 black, 1 white), colourfulness (0 grey, 1 vivid) or distance (0 the centre of the frame, 1 its corners)"},
+                "from": {"type": "number", "description": "0 to 1; not for subject and background"},
+                "to": {"type": "number", "description": "0 to 1; not for subject and background"},
                 "soft": {"type": "number", "description": "how soft the border is, 0 to 0.5"},
                 "invert": {"type": "boolean", "description": "everywhere but there"}
             })),

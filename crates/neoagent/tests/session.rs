@@ -244,6 +244,37 @@ fn nothing_made_from_the_photo_is_sent_when_the_person_says_no() {
 }
 
 #[test]
+fn it_hears_where_the_subject_is_once_that_is_known_and_can_leave_it_alone() {
+    let mut s = Session::default();
+    let answer = || Scripted::calls(&[("answer", json!({"text": "Yes.", "next": []}))]);
+    let change = json!([{"do": "add", "use": "m.vignette", "where": {"by": "background"}}]);
+    let apply = Scripted::calls(&[("apply", json!({"title": "Dark behind", "why": "", "changes": change}))]);
+    let mut model = Scripted::new([answer(), apply, answer()]);
+    let mut r = request(Wish::Change { text: "a darker background".into(), block: None }, &graph(&[]));
+    let found = Arc::clone(&r.photo);
+    r.photo = Arc::new((*found).clone().with_subject(None));
+    let mut ask = |r: &Request| {
+        let from = model.sent.len();
+        let card = s.ask(&mut model, r, &AtomicBool::new(false), &mut |_| {}).expect("a card").card;
+        let sent = &model.sent[from..];
+        (card, told(sent).into_iter().map(|t| t.1).collect::<String>(), pictures(sent), model.restarts)
+    };
+    let (_, heard, ..) = ask(&r);
+    assert!(heard.contains("does not know the outline"), "{heard}");
+
+    // Found in the meantime: the same conversation goes on, with that as news and no new photo.
+    r.photo = found;
+    let (card, heard, pictures, restarts) = ask(&r);
+    assert!(heard.contains("knows the outline") && pictures == 0 && restarts == 1, "{heard}");
+    let Card::Change(c) = card else { panic!("{card:?}") };
+    let mask = c.after.0.node(LOOK).expect("look").inputs()[0].mask;
+    assert_eq!(mask, Some(neodag::Mask::background()));
+
+    // Once told, it is not told again.
+    assert!(!ask(&r).1.contains("the outline"));
+}
+
+#[test]
 fn a_limit_a_stop_and_a_failure_end_it() {
     let g = graph(&[]);
     let mut s = Session::default();

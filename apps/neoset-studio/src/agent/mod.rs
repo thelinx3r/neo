@@ -458,8 +458,13 @@ impl AgentState {
     // The photo
 
     /// Another photo is on the table. `ours` came with the studio, so there is nothing to ask.
+    /// The same one again, with its subject found or outlined anew, goes on where it was.
     pub fn set_photo(&mut self, image: &Image, ours: bool) {
         let small = Arc::new(image.downscale(PHOTO));
+        if self.photo.image.as_ref().is_some_and(|p| p.content_hash() == small.content_hash()) {
+            self.photo.image = Some(small);
+            return;
+        }
         let tiny = small.downscale(192);
         self.photo = Photo {
             readings: measure::read(&tiny, &tiny),
@@ -710,6 +715,11 @@ impl AgentState {
     /// Whether it shows something over the whole picture view.
     pub fn covers(&self) -> bool {
         self.on_stage().is_some() || self.run.as_ref().is_some_and(|r| !r.want.popup && r.want.is_choice())
+    }
+
+    /// Whether something of its own is open that Escape closes.
+    pub fn takes_escape(&self) -> bool {
+        self.popup.is_some() || self.on_stage().is_some()
     }
 
     /// The pictures standing on the stage.

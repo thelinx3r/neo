@@ -125,7 +125,7 @@ pub fn blend_names() -> Vec<String> {
 
 /// What an area can be measured by, as the model writes it.
 pub fn area_names() -> Vec<&'static str> {
-    vec!["brightness", "colourfulness", "distance"]
+    vec!["subject", "background", "brightness", "colourfulness", "distance"]
 }
 
 fn area_source(s: &str) -> Option<MaskSource> {
@@ -133,6 +133,7 @@ fn area_source(s: &str) -> Option<MaskSource> {
         "brightness" | "luma" | "luminance" => Some(MaskSource::Luma),
         "colourfulness" | "colorfulness" | "saturation" => Some(MaskSource::Saturation),
         "distance" | "radial" | "centre" | "center" => Some(MaskSource::Radial),
+        "subject" | "foreground" | "background" => Some(MaskSource::Subject),
         _ => None,
     }
 }
@@ -230,13 +231,21 @@ impl Step {
     }
 }
 
+/// How far the softest edge around a subject reaches, in thousandths of the picture's shorter side.
+const SOFTEST: f32 = 120.0;
+
 fn read_area(w: &Json) -> Result<Mask, String> {
     let by = w.get("by").or_else(|| w.get("source")).and_then(text).unwrap_or_else(|| "brightness".into());
     let source = area_source(&by).ok_or_else(|| format!("an area cannot go by {by:?}: use {}", area_names().join(", ")))?;
     let get = |k: &str, or: f64| w.get(k).and_then(number).unwrap_or(or).clamp(0.0, 1.0) as f32;
     let (a, b) = (get("from", 0.0), get("to", 1.0));
     let invert = w.get("invert").and_then(switch).unwrap_or(false);
-    Ok(Mask { source, lo: a.min(b), hi: a.max(b), soft: get("soft", 0.15), invert })
+    if source == MaskSource::Subject {
+        // It follows the subject's own outline, so there is no range, only how soft the edge is.
+        let behind = plain(&by) == "background";
+        return Ok(Mask { invert: invert != behind, feather: get("soft", 0.0) * SOFTEST, ..Mask::subject() });
+    }
+    Ok(Mask { invert, ..Mask::range(source, a.min(b), a.max(b), get("soft", 0.15)) })
 }
 
 /// Finds the block a handle or a name means: the path to it.
@@ -543,7 +552,7 @@ mod tests {
 
     #[test]
     fn steps_build_on_each_other() {
-        let mut g = opened("l.old_photograph");
+        let mut g = opened("l.faded_summer");
         let first = format!("#{}", g.node(LOOK).expect("look").inputs()[0].id);
         let steps = json!([
             {"do": "add", "use": "m.brighten", "as": "sun", "before": first, "opacity": "80%", "blend": "soft light", "why": "Opens the face"},
@@ -551,12 +560,12 @@ mod tests {
             {"do": "move", "block": "sun", "after": "last"},
             {"do": "add", "use": "Newsprint Dots", "as": "dots"},
             {"do": "group", "blocks": ["sun", "dots"], "as": "finish", "name": "Finish", "mode": "parallel"},
-            {"do": "remove", "block": "Dark Vignette"},
+            {"do": "remove", "block": "Dark Corners"},
         ]);
         let (names, why) = try_steps(&mut g, &steps).expect("apply");
         let all = order(&g);
         assert_eq!(all.last().map(String::as_str), Some("Finish"), "{all:?}");
-        assert!(!all.contains(&"Dark Vignette".to_owned()), "{all:?}");
+        assert!(!all.contains(&"Dark Corners".to_owned()), "{all:?}");
         let sun = project::locate(&g, &find(&g, &names, "sun").expect("sun")).expect("place");
         assert_eq!((sun.edge.blend, sun.strength, sun.values.num("amount")), (BlendMode::SoftLight, 0.8, 0.7));
         assert!(sun.edge.mask.is_some());
@@ -565,21 +574,28 @@ mod tests {
 
     #[test]
     fn a_block_added_to_blocks_side_by_side_goes_on_their_result() {
-        let mut g = opened("l.cyber_neon");
+        // Two blocks on the photo itself, one laid over the other.
+        let two = || {
+            let mut g = opened("m.neon_edges");
+            let mix = json!([{"do": "add", "use": "m.poster", "before": "first"}, {"do": "set", "block": "look", "mode": "parallel"}]);
+            try_steps(&mut g, &mix).expect("two");
+            g
+        };
+        let mut g = two();
         let first = g.node(LOOK).expect("look").inputs()[0].id;
         try_steps(&mut g, &json!([{"do": "add", "use": "m.grain_fine"}, {"do": "add", "use": "m.vignette"}])).expect("apply");
-        assert_eq!(order(&g), ["Cyber Neon", "Fine Grain", "Dark Vignette"]);
+        assert_eq!(order(&g)[1..], ["Fine Grain", "Dark Vignette"]);
         assert_eq!(g.node(LOOK).expect("look").mode(), Mode::Chain);
         assert_eq!(find(&g, &Names::new(), &format!("#{first}")).expect("still there").len(), 2);
         // Asked to blend, it stays beside them.
-        let mut g = opened("l.cyber_neon");
+        let mut g = two();
         try_steps(&mut g, &json!([{"do": "add", "use": "m.glow", "blend": "screen"}])).expect("apply");
-        assert_eq!(order(&g), ["Neon Night", "Neon Tubes", "Glow"]);
+        assert_eq!((order(&g).len(), order(&g).last().map(String::as_str)), (3, Some("Glow")));
     }
 
     #[test]
     fn what_is_wrong_is_said_and_nothing_changes() {
-        let mut g = opened("l.old_photograph");
+        let mut g = opened("l.faded_summer");
         let before = g.clone();
         for (steps, hint) in [
             (json!([{"do": "add", "use": "m.film_vignette"}]), "m.vignette"),
@@ -598,14 +614,14 @@ mod tests {
 
     #[test]
     fn a_wrapped_effect_takes_its_own_settings() {
-        let mut g = opened("l.old_photograph");
+        let mut g = opened("l.faded_summer");
         // Vignette is one effect in a block: `softness` belongs to the effect inside.
         let effect = g.node("g.vignette").map(|n| n.settings().to_vec()).unwrap_or_default();
         let own = effect.iter().find(|s| s.key != "amount" && s.is_linkable()).expect("a setting").clone();
         let (lo, hi) = own.range().expect("range");
         let to = lo + (hi - lo) * 0.75;
-        try_steps(&mut g, &json!([{"do": "set", "block": "dark vignette", "values": [{"setting": own.key, "value": to}]}])).expect("apply");
-        let block = find(&g, &Names::new(), "Dark Vignette").expect("block");
+        try_steps(&mut g, &json!([{"do": "set", "block": "dark corners", "values": [{"setting": own.key, "value": to}]}])).expect("apply");
+        let block = find(&g, &Names::new(), "Dark Corners").expect("block");
         let inside = |p: &Vec<EdgeId>| p.starts_with(&block) && project::locate(&g, p).is_some_and(|x| x.node.id == "g.vignette");
         let path = project::places(&g, LOOK).into_iter().find(inside).expect("inside");
         let now = project::value_at(&g, &path, Some(&own.key)).and_then(|v| v.as_f64()).expect("value");

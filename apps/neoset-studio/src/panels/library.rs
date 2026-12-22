@@ -135,7 +135,7 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
     }
     let shelves = &st.cache.shelves;
     let searching = !st.query.trim().is_empty() || st.starred;
-    egui::ScrollArea::vertical().id_salt("library").auto_shrink([false; 2]).show(ui, |ui| {
+    egui::ScrollArea::vertical().id_salt(("library", st.sort.label())).auto_shrink([false; 2]).show(ui, |ui| {
         for (name, ids) in shelves {
             // Found things show whatever was closed.
             let open = name.is_empty()

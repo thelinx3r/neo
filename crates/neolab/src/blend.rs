@@ -503,6 +503,7 @@ fn lateness(c: Category) -> f32 {
         Category::Stylize => 3.0,
         Category::Film => 3.5,
         Category::Print => 4.0,
+        Category::Cutout => 4.2,
         Category::Glitch => 4.5,
     }
 }

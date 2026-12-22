@@ -87,16 +87,16 @@ impl Dialogs {
 
 /// The presets the start screen shows: one of each world.
 const HERO: [&str; 10] = [
-    "l.live_wire",
-    "l.silkscreen_pop",
-    "l.paper_diorama",
-    "l.dusk_duotone",
-    "l.blueprint",
-    "l.liquid_mercury",
-    "l.comic_panel",
-    "l.vapor_dream",
-    "l.holo_sticker",
-    "l.pixel_waterfall",
+    "s.neon_noir",
+    "l.watercolour_journal",
+    "l.gallery_screenprint",
+    "l.golden_seams",
+    "l.silk_embroidery",
+    "l.swirling_night",
+    "l.window_light",
+    "l.torn_collage",
+    "s.phoenix",
+    "l.cosmic_veil",
 ];
 /// On the start screen each look sweeps over the picture, one card after the other.
 const SWEEP: f32 = 0.9;
@@ -212,6 +212,7 @@ impl Studio {
         self.samples.poll(ctx);
         let session = self.home.session().filter(|p| p.exists() && self.doc.is_blank());
         let mut resume = false;
+        let mut explore = false;
         let mut again = self.prefs.welcome;
         let mut start = std::mem::take(&mut self.dialogs.start);
         if start.picture != self.picture.fp {
@@ -380,6 +381,14 @@ impl Studio {
                     resume = true;
                     done = true;
                 }
+                if widgets::pill(ui, tr("Explore by Picture"))
+                    .on_hover_text(tr("Click the best of nine pictures, and eight more grow around it"))
+                    .clicked()
+                {
+                    out.push(Intent::Act(Action::Switch(crate::workspace::Workspace::Explore)));
+                    explore = true;
+                    done = true;
+                }
                 if widgets::pill(ui, tr("Start from Scratch"))
                     .on_hover_text(tr("An empty look, and everything to build one with"))
                     .clicked()
@@ -404,8 +413,8 @@ impl Studio {
         if close {
             self.dialogs.welcome = false;
             self.dialogs.start = Welcome::default();
-            // The first time, someone shows them around.
-            if !self.prefs.toured && !resume {
+            // The first time, someone shows them around, unless they came to explore: that view explains itself.
+            if !self.prefs.toured && !resume && !explore {
                 self.show_around();
             }
         }

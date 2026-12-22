@@ -373,7 +373,7 @@ impl<'a> View<'a> {
 
 /// What a library item is called, by its kind.
 pub fn sort_of(view: &View<'_>, id: &str) -> Sort {
-    Sort::of_level(view.library.level(id))
+    view.node(id).map_or(Sort::Basic, |n| Sort::of(n, view.library.level(id)))
 }
 
 /// The word for a block of the look: "Group" or the kind of effect it is.

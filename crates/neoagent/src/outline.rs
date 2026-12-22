@@ -111,16 +111,17 @@ fn block(g: &Graph, path: &[EdgeId], depth: usize, lines: &mut usize, out: &mut 
     }
     if let Some(m) = p.edge.mask {
         let by = match m.source {
-            MaskSource::Luma => "brightness",
-            MaskSource::Saturation => "colourfulness",
-            MaskSource::Radial => "distance",
+            MaskSource::Luma => Some("brightness"),
+            MaskSource::Saturation => Some("colourfulness"),
+            MaskSource::Radial => Some("distance"),
+            MaskSource::Subject => None,
         };
-        facts.push(format!(
-            "only where {by} is {}{}..{}",
-            if m.invert { "not " } else { "" },
-            short(f64::from(m.lo)),
-            short(f64::from(m.hi))
-        ));
+        facts.push(match by {
+            Some(by) => {
+                format!("only where {by} is {}{}..{}", if m.invert { "not " } else { "" }, short(f64::from(m.lo)), short(f64::from(m.hi)))
+            }
+            None => format!("only the {}", if m.invert { "background" } else { "subject" }),
+        });
     }
     let mut set = |path: &[EdgeId]| {
         let Some(p) = project::locate(g, path) else { return };
