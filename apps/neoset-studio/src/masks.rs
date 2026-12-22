@@ -5,7 +5,7 @@ use neodag::{Mask, MaskSource};
 use crate::i18n::tr;
 
 const fn mask(source: MaskSource, lo: f32, hi: f32, soft: f32) -> Mask {
-    Mask { source, lo, hi, soft, invert: false }
+    Mask::range(source, lo, hi, soft)
 }
 
 /// The ready-made places: their name, what they mean, and the mask.

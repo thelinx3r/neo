@@ -27,6 +27,9 @@ pub enum Category {
     Optics,
     /// Moves pixels: warps, ripples, glass, facets, polar mapping and symmetry.
     Distort,
+    /// Works on the picture's subject: stickers, torn paper, drawn lines, new backgrounds, shadows
+    /// and light around it. Whoever renders these finds the subject first.
+    Cutout,
     /// Signal damage: channel shifts, sorting, slicing, compression, scan errors.
     Glitch,
     /// Grain, noise, dust and scratches.
@@ -36,13 +39,14 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::Light,
         Category::Color,
         Category::Stylize,
         Category::Print,
         Category::Optics,
         Category::Distort,
+        Category::Cutout,
         Category::Glitch,
         Category::Film,
         Category::Generate,
@@ -57,6 +61,7 @@ impl Category {
             Category::Print => "Print",
             Category::Optics => "Optics",
             Category::Distort => "Distort",
+            Category::Cutout => "Cut-out",
             Category::Glitch => "Glitch",
             Category::Film => "Film",
             Category::Generate => "Generate",
@@ -72,10 +77,13 @@ impl Category {
             Category::Optics => 3,
             Category::Distort => 3,
             Category::Generate => 3,
-            Category::Glitch => 4,
-            Category::Film => 5,
+            // What stands in front of the background is cut out of the finished picture; signal
+            // damage, grain and paper then cover the whole collage.
+            Category::Cutout => 4,
+            Category::Glitch => 5,
+            Category::Film => 6,
             // Paper, ink spread and borders belong to the print, so they come last.
-            Category::Print => 6,
+            Category::Print => 7,
         }
     }
 }
@@ -178,6 +186,7 @@ pub fn catalog() -> &'static Catalog {
         specs.extend(print());
         specs.extend(optics());
         specs.extend(distort());
+        specs.extend(cutout());
         specs.extend(glitch());
         specs.extend(film());
         specs.extend(generate());
@@ -1377,6 +1386,254 @@ fn optics() -> Vec<GenesisSpec> {
             ],
         )
         .reach(20.0, &[("length", 1.0)]),
+    ]
+}
+
+/// How a cut-out effect picks its colours.
+fn harmony() -> P {
+    P::choice("harmony", "Colour match", &["as chosen", "opposite", "matching", "neighbour", "triad"])
+        .help("Turns the colours so they suit the subject: opposite stands out most, matching blends in")
+}
+
+/// What is left around a cut-out.
+fn around() -> P {
+    P::choice("around", "Around it", &["picture", "colour"]).help("Keep the picture around the cut-out, or put it on a plain colour")
+}
+
+fn cutout() -> Vec<GenesisSpec> {
+    use Category::Cutout as C;
+    vec![
+        GenesisSpec::new(
+            "backdrop",
+            "New Background",
+            C,
+            "Puts the subject in front of a new background: a studio colour, a gradient, a spotlight, sun rays, dots, a grid, stripes or its own blurred surroundings.",
+            "background backdrop replace studio colour gradient spotlight sunburst rays dots grid stripes cutout isolate portrait poster",
+            vec![
+                P::choice("style", "Style", &["colour", "gradient", "spotlight", "sun rays", "dots", "grid", "stripes", "blurred"]),
+                P::color("color", "Colour", [0.98, 0.42, 0.3]),
+                P::color("color2", "Second colour", [1.0, 0.72, 0.35]),
+                harmony(),
+                px(P::number("size", "Pattern size", 8.0, 600.0, 90.0)).log(),
+                deg(P::number("angle", "Angle", 0.0, 360.0, 45.0)),
+                P::number("shade", "Depth", 0.0, 1.0, 0.3).help("Darkens towards the corners, so the subject stands in a space instead of on a flat colour"),
+                P::number("keep", "Old background", 0.0, 1.0, 0.0).help("Lets the original background show through as texture"),
+                px(P::number("trim", "Trim edge", 0.0, 12.0, 0.6)).help("Cuts a hair inside the subject's edge, if a rim of the old background shows"),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "shape_behind",
+            "Shape Behind",
+            C,
+            "A big graphic shape behind the subject: a circle, ring, arch, square, diamond, burst, blob or striped retro sun. It finds the subject and sizes itself to it.",
+            "shape circle ring arch square diamond burst blob sun retro poster geometric graphic behind collage portrait",
+            vec![
+                P::choice("shape", "Shape", &["circle", "ring", "arch", "square", "diamond", "burst", "blob", "retro sun"]),
+                P::number("size", "Size", 0.2, 2.5, 1.0),
+                P::number("x", "Move across", -1.0, 1.0, 0.0),
+                P::number("y", "Move down", -1.0, 1.0, -0.12),
+                deg(P::number("turn", "Turn", -180.0, 180.0, 0.0)),
+                P::choice("fill", "Fill", &["solid", "gradient", "dots", "stripes"]),
+                P::color("color", "Colour", [1.0, 0.78, 0.18]),
+                P::color("color2", "Second colour", [0.98, 0.35, 0.36]),
+                harmony(),
+                px(P::number("pattern", "Pattern size", 4.0, 200.0, 26.0)).log(),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "pop_out",
+            "Pop Out of Frame",
+            C,
+            "Frames the picture in a smaller window and lets the subject step out of it, for a 3D look.",
+            "pop out frame 3d window border depth break out card circle arch portrait",
+            vec![
+                P::choice("shape", "Window", &["rectangle", "circle", "arch"]),
+                P::number("width", "Window width", 0.4, 2.0, 1.05).help("Compared with the subject's width"),
+                P::number("rise", "Pops out", 0.0, 0.9, 0.32).help("How much of the subject stands above the window"),
+                px(P::number("corner", "Round corners", 0.0, 200.0, 18.0)),
+                P::color("paper", "Around the window", [0.96, 0.94, 0.9]),
+                harmony(),
+                px(P::number("border", "Border", 0.0, 80.0, 16.0)),
+                P::color("border_color", "Border colour", [1.0, 1.0, 1.0]),
+                P::number("shadow", "Shadow", 0.0, 1.0, 0.5),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "portrait_blur",
+            "Background Blur",
+            C,
+            "Blurs only what is behind the subject, like a fast portrait lens. The subject's colours never smear into the blur.",
+            "portrait bokeh blur background depth of field lens focus isolate",
+            vec![
+                px(P::number("amount", "Blur", 0.0, 150.0, 26.0)),
+                P::number("highlights", "Glowing lights", 0.0, 1.0, 0.4).help("Turns small bright spots into glowing discs"),
+                P::number("ground", "Sharp ground", 0.0, 1.0, 0.35).help("Keeps the ground at the subject's feet in focus, fading into the distance"),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "sticker",
+            "Sticker Outline",
+            C,
+            "Cuts the subject out as a die-cut sticker: a smooth white border, an optional second line, a soft shadow and a hint of gloss.",
+            "sticker outline border die cut white stroke collage scrapbook cutout shadow gloss",
+            vec![
+                px(P::number("width", "Border", 0.0, 90.0, 15.0)),
+                px(P::number("smooth", "Smoothness", 0.0, 80.0, 14.0)).help("Rounds the border like a real sticker, instead of following every hair"),
+                P::color("color", "Border colour", [1.0, 1.0, 1.0]),
+                px(P::number("line", "Second line", 0.0, 40.0, 0.0)),
+                P::color("line_color", "Second line colour", [0.08, 0.08, 0.1]),
+                P::number("shadow", "Shadow", 0.0, 1.0, 0.45),
+                px(P::number("lift", "Lift", 0.0, 80.0, 12.0)).help("How far the sticker stands off the page"),
+                P::number("gloss", "Gloss", 0.0, 1.0, 0.0),
+                around(),
+                P::color("paper", "Page colour", [0.95, 0.93, 0.88]),
+                harmony(),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "torn_edge",
+            "Torn Paper",
+            C,
+            "Tears the subject out of its photo by hand: a rough white paper edge with fibres, lying on the page with a shadow.",
+            "torn paper rip edge collage scrapbook magazine cutout fibre handmade",
+            vec![
+                px(P::number("margin", "Margin", -10.0, 120.0, 20.0)).help("How far around the subject the paper is torn"),
+                px(P::number("rim", "White edge", 0.0, 80.0, 15.0)),
+                P::number("roughness", "Roughness", 0.0, 1.0, 0.5),
+                px(P::number("detail", "Tear size", 6.0, 300.0, 60.0)).log(),
+                P::color("color", "Paper colour", [0.98, 0.97, 0.94]),
+                P::number("shadow", "Shadow", 0.0, 1.0, 0.5),
+                around(),
+                P::color("paper", "Page colour", [0.86, 0.3, 0.22]),
+                harmony(),
+                seed(),
+            ],
+        )
+        .full_frame()
+        .seeded(),
+        GenesisSpec::new(
+            "doodle",
+            "Doodle Lines",
+            C,
+            "Hand-drawn lines that follow the subject's outline: loose pen contours, rays, loops, zigzags, dashes or sparkles.",
+            "doodle drawn hand line scribble sketch outline rays loops zigzag stars sparkle chalk marker pen notebook",
+            vec![
+                P::choice("style", "Style", &["outline", "rays", "loops", "zigzag", "dashes", "sparkles"]),
+                px(P::number("gap", "Distance", -20.0, 150.0, 16.0)),
+                px(P::number("width", "Line width", 0.5, 24.0, 6.0)),
+                px(P::number("size", "Mark size", 4.0, 250.0, 38.0)).log(),
+                px(P::number("spacing", "Spacing", 6.0, 250.0, 30.0)).log(),
+                P::number("wobble", "Hand wobble", 0.0, 1.0, 0.5),
+                P::int("lines", "Lines", 1, 6, 2),
+                P::color("color", "Colour", [1.0, 1.0, 1.0]),
+                P::color("color2", "Second colour", [1.0, 1.0, 1.0]),
+                harmony(),
+                P::number("chalk", "Chalk", 0.0, 1.0, 0.15).help("Breaks the line up like chalk or a dry marker"),
+                P::boolean("front", "In front of the subject", false),
+                seed(),
+            ],
+        )
+        .full_frame()
+        .seeded(),
+        GenesisSpec::new(
+            "glow_behind",
+            "Glow Behind",
+            C,
+            "Light from behind the subject: a soft halo in two colours, an optional neon tube along the outline, and light that wraps around the edges.",
+            "glow halo aura backlight neon outline light rim silhouette concert",
+            vec![
+                px(P::number("size", "Size", 4.0, 500.0, 90.0)).log(),
+                P::number("strength", "Strength", 0.0, 2.0, 1.0),
+                P::color("color", "Colour", [1.0, 0.35, 0.75]),
+                P::color("color2", "Outer colour", [0.35, 0.3, 1.0]),
+                harmony(),
+                px(P::number("neon", "Neon line", 0.0, 24.0, 0.0)),
+                px(P::number("smooth", "Smoothness", 0.0, 80.0, 10.0)),
+                P::number("dim", "Darken around", 0.0, 1.0, 0.45),
+                P::number("wrap", "Light on the subject", 0.0, 1.0, 0.4),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "contour_rings",
+            "Outline Ripples",
+            C,
+            "The subject's outline repeats outwards in bands of colour, like layered cut paper or a seventies poster.",
+            "contour rings ripples echo outline bands rainbow seventies retro layers paper cut poster psychedelic",
+            vec![
+                P::int("rings", "Bands", 1, 30, 6),
+                px(P::number("width", "Band width", 3.0, 200.0, 34.0)).log(),
+                P::number("growth", "Widening", 0.7, 1.6, 1.12).help("Each band is this many times as wide as the one inside it"),
+                px(P::number("smooth", "Smoothness", 0.0, 120.0, 26.0)),
+                P::choice("order", "Colours", &["blend", "alternate"]),
+                P::color("color", "Inner colour", [1.0, 0.84, 0.36]),
+                P::color("color2", "Middle colour", [0.96, 0.42, 0.26]),
+                P::color("color3", "Outer colour", [0.36, 0.13, 0.36]),
+                harmony(),
+                P::number("shadow", "Paper shadow", 0.0, 1.0, 0.35),
+                P::boolean("fill", "Fill the rest", true).help("Covers everything beyond the last band with the outer colour"),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "repeats",
+            "Repeated Silhouettes",
+            C,
+            "Copies of the subject line up behind it: flat colours, outlines or the photo itself, stepping away, turning or shrinking.",
+            "repeat echo silhouette copies clones trail motion album cover poster duplicate",
+            vec![
+                P::int("copies", "Copies", 1, 16, 4),
+                px(P::number("distance", "Step", 0.0, 500.0, 70.0)),
+                deg(P::number("angle", "Direction", 0.0, 360.0, 180.0)),
+                P::boolean("both", "Both sides", false),
+                P::number("scale", "Size step", 0.7, 1.4, 1.0),
+                deg(P::number("turn", "Turn step", -45.0, 45.0, 0.0)),
+                P::choice("fill", "Fill", &["colour", "photo", "outline"]),
+                P::color("color", "Nearest colour", [0.98, 0.36, 0.4]),
+                P::color("color2", "Farthest colour", [0.2, 0.25, 0.75]),
+                harmony(),
+                px(P::number("line", "Outline width", 0.5, 24.0, 4.0)),
+                P::number("fade", "Fade away", 0.0, 1.0, 0.0),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "cast_shadow",
+            "Cast Shadow",
+            C,
+            "A shadow of the subject on what is behind it: a soft shadow on a wall, a long flat poster shadow, or one lying on the floor.",
+            "shadow cast drop long floor wall sunlight depth flat design",
+            vec![
+                P::choice("style", "Style", &["soft", "long", "floor"]),
+                deg(P::number("angle", "Direction", 0.0, 360.0, 45.0)),
+                px(P::number("distance", "Length", 0.0, 1000.0, 60.0)),
+                px(P::number("softness", "Softness", 0.0, 150.0, 22.0)),
+                P::number("strength", "Strength", 0.0, 1.0, 0.55),
+                P::color("color", "Colour", [0.03, 0.02, 0.08]),
+            ],
+        )
+        .full_frame(),
+        GenesisSpec::new(
+            "rim_light",
+            "Rim Light",
+            C,
+            "Coloured light along the subject's edges, from one side or from both, as if lamps stood behind it.",
+            "rim light edge gel neon cinematic portrait studio backlight two colour",
+            vec![
+                deg(P::number("angle", "Direction", 0.0, 360.0, 200.0)),
+                px(P::number("width", "Width", 2.0, 200.0, 60.0)).log(),
+                P::number("strength", "Strength", 0.0, 2.0, 1.3),
+                P::color("color", "Colour", [1.0, 0.25, 0.45]),
+                P::number("strength2", "Other side", 0.0, 2.0, 1.1),
+                P::color("color2", "Other colour", [0.2, 0.55, 1.0]),
+            ],
+        )
+        .full_frame(),
     ]
 }
 

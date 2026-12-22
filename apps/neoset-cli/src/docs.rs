@@ -201,7 +201,7 @@ fn commands() -> String {
                 edge,
                 opacity: Some(Binding::num(0.6)),
                 blend: Some(BlendMode::Overlay),
-                mask: Some(Some(Mask { source: MaskSource::Luma, lo: 0.0, hi: 0.4, soft: 0.15, invert: false })),
+                mask: Some(Some(Mask::range(MaskSource::Luma, 0.0, 0.4, 0.15))),
                 enabled: Some(true),
                 label: None,
             },
