@@ -186,7 +186,10 @@ impl Renderer {
                 let mut o = k(&input, values, ctx);
                 sanitize(&mut o, &input);
                 o.fp = key;
-                o.subject.clone_from(&input.subject);
+                // An operation that moves the subject says where it is now.
+                if o.subject.is_none() {
+                    o.subject.clone_from(&input.subject);
+                }
                 Arc::new(o)
             }
             NodeKind::Composite { mode, inputs, macros } => {
@@ -471,7 +474,10 @@ pub fn composite(
     if let Some(m) = mask {
         h.write_str(&format!("{m:?}"));
     }
-    Image { width: below.width, height: below.height, data, fp: h.finish(), subject: below.subject.clone() }
+    // A layer that moved the subject takes it along.
+    let moved = matches!((&layer.subject, &base.subject), (Some(l), Some(b)) if !Arc::ptr_eq(l, b));
+    let subject = if moved { layer.subject.clone() } else { below.subject.clone() };
+    Image { width: below.width, height: below.height, data, fp: h.finish(), subject }
 }
 
 fn ctx_hash(ctx: &Ctx) -> u64 {

@@ -177,8 +177,10 @@ fn macros_reach_into_the_look() {
 fn every_look_stays_a_picture_with_each_control_at_its_ends() {
     // Whatever one control is set to, what the picture shows can still be made out: some of its
     // light and dark is left, and it has not gone black or white.
+    // The subject is as large as in most photos: a cut-out on a plain page is mostly page.
     let g = neodag::stock::graph().expect("stock");
-    let img = Arc::new(sample::scene(120, 80));
+    let disc = |i: usize| f32::from(u8::from(((i % 120) as f32 - 60.0).hypot((i / 120) as f32 - 42.0) < 30.0));
+    let img = Arc::new(sample::scene(120, 80).with_subject(Some(Arc::new(Matte::new(120, 80, (0..120 * 80).map(disc).collect())))));
     let ctx = Ctx::look(&img);
     let mut r = Renderer::default();
     let mut lost = Vec::new();
@@ -286,4 +288,95 @@ fn a_picture_is_known_by_its_pixels_whatever_its_subject() {
     assert_eq!([a.pixels(), b.pixels()], [bare.fp; 2]);
     assert!(a.fp != b.fp && a.fp != bare.fp && b.fp != bare.fp);
     assert_eq!(a.with_subject(None).fp, bare.fp, "taking the subject away leads back");
+}
+
+/// A picture with a grey ground and, as its subject, a box `x0..x1` by `y0..y1` whose left half is
+/// red and right half blue.
+fn boxed(w: usize, h: usize, x: std::ops::Range<usize>, y: std::ops::Range<usize>) -> Image {
+    let inside = |i: usize| x.contains(&(i % w)) && y.contains(&(i / w));
+    let half = (x.start + x.end) / 2;
+    let data = (0..w * h)
+        .map(|i| match inside(i) {
+            true if i % w < half => [0.9, 0.1, 0.1, 1.0],
+            true => [0.1, 0.1, 0.9, 1.0],
+            false => [0.5, 0.5, 0.5, 1.0],
+        })
+        .collect();
+    let matte = Matte::new(w, h, (0..w * h).map(|i| f32::from(u8::from(inside(i)))).collect());
+    Image::from_pixels(w, h, data).with_subject(Some(Arc::new(matte)))
+}
+
+fn placed(img: &Image, values: &[(&str, Value)]) -> (Arc<Image>, crate::matte::Extent) {
+    let g = neodag::Graph::new();
+    let mut p = Params::default();
+    for (k, v) in values {
+        p.set(k, v.clone());
+    }
+    let img = Arc::new(img.clone());
+    let out = Renderer::default().render(&g, "g.place_subject", &p, &img, &Ctx::look(&img)).expect("render");
+    let ext = out.subject.as_ref().and_then(|m| m.extent()).expect("still has a subject");
+    (out, ext)
+}
+
+#[test]
+fn a_small_subject_fills_the_frame_and_its_outline_goes_with_it() {
+    let img = boxed(120, 80, 10..26, 8..28);
+    let (out, e) = placed(&img, &[]);
+    assert!(e.height() > 40.0, "much larger: {e:?}");
+    assert!(e.x0 > 0.0 && e.y0 > 0.0 && e.x1 < 120.0 && e.y1 < 80.0, "all of it in the picture: {e:?}");
+    assert!((e.x0 + e.x1 - 120.0).abs() < 3.0 && (e.y0 + e.y1 - 80.0).abs() < 3.0, "in the middle: {e:?}");
+    assert!(out.at(52, 40)[0] > 0.7 && out.at(68, 40)[2] > 0.7, "the subject itself is there");
+    // Where it was, the ground closes.
+    let hole = out.at(14, 12);
+    assert!((hole[0] - 0.5).abs() < 0.08 && (hole[2] - 0.5).abs() < 0.08, "{hole:?}");
+    // Halfway there, it is halfway.
+    let (_, half) = placed(&img, &[("fill", Value::Num(0.5))]);
+    assert!(half.height() > 22.0 && half.height() < e.height() - 4.0, "{half:?}");
+}
+
+#[test]
+fn what_the_picture_cuts_off_stays_at_its_edge() {
+    // Someone cut off by the foot of the picture, someone cut off at both sides.
+    let (_, e) = placed(&boxed(120, 80, 20..44, 40..80), &[]);
+    assert!(e.y1 >= 79.0 && e.height() > 50.0, "{e:?}");
+    let (_, e) = placed(&boxed(120, 80, 20..44, 40..80), &[("size", Value::Num(0.6))]);
+    assert!(e.y1 >= 79.0 && e.height() < 50.0, "also when made smaller by hand: {e:?}");
+    let (_, e) = placed(&boxed(120, 80, 0..120, 30..60), &[]);
+    assert!(e.x0 <= 0.0 && e.x1 >= 120.0, "{e:?}");
+    let close = boxed(120, 80, 0..120, 0..80);
+    let hole = |i: usize| f32::from(u8::from((i % 120).abs_diff(90) > 6 || (i / 120).abs_diff(12) > 6));
+    let close = close.with_subject(Some(Arc::new(Matte::new(120, 80, (0..120 * 80).map(hole).collect()))));
+    assert_eq!(placed(&close, &[]).0.data, close.data, "a close-up is not cropped any further");
+}
+
+#[test]
+fn a_subject_can_be_moved_mirrored_and_turned_by_hand() {
+    let img = boxed(120, 80, 40..60, 30..50);
+    let still = ("fill", Value::Num(0.0));
+    let (out, e) = placed(&img, std::slice::from_ref(&still));
+    assert_eq!((e.x0, e.x1), (40.0, 60.0));
+    assert_eq!(out.data, img.data, "nothing asked for, nothing done");
+    let (_, e) = placed(&img, &[still.clone(), ("x", Value::Num(0.5)), ("size", Value::Num(0.5))]);
+    assert!((e.x0 - 75.0).abs() < 1.6 && (e.width() - 10.0).abs() < 1.6, "{e:?}");
+    let (out, _) = placed(&img, &[still.clone(), ("mirror", Value::Bool(true))]);
+    assert!(out.at(45, 40)[2] > 0.7 && out.at(55, 40)[0] > 0.7, "the blue half is on the left now");
+    let (out, _) = placed(&img, &[still, ("turn", Value::Num(90.0))]);
+    assert!(out.at(50, 34)[0] > 0.7 && out.at(50, 46)[2] > 0.7, "a quarter turn puts the left half on top");
+}
+
+#[test]
+fn blocks_after_a_move_work_on_the_subject_where_it_now_is() {
+    let mut g = neodag::Graph::new();
+    let mut n = neodag::Node::composite("t.moved", "Moved", neodag::Mode::Chain);
+    if let Some(i) = n.inputs_mut() {
+        i.push(neodag::Edge::to("g.place_subject"));
+        let mut grey = neodag::Edge::to("g.monochrome");
+        grey.mask = Some(neodag::Mask::subject());
+        i.push(grey);
+    }
+    g.insert(n).expect("insert");
+    let img = Arc::new(boxed(120, 80, 10..26, 8..28));
+    let out = Renderer::default().render(&g, "t.moved", &Params::default(), &img, &Ctx::look(&img)).expect("render");
+    let p = out.at(52, 40);
+    assert!((p[0] - p[2]).abs() < 0.02, "the moved subject is grey: {p:?}");
 }

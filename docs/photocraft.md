@@ -23,7 +23,7 @@ with a generated dialog and live preview, and it can be recorded as a smart filt
 A **plug-in pack** is every preset of a NeoDAG as its own plug-in, in one
 folder, with a `READ ME.txt`. Pointing PhotoCraft's **Edit › Preferences › Plug-ins › Use
 Additional Plug-ins Folder** at that folder installs the whole set at once, and making the pack
-again in the same folder updates it. From the stock library, 27 of the 84 presets become plug-ins;
+again in the same folder updates it. From the stock library, 27 of the 101 presets become plug-ins;
 the READ ME lists the others with the reason (below).
 
 ### How the plug-in is built

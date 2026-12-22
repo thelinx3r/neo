@@ -96,10 +96,10 @@ const HERO: [&str; 10] = [
     "l.golden_seams",
     "l.silk_embroidery",
     "l.swirling_night",
-    "l.window_light",
+    "l.hero_entrance",
     "l.torn_collage",
     "s.phoenix",
-    "l.cosmic_veil",
+    "l.sticker_pop",
 ];
 /// On the start screen each look sweeps over the picture, one card after the other.
 const SWEEP: f32 = 0.9;

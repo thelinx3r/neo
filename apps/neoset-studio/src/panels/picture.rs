@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, Ui, Vec2, pos2, vec2};
 
+use super::placing::{self, Placing};
 use super::subject::{self, Brush, Do};
 use super::{Against, Dragged, Intent, Peek, Stage, View};
 use crate::actions::Action;
@@ -89,6 +90,8 @@ pub struct PictureState {
     pub covered: bool,
     /// The brush that puts the subject right.
     pub brush: Brush,
+    /// The frame that places the subject.
+    pub placing: Placing,
 }
 
 impl PictureState {
@@ -145,6 +148,7 @@ impl Default for PictureState {
             shown: None,
             covered: false,
             brush: Brush::default(),
+            placing: Placing::default(),
         }
     }
 }
@@ -235,6 +239,9 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
         };
         if let Some(text) = text {
             widgets::caption(&p, vis.left_top() + vec2(10.0, 10.0), Align2::LEFT_TOP, &text);
+        }
+        if view.stage == Stage::Whole && view.lit.is_none() {
+            placing::show(ui, &mut st.placing, view, &p, img, vis, out);
         }
     }
     if view.awaits_subject() && !painting && !st.covered && st.peek.is_none() {

@@ -18,6 +18,7 @@ pub mod glitch;
 pub mod graphic;
 pub mod optics;
 pub mod paint;
+pub mod place;
 pub mod print;
 pub mod scene;
 pub mod stage;
@@ -146,6 +147,7 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "pinch" => distort::pinch,
         "polar_wrap" => distort::polar_wrap,
         // Cut-out
+        "place_subject" => place::place_subject,
         "backdrop" => stage::backdrop,
         "shape_behind" => stage::shape_behind,
         "pop_out" => stage::pop_out,

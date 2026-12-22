@@ -14,12 +14,14 @@ pub const FILES: &[(&str, &str)] = &[
     ("components", include_str!("../stock/2-components.neodag.json")),
     ("looks", include_str!("../stock/3-looks.neodag.json")),
     ("signature", include_str!("../stock/4-signature.neodag.json")),
+    ("cut-outs", include_str!("../stock/5-cutouts.neodag.json")),
 ];
 
 /// The genres of the finished looks (each preset's family), in the order a library shows them, with
 /// one line about each.
-pub const GENRES: [(&str, &str); 9] = [
+pub const GENRES: [(&str, &str); 10] = [
     ("Signature", "The showpieces: several looks at once, turned all the way up."),
+    ("Cut-out & Collage", "The one in front, lifted out: stickers, halos, neon outlines and new worlds behind."),
     ("Film & Memory", "Sun-faded prints, party flashes, darkroom paper and tin plates."),
     ("Cinematic", "Stills from films that were never made: neon rain, last light, first snow."),
     ("Dreamy", "Soft air, petals, stardust and light falling through windows and leaves."),
@@ -81,7 +83,7 @@ mod tests {
         for (genre, line) in GENRES {
             assert!(!line.is_empty());
             let n = g.nodes().filter(|n| n.family == genre).count();
-            assert!((6..=16).contains(&n), "{genre}: {n}");
+            assert!((6..=18).contains(&n), "{genre}: {n}");
         }
         for n in g.nodes().filter(|n| is_preset(n)) {
             assert!((3..=6).contains(&n.settings().len()), "{} has {} controls", n.id, n.settings().len());
