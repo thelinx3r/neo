@@ -41,29 +41,39 @@
   <p class="lead">NeoSet Studio and the <code>neoset</code> command for Fedora, RHEL, AlmaLinux, Rocky Linux
     and openSUSE, on x86_64 and ARM (aarch64).</p>
 
+  <h2>Two versions</h2>
+  <ul>
+    <li><code>neoset-studio</code> is the desktop editor, and brings the <code>neoset</code> command with
+      it. It downloads an AI model for finding the subject of a picture only if you ask for one in the app.</li>
+    <li><code>neoset-studio-ai</code> is the same editor with every AI model built in (@MODELSIZE@ more to
+      download), so nothing is downloaded from inside the app. The models come in packages of their own,
+      with versions of their own: updating NeoSet does not download them again unless they change.</li>
+  </ul>
+  <p class="note">For the command line only, install <code>neoset</code>.</p>
+
   <h2>Fedora, RHEL, AlmaLinux, Rocky Linux</h2>
-  <pre><code>sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo @URL@/rpm/neoset.repo
-sudo dnf install neoset-studio</code></pre>
+  <pre><code>sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo @URL@/neoset.repo
+sudo dnf install neoset-studio      # or neoset-studio-ai</code></pre>
 
   <h2>openSUSE Tumbleweed and Leap</h2>
-  <pre><code>sudo rpm --import @URL@/rpm/RPM-GPG-KEY-neoset
-sudo zypper addrepo --refresh @URL@/rpm/neoset.repo
-sudo zypper install neoset-studio</code></pre>
+  <pre><code>sudo rpm --import @URL@/RPM-GPG-KEY-neoset
+sudo zypper addrepo --refresh @URL@/neoset.repo
+sudo zypper install neoset-studio   # or neoset-studio-ai</code></pre>
 
-  <p><code>neoset-studio</code> is the desktop editor and brings the <code>neoset</code> command with it.
-    For the command line only, install <code>neoset</code>. Updates arrive with your system updates
-    (<code>sudo dnf upgrade</code> or <code>sudo zypper update</code>).</p>
+  <p>Updates arrive with your system updates (<code>sudo dnf upgrade</code> or
+    <code>sudo zypper update</code>).</p>
 
   <h2>Signing key</h2>
   <p>Every package and the repository itself are signed with
-    <a href="rpm/RPM-GPG-KEY-neoset">RPM-GPG-KEY-neoset</a> (LINXEN NeoSet packages). When your package
+    <a href="RPM-GPG-KEY-neoset">RPM-GPG-KEY-neoset</a> (LINXEN NeoSet packages). When your package
     manager asks you to trust it, check that the fingerprint is:</p>
   <pre><code>@FINGERPRINT@</code></pre>
 
   <h2>In the repository</h2>
   <ul>@PACKAGES@</ul>
-  <p class="note">Source packages and source tarballs are attached to each
-    <a href="@REPOSITORY@/releases">release on GitHub</a>.</p>
+  <p class="note">The packages are files of NeoSet's <a href="@REPOSITORY@/releases">releases on GitHub</a>,
+    where the source packages and source tarballs are too; the model packages and the repository's own
+    files are on the <a href="@REPOSITORY@/releases/tag/repodata">repodata release</a>.</p>
 
   <footer>
     NeoSet is made by LINXEN and licensed MIT OR Apache-2.0.

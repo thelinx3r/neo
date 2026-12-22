@@ -4,6 +4,9 @@
 #   neoset-VERSION.tar.xz          the repository at the release tag
 #   neoset-VERSION-vendor.tar.xz   every crate it builds from (Linux targets only), for an offline build
 #
+# Two versions of the studio: neoset-studio downloads an AI model from inside the app only when
+# asked; neoset-studio-ai also installs every model, from their own packages (neoset-models.spec).
+#
 # By default the distribution's Rust builds it. The release workflow (.github/workflows/rpm.yml)
 # builds on AlmaLinux 9 with a rustup toolchain instead (`rpmbuild --without system_rust`), so that
 # one binary package runs on every distribution with glibc 2.34 or newer.
@@ -79,6 +82,25 @@ save it as a new preset. Explore a look by picture, blend two of them, put
 effects on the subject or only behind it, or say what you want in words with
 your own key for an AI service.
 
+%package studio-ai
+Summary:        NeoSet Studio with the AI models of its subject finders built in
+# Holds no files of its own: it brings in the studio and the model packages.
+License:        MIT OR Apache-2.0
+BuildArch:      noarch
+Requires:       %{name}-studio = %{version}-%{release}
+# Each model has a package and a version of its own (packaging/models/models.json; built from
+# neoset-models.spec), so updating NeoSet does not download a model again unless it changed.
+# CI checks that these match the models this version of NeoSet uses.
+Requires:       neoset-model-precise = 1-1
+Requires:       neoset-model-finest = 1-1
+
+%description studio-ai
+NeoSet Studio together with every AI model its subject finders use, so that
+finding the subject precisely needs no download from inside the app. The
+models come in packages of their own, with versions of their own: updating
+NeoSet does not download them again unless they change. Install neoset-studio
+alone for the smaller version, which downloads a model only if you ask for it.
+
 %prep
 %autosetup -n %{name}-%{version} -a 1
 # Build with whichever toolchain rpmbuild finds, not the one rustup would pick from this file.
@@ -133,6 +155,8 @@ test -s smoke-test.png
 %{_datadir}/applications/%{appid}.desktop
 %{_datadir}/metainfo/%{appid}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
+
+%files studio-ai
 
 # make-sources.sh replaces this changelog with an entry for the version it builds.
 %changelog

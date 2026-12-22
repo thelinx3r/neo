@@ -385,6 +385,7 @@ fn finders(args: &Args) -> Result<(), String> {
             for m in Method::ALL.into_iter().filter(|m| *m != Method::Best) {
                 let state = match m.model() {
                     None => "built in".to_owned(),
+                    Some(x) if x.built_in() => "on this computer, built in".to_owned(),
                     Some(x) if x.installed() => "on this computer".to_owned(),
                     Some(x) => format!("a free download of {} ({})", x.size_label(), x.credit()),
                 };
@@ -407,7 +408,14 @@ fn finders(args: &Args) -> Result<(), String> {
             say!("ready: {}", model.path().unwrap_or_default().display());
             Ok(())
         }
-        Some("remove") => model()?.remove().map_err(|e| e.to_string()),
+        Some("remove") => {
+            let model = model()?;
+            model.remove().map_err(|e| e.to_string())?;
+            if model.built_in() {
+                return Err(format!("{} came with NeoSet and stays: it goes with the package that brought it", args.words[1]));
+            }
+            Ok(())
+        }
         Some(other) => Err(format!("finders {other}? get or remove")),
     }
 }

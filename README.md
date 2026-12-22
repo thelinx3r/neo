@@ -51,23 +51,27 @@ block inside it, three levels deep; a whole **plug-in pack** installs in one ste
 Fedora, RHEL, AlmaLinux and Rocky Linux, on x86_64 or ARM:
 
 ```sh
-sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo https://thelinx3r.github.io/neo/rpm/neoset.repo
-sudo dnf install neoset-studio
+sudo curl -fsSL -o /etc/yum.repos.d/neoset.repo https://thelinx3r.github.io/neo/neoset.repo
+sudo dnf install neoset-studio      # or neoset-studio-ai
 ```
 
 openSUSE Tumbleweed and Leap:
 
 ```sh
-sudo rpm --import https://thelinx3r.github.io/neo/rpm/RPM-GPG-KEY-neoset
-sudo zypper addrepo --refresh https://thelinx3r.github.io/neo/rpm/neoset.repo
-sudo zypper install neoset-studio
+sudo rpm --import https://thelinx3r.github.io/neo/RPM-GPG-KEY-neoset
+sudo zypper addrepo --refresh https://thelinx3r.github.io/neo/neoset.repo
+sudo zypper install neoset-studio   # or neoset-studio-ai
 ```
 
-NeoSet Studio then appears with your other applications, and the `neoset` command comes with it
-(install `neoset` alone for the command line only). Updates arrive with your system updates. Every
-package is signed; the key's fingerprint is `57FC FA8A 4A1A E568 8FF2 3587 AD49 2904 1FF6 9592`.
-The packages and source packages are also attached to each [release](https://github.com/thelinx3r/neo/releases),
-and [packaging/rpm](packaging/rpm/README.md) explains how they are built.
+There are two versions. `neoset-studio` downloads an AI model for finding the subject only if you ask
+for one in the app. `neoset-studio-ai` has every AI model built in (about 1 GB more), so nothing is
+downloaded from inside the app; its models come in packages of their own, so updating NeoSet does not
+download them again unless they change. NeoSet Studio then appears with your other applications, and
+the `neoset` command comes with it (install `neoset` alone for the command line only). Updates arrive
+with your system updates. Every package is signed; the key's fingerprint is
+`57FC FA8A 4A1A E568 8FF2 3587 AD49 2904 1FF6 9592`. The packages and source packages are also on each
+[release](https://github.com/thelinx3r/neo/releases), and [packaging/rpm](packaging/rpm/README.md)
+explains how they are built.
 
 ## Quick start
 

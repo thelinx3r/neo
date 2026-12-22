@@ -520,11 +520,14 @@ pub fn finders(ui: &mut Ui, view: &View<'_>, out: &mut Vec<Intent>) {
         });
         ui.add_space(6.0);
     }
-    let text = trf(
+    let key = if Model::ALL.iter().all(|m| m.built_in()) {
+        "Precise and Finest are {credit}. They came with this copy of NeoSet and work without the internet: \
+         your pictures never leave this computer."
+    } else {
         "Precise and Finest are {credit}. They come once from their author's page on GitHub and then work without the internet: \
-         your pictures never leave this computer.",
-        &[("credit", Model::Precise.credit())],
-    );
+         your pictures never leave this computer."
+    };
+    let text = trf(key, &[("credit", Model::Precise.credit())]);
     ui.add(egui::Label::new(RichText::new(text).size(11.0).color(t.text_faint)).wrap());
 }
 
@@ -544,9 +547,13 @@ fn get(ui: &mut Ui, m: Method, ready: bool, used: bool, s: &Subject, out: &mut V
             }
             return;
         }
-        let bin = icons::button(ui, Icon::Trash, 22.0, tr("Delete it from this computer"), Weight::Faint);
-        if bin.clicked() {
-            out.push(act(Do::Remove(model)));
+        if model.built_in() {
+            widgets::badge(ui, tr("Built in"), tokens().text_dim).on_hover_text(tr("It came with this copy of NeoSet"));
+        } else {
+            let bin = icons::button(ui, Icon::Trash, 22.0, tr("Delete it from this computer"), Weight::Faint);
+            if bin.clicked() {
+                out.push(act(Do::Remove(model)));
+            }
         }
     }
     if !used && widgets::pill(ui, tr("Use This")).clicked() {
