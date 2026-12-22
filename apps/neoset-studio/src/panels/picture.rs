@@ -86,7 +86,7 @@ pub struct PictureState {
     pub detail: bool,
     /// Where the view and the picture in it were last drawn.
     pub shown: Option<(Rect, Rect)>,
-    /// Something else is shown over the picture, so it gives no hints.
+    /// Something else is shown over the picture or explains it, so it gives no hints.
     pub covered: bool,
     /// The brush that puts the subject right.
     pub brush: Brush,
@@ -240,7 +240,7 @@ pub fn show(ui: &mut Ui, st: &mut PictureState, view: &View<'_>, busy: bool, out
         if let Some(text) = text {
             widgets::caption(&p, vis.left_top() + vec2(10.0, 10.0), Align2::LEFT_TOP, &text);
         }
-        if view.stage == Stage::Whole && view.lit.is_none() {
+        if view.stage == Stage::Whole && view.lit.is_none() && !st.covered {
             placing::show(ui, &mut st.placing, view, &p, img, vis, out);
         }
     }

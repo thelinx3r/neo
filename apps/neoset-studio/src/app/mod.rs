@@ -1027,7 +1027,8 @@ impl Studio {
         let style = dock_style(ui);
         let busy = self.render.is_busy();
         let view = view!(self);
-        let mut tabs = Tabs { view, panels: &mut self.panels, busy, live: self.prefs.live_hover, spots: &mut self.spots, out };
+        let touring = self.tour.is_some();
+        let mut tabs = Tabs { view, panels: &mut self.panels, busy, live: self.prefs.live_hover, touring, spots: &mut self.spots, out };
         tabs.spots.retain(|s, _| !matches!(s, tour::Spot::Pane(_)));
         egui_dock::DockArea::new(&mut self.layout)
             .style(style)
@@ -1119,6 +1120,8 @@ struct Tabs<'a, 'b> {
     panels: &'a mut Panels,
     busy: bool,
     live: bool,
+    /// The tour is on: its card is the one thing that explains.
+    touring: bool,
     /// Where each view is drawn, for the tour.
     spots: &'a mut tour::Spots,
     out: &'b mut Vec<Intent>,
@@ -1153,7 +1156,7 @@ impl egui_dock::TabViewer for Tabs<'_, '_> {
             match tab {
                 Pane::Library => panels::library::show(ui, &mut self.panels.library, view, out),
                 Pane::Picture => {
-                    self.panels.picture.covered = self.panels.agent.covers();
+                    self.panels.picture.covered = self.touring || self.panels.agent.covers();
                     panels::picture::show(ui, &mut self.panels.picture, view, self.busy, out);
                     if let Some((area, img)) = self.panels.picture.shown {
                         neo::stage::show(ui, &mut self.panels.agent, area, img, out);
