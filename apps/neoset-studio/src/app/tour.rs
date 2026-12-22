@@ -59,9 +59,9 @@ const STOPS: [Stop; 6] = [
     },
     Stop {
         at: Spot::Workspaces,
-        title: "More room when you want it",
-        text: "Build shows the look as nodes and blocks to drag and connect. Overview is a map of everything there is. Any view can be dragged to another place.",
-        task: "Have a look at Build",
+        title: "More ways to work",
+        text: "Explore grows nine pictures around the one you click. Blend mixes two looks. Build shows nodes and blocks to drag and connect, Watch plays the look back, and Overview is a map of everything.",
+        task: "Have a look at one of them",
     },
     Stop {
         at: Spot::Keep,
@@ -134,7 +134,7 @@ impl Studio {
                 Spot::Pane(Pane::Steps) => matches!(self.peek, Some(Peek::Without(_) | Peek::Lit(_))) || !self.sel.path.is_empty(),
                 Spot::Pane(Pane::Timeline) => from.is_some_and(|f| version < f.1),
                 Spot::Pane(_) => from.is_some_and(|f| look != f.0),
-                Spot::Workspaces => self.workspace == workspace::Workspace::Build,
+                Spot::Workspaces => self.workspace != workspace::Workspace::Simple,
                 Spot::Keep => false,
             };
         let age = t.since.elapsed().as_secs_f32();

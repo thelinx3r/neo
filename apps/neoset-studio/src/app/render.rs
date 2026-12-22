@@ -305,6 +305,7 @@ impl Studio {
             }
             Peek::Version(v) => (Arc::new(self.doc.version_graph(*v)?), OUT.to_owned(), None),
             Peek::Without(path) => (Arc::new(project::toggled(look, path)), OUT.to_owned(), None),
+            Peek::Look(s) => (Arc::clone(&s.look), OUT.to_owned(), None),
             Peek::Lit(path) => (Arc::clone(look), OUT.to_owned(), Some(Arc::new(project::toggled(look, path)))),
         })
     }
@@ -321,6 +322,7 @@ impl Studio {
                 let name = crate::doc::block_title(g, path);
                 if on { trf("Without {name}", &[("name", &name)]) } else { trf("With {name}", &[("name", &name)]) }
             }
+            Peek::Look(s) => s.name.clone(),
             Peek::Lit(path) => trf("What {name} changes", &[("name", &crate::doc::block_title(g, path))]),
         }
     }

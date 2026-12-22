@@ -22,11 +22,26 @@ pub enum Pane {
     Nodes,
     Timeline,
     Map,
+    Explore,
+    Blend,
+    Watch,
 }
 
 impl Pane {
-    pub const ALL: [Pane; 9] =
-        [Pane::Library, Pane::Picture, Pane::Controls, Pane::Inspector, Pane::Steps, Pane::Blocks, Pane::Nodes, Pane::Timeline, Pane::Map];
+    pub const ALL: [Pane; 12] = [
+        Pane::Library,
+        Pane::Picture,
+        Pane::Controls,
+        Pane::Inspector,
+        Pane::Steps,
+        Pane::Blocks,
+        Pane::Nodes,
+        Pane::Timeline,
+        Pane::Map,
+        Pane::Explore,
+        Pane::Blend,
+        Pane::Watch,
+    ];
 
     pub fn from_key(key: &str) -> Option<Self> {
         Pane::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(key))
@@ -43,6 +58,9 @@ impl Pane {
             Pane::Nodes => "Nodes",
             Pane::Timeline => "Timeline",
             Pane::Map => "Map",
+            Pane::Explore => "Explore",
+            Pane::Blend => "Blend",
+            Pane::Watch => "Watch",
         }
     }
 
@@ -57,6 +75,9 @@ impl Pane {
             Pane::Nodes => "Your look as connected nodes",
             Pane::Timeline => "Every version of your look: go back to any of them",
             Pane::Map => "The whole NeoDAG: everything in the library and how it is connected",
+            Pane::Explore => "Nine versions of your picture: click the best, and nine more grow around it",
+            Pane::Blend => "Mix two looks by dragging between them",
+            Pane::Watch => "Watch your look being built, one block at a time",
         }
     }
 }
@@ -70,19 +91,29 @@ pub enum Workspace {
     /// Pick a preset and adjust it.
     #[default]
     Simple,
+    /// Find a look by clicking the picture that is best.
+    Explore,
+    /// Mix two looks.
+    Blend,
     /// Take a look apart and put it together.
     Build,
+    /// See how a look comes together.
+    Watch,
     /// See the whole NeoDAG.
     Overview,
 }
 
 impl Workspace {
-    pub const ALL: [Workspace; 3] = [Workspace::Simple, Workspace::Build, Workspace::Overview];
+    pub const ALL: [Workspace; 6] =
+        [Workspace::Simple, Workspace::Explore, Workspace::Blend, Workspace::Build, Workspace::Watch, Workspace::Overview];
 
     pub fn label(self) -> &'static str {
         match self {
             Workspace::Simple => "Simple",
+            Workspace::Explore => "Explore",
+            Workspace::Blend => "Blend",
             Workspace::Build => "Build",
+            Workspace::Watch => "Watch",
             Workspace::Overview => "Overview",
         }
     }
@@ -90,7 +121,10 @@ impl Workspace {
     pub fn explain(self) -> &'static str {
         match self {
             Workspace::Simple => "Pick a preset and adjust it",
+            Workspace::Explore => "Find a look by clicking the picture you like best",
+            Workspace::Blend => "Mix two looks by dragging between them",
             Workspace::Build => "Build a look from blocks and nodes, or take one apart",
+            Workspace::Watch => "Watch your look being built, one block at a time",
             Workspace::Overview => "See everything in the library and how it is connected",
         }
     }
@@ -114,6 +148,21 @@ impl Workspace {
                 let [centre, _] = t.split_right(centre, 0.735, vec![Pane::Inspector, Pane::Controls]);
                 t.split_below(centre, 0.47, vec![Pane::Nodes, Pane::Blocks, Pane::Steps, Pane::Timeline]);
             }
+            Workspace::Explore => {
+                *t = egui_dock::Tree::new(vec![Pane::Explore]);
+                let [_, right] = t.split_right(NodeIndex::root(), 0.66, vec![Pane::Picture]);
+                t.split_below(right, 0.46, vec![Pane::Controls, Pane::Inspector, Pane::Timeline]);
+            }
+            Workspace::Blend => {
+                let [centre, _] = t.split_left(NodeIndex::root(), 0.19, vec![Pane::Library]);
+                let [_, right] = t.split_right(centre, 0.56, vec![Pane::Blend]);
+                t.split_below(right, 0.71, vec![Pane::Controls, Pane::Inspector, Pane::Timeline]);
+            }
+            Workspace::Watch => {
+                *t = egui_dock::Tree::new(vec![Pane::Watch, Pane::Picture]);
+                let [_, right] = t.split_right(NodeIndex::root(), 0.76, vec![Pane::Inspector, Pane::Controls]);
+                t.split_below(right, 0.56, vec![Pane::Steps, Pane::Timeline]);
+            }
             Workspace::Overview => {
                 *t = egui_dock::Tree::new(vec![Pane::Map]);
                 let [_, right] = t.split_right(NodeIndex::root(), 0.735, vec![Pane::Picture]);
@@ -135,7 +184,9 @@ pub fn show(layout: &mut Layout, pane: Pane) {
         Pane::Controls | Pane::Inspector => &[Pane::Controls, Pane::Inspector, Pane::Steps, Pane::Timeline],
         Pane::Steps | Pane::Timeline => &[Pane::Steps, Pane::Timeline, Pane::Nodes, Pane::Blocks, Pane::Controls],
         Pane::Blocks | Pane::Nodes => &[Pane::Nodes, Pane::Blocks, Pane::Map],
-        Pane::Picture | Pane::Map => &[Pane::Map],
+        Pane::Picture | Pane::Map => &[Pane::Map, Pane::Explore, Pane::Watch],
+        Pane::Explore | Pane::Watch => &[Pane::Explore, Pane::Watch, Pane::Picture, Pane::Map],
+        Pane::Blend => &[Pane::Controls, Pane::Inspector, Pane::Steps, Pane::Timeline],
     };
     if let Some(path) = company.iter().find_map(|p| layout.find_tab(p))
         && let Ok(leaf) = layout.leaf_mut(path.node_path())
