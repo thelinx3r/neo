@@ -71,7 +71,8 @@ struct Shelf {
 
 /// The shelves of finished looks, in the order they are tried: the first with a matching tag
 /// (looked up tag by tag, the preset's most telling tag first) holds the preset.
-const SHELVES: [Shelf; 10] = [
+const SHELVES: [Shelf; 11] = [
+    Shelf { name: "Cut-out and collage", tags: &["cutout", "collage", "sticker", "scrapbook", "subject", "fashion"] },
     Shelf {
         name: "Neon and night",
         tags: &["neon", "cyberpunk", "night", "noir", "electric", "futuristic", "festival", "starry", "retro", "vaporwave", "synth", "80s"],
@@ -223,7 +224,7 @@ pub fn shelf_order(name: &str) -> usize {
     if name == SIGNATURE {
         return 19;
     }
-    20 + Category::ALL.iter().position(|c| c.label() == name).unwrap_or(9)
+    20 + Category::ALL.iter().position(|c| c.label() == name).unwrap_or(Category::ALL.len())
 }
 
 /// Whether `n` matches every word of `query` (already in lower case) by name, tag, family or what

@@ -11,14 +11,17 @@
 //! - **Total**: any finite settings give finite pixels; nothing panics.
 
 pub mod art;
+pub mod cutout;
 pub mod distort;
 pub mod draw;
 pub mod glitch;
 pub mod graphic;
 pub mod optics;
 pub mod print;
+pub mod stage;
 pub mod style;
 pub mod tone;
+pub mod trace;
 
 use crate::image::{Ctx, Image};
 use crate::par;
@@ -138,6 +141,19 @@ pub fn kernel(op: &str) -> Option<Kernel> {
         "vortex" => distort::vortex,
         "pinch" => distort::pinch,
         "polar_wrap" => distort::polar_wrap,
+        // Cut-out
+        "backdrop" => stage::backdrop,
+        "shape_behind" => stage::shape_behind,
+        "pop_out" => stage::pop_out,
+        "portrait_blur" => stage::portrait_blur,
+        "sticker" => cutout::sticker,
+        "torn_edge" => cutout::torn_edge,
+        "doodle" => cutout::doodle,
+        "glow_behind" => cutout::glow_behind,
+        "contour_rings" => cutout::contour_rings,
+        "repeats" => cutout::repeats,
+        "cast_shadow" => cutout::cast_shadow,
+        "rim_light" => cutout::rim_light,
         // Glitch
         "rgb_shift" => glitch::rgb_shift,
         "pixel_sort" => glitch::pixel_sort,

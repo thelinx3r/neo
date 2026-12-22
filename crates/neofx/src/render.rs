@@ -151,6 +151,7 @@ impl Renderer {
                 let mut o = k(&input, values, ctx);
                 sanitize(&mut o, &input);
                 o.fp = key;
+                o.subject.clone_from(&input.subject);
                 Arc::new(o)
             }
             NodeKind::Composite { mode, inputs, macros } => {
@@ -296,7 +297,7 @@ fn apply_lattice(img: &Image, table: &Image) -> Image {
 
 /// Whether a path changes each pixel by its colour alone.
 fn edge_pointwise(g: &Graph, e: &neodag::Edge, depth: usize) -> bool {
-    e.mask.is_none_or(|m| m.source != MaskSource::Radial) && node_pointwise(g, &e.source, depth)
+    e.mask.is_none_or(|m| !matches!(m.source, MaskSource::Radial | MaskSource::Subject)) && node_pointwise(g, &e.source, depth)
 }
 
 fn node_pointwise(g: &Graph, id: &str, depth: usize) -> bool {
@@ -344,6 +345,8 @@ fn mask_weight(m: &Mask, ctx: &Ctx, x: usize, y: usize, p: [f32; 4]) -> f32 {
     let v = match m.source {
         MaskSource::Luma => luma(p),
         MaskSource::Saturation => saturation(p),
+        // Measured on the matte instead (see `composite`); without one, everything is the subject.
+        MaskSource::Subject => return if m.invert { 0.0 } else { 1.0 },
         MaskSource::Radial => {
             let (u, v) = ctx.uv(x, y);
             ((((u - 0.5) * 2.0).powi(2) + ((v - 0.5) * 2.0).powi(2)).sqrt() / std::f64::consts::SQRT_2) as f32
@@ -364,10 +367,18 @@ pub fn composite(
     ctx: &Ctx,
 ) -> Image {
     let w = below.width;
+    let matte = match (mask, &base.subject) {
+        (Some(m), Some(s)) if m.source == MaskSource::Subject && s.data.len() == below.data.len() => {
+            let (grow, feather) = (ctx.px(f64::from(m.grow)), ctx.px(f64::from(m.feather)));
+            Some((if grow == 0.0 && feather == 0.0 { s.clone() } else { Arc::new(s.shaped(grow, feather)) }, m.invert))
+        }
+        _ => None,
+    };
     let data = par::build(w, below.height, [0.0f32; 4], |y, row| {
         for (x, o) in row.iter_mut().enumerate() {
             let i = y * w + x;
             let a = match mask {
+                Some(_) if let Some((s, invert)) = &matte => opacity * if *invert { 1.0 - s.data[i] } else { s.data[i] },
                 Some(m) => opacity * mask_weight(m, ctx, x, y, base.data[i]),
                 None => opacity,
             };
@@ -382,7 +393,7 @@ pub fn composite(
     if let Some(m) = mask {
         h.write_str(&format!("{m:?}"));
     }
-    Image { width: below.width, height: below.height, data, fp: h.finish() }
+    Image { width: below.width, height: below.height, data, fp: h.finish(), subject: below.subject.clone() }
 }
 
 fn ctx_hash(ctx: &Ctx) -> u64 {
@@ -461,7 +472,7 @@ fn node_hash(g: &Graph, id: &str, memo: &BTreeMap<String, u64>) -> u64 {
                     None => h.write(&[0]),
                     Some(m) => {
                         h.write(&[1, m.source as u8, u8::from(m.invert)]);
-                        for v in [m.lo, m.hi, m.soft] {
+                        for v in [m.lo, m.hi, m.soft, m.grow, m.feather] {
                             h.write(&v.to_bits().to_le_bytes());
                         }
                     }

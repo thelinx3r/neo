@@ -347,8 +347,10 @@ fn mask(ui: &mut Ui, path: &[EdgeId], m: &Mask, out: &mut Vec<Intent>) {
     egui::Frame::new().fill(t.field).corner_radius(t.radius).inner_margin(8.0).show(ui, |ui| {
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("measure").width(130.0).selected_text(tr(masks::source_label(next.source))).show_ui(ui, |ui| {
-                for s in [MaskSource::Luma, MaskSource::Saturation, MaskSource::Radial] {
-                    ui.selectable_value(&mut next.source, s, tr(masks::source_label(s)));
+                for s in [MaskSource::Subject, MaskSource::Luma, MaskSource::Saturation, MaskSource::Radial] {
+                    if ui.selectable_label(next.source == s, tr(masks::source_label(s))).clicked() && next.source != s {
+                        next = masks::first_of(s);
+                    }
                 }
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -357,6 +359,10 @@ fn mask(ui: &mut Ui, path: &[EdgeId], m: &Mask, out: &mut Vec<Intent>) {
             });
         });
         ui.add_space(4.0);
+        if next.source == MaskSource::Subject {
+            subject(ui, &mut next);
+            return;
+        }
         let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
         let steps = 64;
         for i in 0..steps {
@@ -370,7 +376,7 @@ fn mask(ui: &mut Ui, path: &[EdgeId], m: &Mask, out: &mut Vec<Intent>) {
         let (low, high) = match next.source {
             MaskSource::Luma => (tr("dark"), tr("bright")),
             MaskSource::Saturation => (tr("grey"), tr("vivid")),
-            MaskSource::Radial => (tr("centre"), tr("corners")),
+            MaskSource::Radial | MaskSource::Subject => (tr("centre"), tr("corners")),
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(low).size(10.0).color(t.text_faint));
@@ -378,20 +384,9 @@ fn mask(ui: &mut Ui, path: &[EdgeId], m: &Mask, out: &mut Vec<Intent>) {
                 ui.label(RichText::new(high).size(10.0).color(t.text_faint))
             });
         });
-        let row = |ui: &mut Ui, name: &str, x: &mut f32, lo: f64, hi: f64| {
-            let spec = ParamSpec::number("mask", name, lo, hi, 0.0);
-            let r = widgets::setting(
-                ui,
-                &Row { spec: &spec, name: tr(name), value: &Value::Num(f64::from(*x)), original: None, marker: Marker::None },
-                name,
-            );
-            if let Some(Value::Num(v)) = r.set {
-                *x = v as f32;
-            }
-        };
-        row(ui, "From", &mut next.lo, 0.0, 1.0);
-        row(ui, "To", &mut next.hi, 0.0, 1.0);
-        row(ui, "Softness", &mut next.soft, 0.0, 0.5);
+        mask_row(ui, "From", "", &mut next.lo, 0.0..=1.0);
+        mask_row(ui, "To", "", &mut next.hi, 0.0..=1.0);
+        mask_row(ui, "Softness", "", &mut next.soft, 0.0..=0.5);
         if next.lo > next.hi {
             if next.lo == m.lo { next.lo = next.hi } else { next.hi = next.lo }
         }
@@ -400,6 +395,24 @@ fn mask(ui: &mut Ui, path: &[EdgeId], m: &Mask, out: &mut Vec<Intent>) {
         let cmd = Command::BlockSet { path: path.to_vec(), name: None, blend: None, mask: Some(Some(next)), enabled: None, mode: None };
         out.push(Intent::Run { cmd, merge: Some(format!("mask:{path:?}")) });
     }
+}
+
+fn mask_row(ui: &mut Ui, name: &str, help: &str, x: &mut f32, range: std::ops::RangeInclusive<f64>) {
+    let spec = ParamSpec::number("mask", name, *range.start(), *range.end(), 0.0).help(tr(help));
+    let r = widgets::setting(
+        ui,
+        &Row { spec: &spec, name: tr(name), value: &Value::Num(f64::from(*x)), original: None, marker: Marker::None },
+        name,
+    );
+    if let Some(Value::Num(v)) = r.set {
+        *x = v as f32;
+    }
+}
+
+/// How the edge of the subject is taken for this block.
+fn subject(ui: &mut Ui, next: &mut Mask) {
+    mask_row(ui, "Grow or shrink", "Moves the edge outwards, or inwards below zero", &mut next.grow, -80.0..=80.0);
+    mask_row(ui, "Soft edge", "Lets the effect fade out across the edge", &mut next.feather, 0.0..=200.0);
 }
 
 // ------------------------------------------------------------------------------------------------
