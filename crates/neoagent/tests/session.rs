@@ -110,8 +110,8 @@ fn three_directions_are_tried_drafted_and_shown() {
         c.look.0.validate().expect("valid");
     }
     assert_eq!(o.choices[1].reasons.values().next().map(String::as_str), Some("Pulls the eye to the lake"));
-    // The photo, the sheet, and one picture per draft.
-    assert_eq!(pictures(&out.model.sent), 5);
+    // The photo, what its subject was taken to be, the sheet, and one picture per draft.
+    assert_eq!(pictures(&out.model.sent), 6);
     assert!(out.events.iter().any(|e| matches!(e, Event::Tried(t) if t.len() == 3)));
     assert_eq!(out.events.iter().filter(|e| matches!(e, Event::Drafted(..))).count(), 3);
     assert!(out.events.iter().any(|e| matches!(e, Event::Learned(n) if n == "Likes lakes")));
@@ -139,8 +139,8 @@ fn a_wish_becomes_a_change_with_dials() {
     assert_eq!(c.reasons.get(&edges).map(String::as_str), Some("Lets the sky open up"));
     let strength = project::value_at(&c.after.0, &[edges], None).and_then(|v| v.as_f64()).expect("strength");
     assert!((strength - 0.3).abs() < 1e-6, "the dial says where it stands: {strength}");
-    // The look had a block, so its picture was sent along with the photo.
-    assert_eq!(pictures(&out.model.sent), 2);
+    // The look had a block, so its picture was sent along with the photo and its subject.
+    assert_eq!(pictures(&out.model.sent), 3);
     assert!(told(&out.model.sent)[0].1.contains("late summer"));
 }
 
@@ -165,6 +165,41 @@ fn a_change_that_does_nothing_goes_back_to_the_model() {
 }
 
 #[test]
+fn a_draft_is_looked_at_before_the_person_sees_it_and_dials_leave_it_as_it_was() {
+    let g = graph(&[]);
+    let changes = json!([
+        {"do": "add", "use": "m.vignette", "as": "edges", "opacity": 0.8, "why": "Pulls the eye to the lake"},
+        {"do": "add", "use": "m.brighten", "as": "idle", "opacity": 0, "why": "Lifts the sky"}]);
+    let apply = |to: f64| {
+        json!({"title": "Dark edges", "why": "x", "draft": "a", "panel": {"title": "Edges", "dials": [
+            {"name": "Edges", "start": 0.1, "moves": [{"block": "edges", "setting": "opacity", "from": to - 1.0, "to": to}]}]}})
+    };
+    let replies = vec![
+        Scripted::calls(&[("draft", json!({"name": "a", "from": "photo", "changes": changes})), ("apply", apply(1.0))]),
+        Scripted::calls(&[("apply", {
+            let mut weak = apply(1.0);
+            weak["panel"]["dials"][0]["moves"][0]["from"] = json!(0.995);
+            weak
+        })]),
+        Scripted::calls(&[("apply", apply(1.0))]),
+    ];
+    let mut s = Session::default();
+    let out = run(&mut s, &request(Wish::Change { text: "darker edges".into(), block: None }, &g), replies);
+    let Ok(Card::Change(c)) = out.card else { panic!("{:?}", out.card) };
+    let all = told(&out.model.sent);
+    let failed: Vec<&String> = all.iter().filter(|(f, _)| *f).map(|(_, t)| t).collect();
+    assert_eq!(failed.len(), 2, "{failed:?}");
+    assert!(failed[0].contains("before you could see \"a\"") && failed[1].contains("was not applied"), "{failed:?}");
+    // It hears what every block does, and that one of them does nothing.
+    let draft = &all.iter().find(|(_, t)| t.starts_with("Draft \"a\"")).expect("the draft").1;
+    assert!(draft.contains("darker): opacity 0.8") && draft.contains("Brighten changes nothing"), "{draft}");
+    assert_eq!(c.reasons.len(), 1, "no reason is given for a block that does nothing: {:?}", c.reasons);
+    // The dial stands where the draft was, whatever place was named for it.
+    let dial = &c.panel.as_ref().expect("a panel").dials[0];
+    assert!((dial.start - 0.8).abs() < 1e-6, "{}", dial.start);
+}
+
+#[test]
 fn a_question_needs_two_pictures_that_differ() {
     let g = graph(&[]);
     let show = |a: &str, b: &str| {
@@ -182,14 +217,17 @@ fn a_question_needs_two_pictures_that_differ() {
                 "draft",
                 json!({"name": "two", "from": "one", "changes": [{"do": "add", "use": "m.brighten", "values": [{"setting": "amount", "value": 1}]}]}),
             ),
+            // Asked for before the new picture could be seen, so not done.
             ("show", show("one", "two")),
         ]),
+        Scripted::calls(&[("show", show("one", "two"))]),
     ];
     let mut s = Session::default();
     let out = run(&mut s, &request(Wish::Change { text: "darker".into(), block: None }, &g), replies);
     let Ok(Card::Options(o)) = out.card else { panic!("{:?}", out.card) };
     assert_eq!((o.kind, o.choices.len()), (Kind::Question, 2));
     assert!(told(&out.model.sent).iter().any(|(f, t)| *f && t.contains("nearly the same")));
+    assert!(told(&out.model.sent).iter().any(|(f, t)| *f && t.contains("before you could see \"two\"")));
 }
 
 #[test]
@@ -262,10 +300,10 @@ fn it_hears_where_the_subject_is_once_that_is_known_and_can_leave_it_alone() {
     let (_, heard, ..) = ask(&r);
     assert!(heard.contains("does not know the outline"), "{heard}");
 
-    // Found in the meantime: the same conversation goes on, with that as news and no new photo.
+    // Found in the meantime: the same conversation goes on, with that and a picture of it as news.
     r.photo = found;
     let (card, heard, pictures, restarts) = ask(&r);
-    assert!(heard.contains("knows the outline") && pictures == 0 && restarts == 1, "{heard}");
+    assert!(heard.contains("guessed the outline") && pictures == 1 && restarts == 1, "{heard}");
     let Card::Change(c) = card else { panic!("{card:?}") };
     let mask = c.after.0.node(LOOK).expect("look").inputs()[0].mask;
     assert_eq!(mask, Some(neodag::Mask::background()));

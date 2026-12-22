@@ -8,7 +8,7 @@ use neofx::Image;
 use crate::measure::Readings;
 use crate::menu;
 use crate::model::Setup;
-use crate::outline;
+use crate::outline::{self, Touches};
 use crate::session::{Request, Wish};
 use crate::tools;
 
@@ -52,8 +52,9 @@ pub fn opening(r: &Request, photo: &Readings, earlier: &[String]) -> String {
     out
 }
 
-/// What is known of the subject's outline, which blocks can follow.
-pub fn subject(photo: &Image) -> String {
+/// What the app takes the photo's subject to be, whose outline blocks can follow. `shown`: a
+/// picture of it comes right after.
+pub fn subject(photo: &Image, shown: bool) -> String {
     let found = photo.subject.as_ref().filter(|m| !m.is_flat()).and_then(|m| m.extent().map(|e| (m, e)));
     let Some((m, e)) = found else {
         return "The app does not know the outline of the photo's subject. Do not limit blocks to the subject or the background, and leave the \
@@ -62,21 +63,29 @@ pub fn subject(photo: &Image) -> String {
     };
     let (w, h) = (m.width.max(1) as f32, m.height.max(1) as f32);
     let part = |x: f32, of: f32| (x / of * 100.0).round();
-    format!(
-        "The app knows the outline of the photo's subject: it covers {}% of the picture, from {}% to {}% across and from {}% to {}% down. Blocks can \
-         apply to the subject or the background alone, and cut-out blocks follow the outline.\n",
+    let mut out = format!(
+        "The app has guessed the outline of the photo's subject: it covers {}% of the picture, from {}% to {}% across and from {}% to {}% down. \
+         Blocks can apply to the subject or the background alone, and cut-out blocks follow the outline.",
         (e.share * 100.0).round(),
         part(e.x0, w),
         part(e.x1, w),
         part(e.y0, h),
         part(e.y1, h)
-    )
+    );
+    out.push_str(if shown {
+        " The guess is often wrong, so check it: the next picture shows the photo with all that counts as background painted pink. Use subject, \
+         background and cut-out blocks only as far as it fits. Where it leaves out part of the subject or takes in something else, that edge \
+         will show: then do without them, or keep what they do soft and slight.\n"
+    } else {
+        " The guess is often wrong and you cannot check it, so use them only when the wish needs them, softly.\n"
+    });
+    out
 }
 
 /// The look as it is now.
-pub fn look_now(g: &Graph, readings: &Readings, photo: &Readings) -> String {
+pub fn look_now(g: &Graph, readings: &Readings, photo: &Readings, touches: &Touches) -> String {
     let blank = g.node(neodag::project::LOOK).is_none_or(|n| n.inputs().is_empty());
-    let mut out = format!("\nThe look now:\n{}", outline::look(g));
+    let mut out = format!("\nThe look now:\n{}", outline::look(g, touches));
     if !blank {
         let _ = writeln!(out, "Its picture: {}", readings.against(photo));
     }

@@ -76,6 +76,19 @@ impl Action {
         ("group", Action::Group),
         ("reset", Action::Reset),
     ];
+
+    /// The action a model means, also by words that come close.
+    fn read(what: &str) -> Option<Self> {
+        let what = what.to_ascii_lowercase();
+        let what = match what.as_str() {
+            "replace" => "swap",
+            "delete" => "remove",
+            "change" | "update" | "adjust" => "set",
+            "insert" => "add",
+            w => w,
+        };
+        Self::ALL.iter().find(|(n, _)| *n == what).map(|(_, a)| *a)
+    }
 }
 
 /// Text from a JSON value: models write numbers as text and text as numbers.
@@ -145,7 +158,7 @@ impl Step {
         let get = |keys: &[&str]| keys.iter().find_map(|k| o.get(*k)).filter(|v| !v.is_null());
         let word = |keys: &[&str]| get(keys).and_then(text);
         let what = word(&["do", "action"]).ok_or("a step needs \"do\"")?;
-        let action = Action::ALL.iter().find(|(n, _)| *n == what.to_ascii_lowercase()).map(|(_, a)| *a).ok_or_else(|| {
+        let action = Action::read(&what).ok_or_else(|| {
             format!("there is no step {what:?}: use {}", Action::ALL.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", "))
         })?;
         let blend = match word(&["blend"]) {

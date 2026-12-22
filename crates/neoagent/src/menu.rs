@@ -83,7 +83,8 @@ pub fn own(g: &Graph) -> Vec<String> {
         .collect()
 }
 
-/// `m.brighten Brighten: Opens up the exposure… [amount .4]`
+/// `m.brighten Brighten: Opens up the exposure… [amount 0.4]`; a setting without a value runs from
+/// 0 to 1 and starts at 0.5.
 fn item_line(n: &Node) -> String {
     let mut out = format!("{} {}", n.id, n.name);
     if !n.description.is_empty() {
@@ -94,10 +95,14 @@ fn item_line(n: &Node) -> String {
         .iter()
         .filter(|s| !s.key.starts_with(project::VIA))
         .take(6)
-        .map(|s| match s.default_value().as_f64() {
-            Some(x) if s.range() == Some((0.0, 1.0)) => format!("{} {}", s.key, short(x)),
-            Some(x) => s.range().map_or_else(|| s.key.clone(), |(lo, hi)| format!("{} {} of {lo}..{hi}", s.key, short(x))),
-            None => s.key.clone(),
+        .map(|s| match (&s.kind, s.default_value().as_f64(), s.range()) {
+            // What most settings are is said once, before the library.
+            (_, Some(x), Some((lo, hi))) if (lo, hi) == (0.0, 1.0) && (x - 0.5).abs() < 1e-9 => s.key.clone(),
+            (_, Some(x), Some((lo, hi))) if (lo, hi) == (0.0, 1.0) => format!("{} {}", s.key, short(x)),
+            (_, Some(x), Some((lo, hi))) => format!("{} {} of {lo}..{hi}", s.key, short(x)),
+            (ParamKind::Color { .. }, ..) => format!("{} (color)", s.key),
+            (ParamKind::Bool { .. }, ..) => format!("{} (on/off)", s.key),
+            _ => format!("{} (option)", s.key),
         })
         .collect();
     if !dials.is_empty() {

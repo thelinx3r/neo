@@ -73,12 +73,17 @@ conversations.
   that say what would be right, so the model can correct itself. Edits are made on a copy with the same commands
   a person's clicks use.
 - `measure`: what a render looks like, in numbers: light, contrast, color, detail, and how much changed. The model
-  gets these with each draft and the drafts are compared, so three directions are three different ones.
-- `panel`: controls made for a wish, as ordinary macros of the look.
+  gets these with each draft, and for every block how much of the picture it changes and which way. The drafts are
+  compared, so three directions are three different ones.
+- `panel`: controls made for a wish, as ordinary macros of the look. A control that would hardly move the picture is
+  sent back.
 - `connect`: the services. Claude through Anthropic's own Rust library, Gemini through Google's Interactions
   API, everything else through chat completions. If Claude declines a request, the service may answer it with another
   Claude model.
 - `cost`: public prices, the month's sum and the limit.
+
+NeoSet also keeps an eye on how the model works. It shows the model what the app takes the photo's subject to be, so
+that a wrong outline is noticed, and nothing is shown or applied before the model has seen the picture of it.
 
 A change arrives in the look as one command, `neoset.look.replace`. Undoing it later is a three-way merge
 (`neodag::merge`): the look before the change, the look after it, and the look now.

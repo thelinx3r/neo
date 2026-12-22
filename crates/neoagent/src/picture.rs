@@ -8,6 +8,8 @@ use neofx::Image;
 pub const PHOTO_SIDE: usize = 1024;
 /// Longest side of a draft it sees.
 pub const DRAFT_SIDE: usize = 640;
+/// Longest side of the picture that shows what the subject was taken to be.
+pub const OUTLINE_SIDE: usize = 384;
 /// Longest side of one picture on a sheet.
 pub const TILE_SIDE: usize = 300;
 
@@ -42,6 +44,20 @@ pub fn jpeg(img: &Image, side: usize) -> Result<Jpeg, String> {
         .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
         .map_err(|e| e.to_string())?;
     Ok(Jpeg { bytes: bytes.into(), width: w, height: h })
+}
+
+/// The photo with everything but its subject painted over in pink, for a look at the outline.
+pub fn outline(photo: &Image) -> Option<Image> {
+    let matte = photo.subject.as_ref().filter(|m| !m.is_flat())?;
+    let small = photo.downscale(OUTLINE_SIDE);
+    let (sx, sy) = (matte.width as f32 / small.width.max(1) as f32, matte.height as f32 / small.height.max(1) as f32);
+    let data = small.data.iter().enumerate().map(|(i, p)| {
+        let (x, y) = ((i % small.width) as f32 + 0.5, (i / small.width) as f32 + 0.5);
+        let k = matte.sample(x * sx - 0.5, y * sy - 0.5).clamp(0.0, 1.0);
+        let pink = [1.0, 0.0, 0.75];
+        [p[0] * k + pink[0] * (1.0 - k), p[1] * k + pink[1] * (1.0 - k), p[2] * k + pink[2] * (1.0 - k), 1.0]
+    });
+    Some(Image::from_pixels(small.width, small.height, data.collect()))
 }
 
 /// The digits 0 to 9, three pixels wide and five high, a row in every three bits.
