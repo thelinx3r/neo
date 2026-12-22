@@ -380,8 +380,8 @@ fn mask(ui: &mut Ui, path: &[EdgeId], m: &Mask, out: &mut Vec<Intent>) {
         }
         let (low, high) = match next.source {
             MaskSource::Luma => (tr("dark"), tr("bright")),
-            MaskSource::Saturation => (tr("grey"), tr("vivid")),
-            MaskSource::Radial | MaskSource::Subject => (tr("centre"), tr("corners")),
+            MaskSource::Saturation => (tr("gray"), tr("vivid")),
+            MaskSource::Radial | MaskSource::Subject => (tr("center"), tr("corners")),
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(low).size(10.0).color(t.text_faint));

@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use neodag::project::{self, LOOK, VIA};
+use neodag::search::folded;
 use neodag::{Command, Node, NodeId, controls};
 
 use super::bars::brand_mark;
@@ -439,14 +440,14 @@ impl Studio {
     fn palette(&mut self, ctx: &egui::Context, out: &mut Vec<Intent>) {
         let Some(mut p) = self.dialogs.palette.take() else { return };
         let t = tokens();
-        let q = p.query.trim().to_lowercase();
+        let q = folded(p.query.trim());
         let view = view!(self);
         let mut items: Vec<(Option<NodeId>, String, String, Intent)> = Vec::new();
         // What has nothing to work on right now stays findable, at the end and greyed.
         let can = |i: &Intent| !matches!(i, Intent::Act(a) if !self.can(*a));
         let actions = Action::ALL.iter().filter(|a| **a != Action::CommandPalette).filter(|a| {
             let i = a.info();
-            q.is_empty() || q.split_whitespace().all(|w| tr(i.label).to_lowercase().contains(w) || tr(i.help).to_lowercase().contains(w))
+            q.is_empty() || q.split_whitespace().all(|w| folded(tr(i.label)).contains(w) || folded(tr(i.help)).contains(w))
         });
         let mut found: Vec<&Node> = if q.is_empty() {
             Vec::new()
@@ -592,7 +593,7 @@ impl Studio {
                         ui.add_space(6.0);
                     }
                     if shelves.is_empty() {
-                        widgets::empty(ui, tr("Nothing by that name"), tr("Try another word: a mood, a colour, a material."));
+                        widgets::empty(ui, tr("Nothing by that name"), tr("Try another word: a mood, a color, a material."));
                     }
                 },
             );
@@ -714,7 +715,7 @@ impl Studio {
             let t = tokens();
             widgets::search(ui, &mut query, tr("Find a block or a setting"), ui.available_width()).request_focus();
             ui.add_space(6.0);
-            let q = query.trim().to_lowercase();
+            let q = folded(query.trim());
             egui::ScrollArea::vertical().id_salt("settings").max_height(height).min_scrolled_height(height).auto_shrink([false; 2]).show(
                 ui,
                 |ui| {
@@ -738,9 +739,7 @@ impl Studio {
                             listed.clear();
                         }
                         rows.retain(|(_, n)| listed.insert((*n).to_owned()));
-                        rows.retain(|(_, n)| {
-                            q.split_whitespace().all(|w| block.to_lowercase().contains(w) || n.to_lowercase().contains(w))
-                        });
+                        rows.retain(|(_, n)| q.split_whitespace().all(|w| folded(&block).contains(w) || folded(n).contains(w)));
                         if rows.is_empty() {
                             continue;
                         }

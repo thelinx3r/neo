@@ -280,7 +280,7 @@ fn directions(_: &Studio) -> Vec<Reply> {
             ),
         ]),
         calls(&[
-            ("remember", json!({"note": "Likes bold colour more than soft pastels"})),
+            ("remember", json!({"note": "Likes bold color more than soft pastels"})),
             (
                 "show",
                 json!({"kind": "directions", "title": "Three lives for this hornbill", "options": [
@@ -335,7 +335,7 @@ fn other_leaks(s: &Studio) -> Vec<Reply> {
             "show",
             json!({"kind": "alternatives", "title": "Three other kinds of light", "options": [
                 {"draft": "a", "title": "Pink leak", "why": "The same accident, on another roll of film."},
-                {"draft": "b", "title": "Sunset sky", "why": "The whole frame takes the colour of a late sky."},
+                {"draft": "b", "title": "Sunset sky", "why": "The whole frame takes the color of a late sky."},
                 {"draft": "c", "title": "Glints", "why": "Small stars where the bill catches the sun."}], "next": ["Softer still"]}),
         )]),
     ]

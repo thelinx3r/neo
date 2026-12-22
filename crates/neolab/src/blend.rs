@@ -230,7 +230,7 @@ impl Blend {
             macros: vec![
                 ParamSpec::number(STYLE, "Style", 0.0, 1.0, 0.5)
                     .help(&format!("The drawing: {} at the left, {} at the right", a.name, b.name)),
-                ParamSpec::number(COLOURS, "Colours", 0.0, 1.0, 0.5)
+                ParamSpec::number(COLOURS, "Colors", 0.0, 1.0, 0.5)
                     .help(&format!("The palette: {} at the left, {} at the right", a.name, b.name)),
             ],
         };
@@ -248,8 +248,8 @@ impl Blend {
         let mut n = Node::composite(&g.fresh_node_id("user", &format!("{} side", own.name)), &own.name, Mode::Chain);
         let mut inputs = vec![Edge::to(&body)];
         let mut mode = Mode::Chain;
-        let mut colours = Node::composite(&g.fresh_node_id("user", "colours"), &format!("Colours of {}", other.name), Mode::Chain);
-        colours.description = format!("The colours of {}, laid over the drawing of {}.", other.name, own.name);
+        let mut colours = Node::composite(&g.fresh_node_id("user", "colours"), &format!("Colors of {}", other.name), Mode::Chain);
+        colours.description = format!("The colors of {}, laid over the drawing of {}.", other.name, own.name);
         let mut blend = BlendMode::Normal;
         let over: Vec<Edge> = match &other.colours {
             Colours::Palette(p) => vec![ramp(p)],
@@ -270,7 +270,7 @@ impl Blend {
         n.kind = NodeKind::Composite {
             mode,
             inputs,
-            macros: vec![ParamSpec::number(COLOURS, "Colours", 0.0, 1.0, 0.5).help("Whose colours it wears")],
+            macros: vec![ParamSpec::number(COLOURS, "Colors", 0.0, 1.0, 0.5).help("Whose colors it wears")],
         };
         n.description = own.body.description.clone();
         n.family.clone_from(&own.body.family);

@@ -165,7 +165,7 @@ impl Readings {
     /// The readings as one line.
     pub fn line(&self) -> String {
         let mut out = format!(
-            "light {}, contrast {}, colour {}, {}, crushed blacks {}, blown whites {}, palette",
+            "light {}, contrast {}, color {}, {}, crushed blacks {}, blown whites {}, palette",
             percent(self.light),
             percent((self.contrast * 3.3).min(1.0)),
             percent((self.colour * 5.0).min(1.0)),

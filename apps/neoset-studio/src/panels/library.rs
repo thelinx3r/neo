@@ -106,7 +106,7 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
         }
         let star = if st.starred { Icon::StarFull } else { Icon::Star };
         let weight = if st.starred { Weight::On } else { Weight::Normal };
-        if icons::button(ui, star, 24.0, tr("Only favourites"), weight).clicked() {
+        if icons::button(ui, star, 24.0, tr("Only favorites"), weight).clicked() {
             st.starred = !st.starred;
         }
         let sort = icons::button(
@@ -166,13 +166,13 @@ pub fn show(ui: &mut Ui, st: &mut LibraryState, view: &View<'_>, out: &mut Vec<I
 }
 
 fn nothing_found(ui: &mut Ui, st: &mut LibraryState) {
-    let title = if st.starred { tr("No favourites here yet") } else { tr("Nothing by that name") };
+    let title = if st.starred { tr("No favorites here yet") } else { tr("Nothing by that name") };
     let text = if !st.cache.elsewhere.is_empty() {
         tr("There is among the others:")
     } else if st.starred {
         tr("Mark presets with the star and they gather here.")
     } else {
-        tr("Try another word: a mood, a colour, a material.")
+        tr("Try another word: a mood, a color, a material.")
     };
     widgets::empty(ui, title, text);
     ui.vertical_centered(|ui| elsewhere(ui, st));
@@ -267,7 +267,7 @@ pub fn card(ui: &mut Ui, view: &View<'_>, id: &NodeId, rect: Rect, seen: bool, o
             if hot {
                 ui.painter().circle_filled(r.center(), 11.0, theme::fade(Color32::BLACK, 0.55));
             }
-            let (icon, tip) = if starred { (Icon::StarFull, tr("Remove from favourites")) } else { (Icon::Star, tr("Add to favourites")) };
+            let (icon, tip) = if starred { (Icon::StarFull, tr("Remove from favorites")) } else { (Icon::Star, tr("Add to favorites")) };
             if icons::button_at(ui, rid.with("star"), icon, r, &format!("{tip}: {name}"), if starred { Weight::On } else { Weight::Normal })
                 .clicked()
             {

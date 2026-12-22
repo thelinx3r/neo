@@ -37,7 +37,7 @@ These follow PhotoCraft's contribution rules, so the code can move upstream with
   commands, so anything done by hand can be scripted and anything scripted can be undone.
 - **Every action is registered.** The studio's menus, shortcuts and command palette read one table
   (`apps/neoset-studio/src/actions.rs`) with stable ids (`neoset.studio.*`).
-- **Theme tokens and translations.** Colours and sizes come from `theme.rs`; every visible string goes
+- **Theme tokens and translations.** Colors and sizes come from `theme.rs`; every visible string goes
   through `tr("English text")`, the English-keyed convention PhotoCraft's catalogs use.
 - **Accessible.** Custom-drawn widgets (library cards, steps, blocks, nodes, sliders) report their role and
   name to the screen reader; the UI tests find widgets by those names.
@@ -49,13 +49,13 @@ These follow PhotoCraft's contribution rules, so the code can move upstream with
 ## The engine (`neofx`)
 
 Pixels are straight-alpha RGBA `f32`, display-encoded, which is what PhotoCraft hands its plug-ins.
-Colour work happens in linear light or OKLab/OKLCh as each operation needs.
+Color work happens in linear light or OKLab/OKLCh as each operation needs.
 
 Every kernel is a pure function `(input, settings, context) -> output` and is:
 
 - **band-safe**: an output pixel depends only on input pixels within the operation's declared *reach*
   and on its absolute position, never on the buffer's size, so a band of a large image renders exactly
-  as that part of the whole would. Operations that cannot be (a distortion around the frame's centre)
+  as that part of the whole would. Operations that cannot be (a distortion around the frame's center)
   are flagged `full_frame` and kept out of plug-ins;
 - **deterministic**: grain, glitches and every other “random” pattern is a hash of absolute position and
   a seed, so a look is identical on every render;
@@ -77,17 +77,17 @@ the PhotoCraft plug-in 2–4× cheaper inside the WebAssembly interpreter (see
 Everything here works on whole looks (a project taken out of its library, `neodag::project::extract`) and on
 renders of the person's own picture. Nothing is learned or downloaded.
 
-- `sight.rs` describes a picture in a few numbers (tones, colours, texture, where things are), so two can be
+- `sight.rs` describes a picture in a few numbers (tones, colors, texture, where things are), so two can be
   compared. One unit is what two presets of the library usually differ by. `likeness` says whether the photo can
-  still be recognised, `palette` reads the colour a look gives to each tone.
+  still be recognized, `palette` reads the color a look gives to each tone.
 - `explore.rs` makes the grids. A `Survey` tries every preset on the photo once; the first grid is nine that suit
   it and differ from each other. A grid around a look plans several times as many changes as it needs (settings
-  that were measured to matter, colours, blocks added, taken out or replaced, crossings with a preset), renders
+  that were measured to matter, colors, blocks added, taken out or replaced, crossings with a preset), renders
   them small, and keeps the clear ones that are as far from the look as asked and far from one another. A
   `Trail` holds the grids so far and leans towards the kinds of change that were picked before.
 - `blend.rs` mixes two looks without fading one picture over another: the two are worked in sequence, and what a
-  look does to form travels apart from what it does to colour. The four ends of the pad are exact. A blend is an
-  ordinary look with the controls *Style* and *Colours*, so it can be moved at any time.
+  look does to form travels apart from what it does to color. The four ends of the pad are exact. A blend is an
+  ordinary look with the controls *Style* and *Colors*, so it can be moved at any time.
 - `playback.rs` takes a look apart. Each step is the look cut off after one block, so steps share what came
   before in the renderer's cache. `words.rs` says what each does, `Impact` how much it changed.
 
@@ -111,7 +111,7 @@ the edge ids that lead to it from the look. The views share one selection, which
 selects exactly one block everywhere.
 
 **Controls** (`neodag::controls`) are the look's macros. A preset that is opened gets its own macros and a
-set of suggested ones: the strength of its blocks, their most telling settings, their colours. They are
+set of suggested ones: the strength of its blocks, their most telling settings, their colors. They are
 exact at their defaults, so opening a preset gives the preset. A control deep inside is handed down through
 the groups on the way (`via_*` macros). Changing a setting that follows a control changes only that
 setting: its link is given a new range, and nothing else moves.

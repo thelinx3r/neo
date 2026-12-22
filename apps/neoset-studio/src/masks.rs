@@ -15,9 +15,9 @@ pub const PLACES: [(&str, &str, Mask); 9] = [
     ("Shadows", "Only the dark parts of the picture", mask(MaskSource::Luma, 0.0, 0.32, 0.14)),
     ("Midtones", "Only the parts that are neither dark nor bright", mask(MaskSource::Luma, 0.34, 0.66, 0.12)),
     ("Highlights", "Only the bright parts of the picture", mask(MaskSource::Luma, 0.68, 1.0, 0.14)),
-    ("Vivid colours", "Only where the colours are strong", mask(MaskSource::Saturation, 0.42, 1.0, 0.14)),
-    ("Muted colours", "Only where there is little colour", mask(MaskSource::Saturation, 0.0, 0.24, 0.12)),
-    ("Centre", "Only the middle of the picture", mask(MaskSource::Radial, 0.0, 0.42, 0.18)),
+    ("Vivid colors", "Only where the colors are strong", mask(MaskSource::Saturation, 0.42, 1.0, 0.14)),
+    ("Muted colors", "Only where there is little color", mask(MaskSource::Saturation, 0.0, 0.24, 0.12)),
+    ("Center", "Only the middle of the picture", mask(MaskSource::Radial, 0.0, 0.42, 0.18)),
     ("Edges", "Only around the edges of the picture", mask(MaskSource::Radial, 0.58, 1.0, 0.18)),
 ];
 
@@ -40,8 +40,8 @@ pub fn label(m: Option<&Mask>) -> String {
 pub fn source_label(s: MaskSource) -> &'static str {
     match s {
         MaskSource::Luma => "Brightness",
-        MaskSource::Saturation => "Colourfulness",
-        MaskSource::Radial => "Distance from the centre",
+        MaskSource::Saturation => "Colorfulness",
+        MaskSource::Radial => "Distance from the center",
         MaskSource::Subject => "Subject",
     }
 }
@@ -56,7 +56,7 @@ mod tests {
         assert!(at("Shadows", 0.05) > 0.9 && at("Shadows", 0.9) < 0.05);
         assert!(at("Midtones", 0.5) > 0.9 && at("Midtones", 0.0) < 0.05 && at("Midtones", 1.0) < 0.05);
         assert!(at("Highlights", 0.95) > 0.9 && at("Highlights", 0.2) < 0.05);
-        assert!(at("Centre", 0.0) > 0.9 && at("Edges", 1.0) > 0.9);
+        assert!(at("Center", 0.0) > 0.9 && at("Edges", 1.0) > 0.9);
         assert_eq!(label(None), "Everywhere");
         assert_eq!(label(Some(&PLACES[4].2)), "Highlights");
         assert_eq!(label(Some(&Mask { feather: 20.0, ..Mask::background() })), "Background");

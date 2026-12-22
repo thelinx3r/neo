@@ -25,6 +25,7 @@ pub mod io;
 pub mod merge;
 pub mod param;
 pub mod project;
+pub mod search;
 pub mod stack;
 pub mod stock;
 pub mod words;

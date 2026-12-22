@@ -115,8 +115,8 @@ impl Studio {
             out.push(Intent::Act(Action::AskAgent));
         }
         self.spots.insert(Spot::Keep, export.rect.union(save.response.rect).expand(4.0));
+        let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
         if ui.available_width() > 420.0 {
-            let k = Action::CommandPalette.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();
             let r = ui.add(
                 egui::Button::new(RichText::new(format!("       {}", tr("Find anything"))).color(t.text_dim))
                     .shortcut_text(RichText::new(k).color(t.text_faint))
@@ -128,6 +128,8 @@ impl Studio {
             if r.on_hover_text(tr(Action::CommandPalette.info().help)).clicked() {
                 out.push(Intent::Act(Action::CommandPalette));
             }
+        } else if icons::button(ui, Icon::Search, 24.0, &format!("{} ({k})", tr("Find anything")), Weight::Normal).clicked() {
+            out.push(Intent::Act(Action::CommandPalette));
         }
         let step = |ui: &mut egui::Ui, icon: Icon, a: Action, what: Option<String>, out: &mut Vec<Intent>| {
             let key = a.info().shortcut.map(|s| ui.ctx().format_shortcut(&s)).unwrap_or_default();

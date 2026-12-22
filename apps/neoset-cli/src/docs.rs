@@ -32,7 +32,7 @@ fn domain(p: &ParamSpec) -> (String, String) {
         ParamKind::Int { min, max, default, unit } => (format!("{min} … {max}{} (whole)", unit.suffix()), format!("{default}")),
         ParamKind::Bool { default } => ("on / off".into(), if *default { "on".into() } else { "off".into() }),
         ParamKind::Choice { options, default } => (options.join(", "), default.clone()),
-        ParamKind::Color { default } => ("colour".into(), format!("{:.2}, {:.2}, {:.2}", default[0], default[1], default[2])),
+        ParamKind::Color { default } => ("color".into(), format!("{:.2}, {:.2}, {:.2}", default[0], default[1], default[2])),
     }
 }
 
@@ -62,7 +62,7 @@ fn genesis() -> String {
                 notes.push("seeded: its pattern is the same on every render and every band".to_owned());
             }
             if !s.reach.terms.is_empty() || s.reach.fixed > 0.0 {
-                notes.push("reads neighbouring pixels".to_owned());
+                notes.push("reads neighboring pixels".to_owned());
             }
             if !notes.is_empty() {
                 out += &format!("*{}.*\n\n", notes.join("; "));

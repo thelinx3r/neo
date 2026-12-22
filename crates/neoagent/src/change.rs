@@ -125,7 +125,7 @@ pub fn blend_names() -> Vec<String> {
 
 /// What an area can be measured by, as the model writes it.
 pub fn area_names() -> Vec<&'static str> {
-    vec!["subject", "background", "brightness", "colourfulness", "distance"]
+    vec!["subject", "background", "brightness", "colorfulness", "distance"]
 }
 
 fn area_source(s: &str) -> Option<MaskSource> {
@@ -288,7 +288,7 @@ pub fn value(spec: &ParamSpec, v: &Json) -> Result<Value, String> {
             let found = options.iter().find(|o| plain(o) == plain(&t));
             Value::Text(found.cloned().ok_or_else(|| wrong(&format!("one of {}", options.join(", "))))?)
         }
-        ParamKind::Color { .. } => Value::Color(colour(v).ok_or_else(|| wrong("a colour such as #ff8800"))?),
+        ParamKind::Color { .. } => Value::Color(colour(v).ok_or_else(|| wrong("a color such as #ff8800"))?),
     };
     spec.coerce(&read)
 }

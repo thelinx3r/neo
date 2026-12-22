@@ -582,6 +582,6 @@ mod tests {
         let left = out.data[60 * w + 25][0];
         assert!(right < 0.8 * left, "shadow beside the disc, away from the light: {right} vs {left}");
         let far = out.data[5 * w + 5][0];
-        assert!((far - left).abs() < 0.02, "open ground is one flat colour");
+        assert!((far - left).abs() < 0.02, "open ground is one flat color");
     }
 }

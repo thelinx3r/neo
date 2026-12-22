@@ -214,7 +214,7 @@ impl Action {
                 ("neoset.studio.picture_peacock", "Peacock", "Work on the built-in photo of a peacock", None)
             }
             Action::Sample(Sample::Scene) => ("neoset.studio.picture_scene", "Drawn Scene", "Work on the built-in drawn scene", None),
-            Action::Sample(Sample::Chart) => ("neoset.studio.picture_chart", "Test Chart", "Work on a chart of colours and tones", None),
+            Action::Sample(Sample::Chart) => ("neoset.studio.picture_chart", "Test Chart", "Work on a chart of colors and tones", None),
             Action::ExportPng => {
                 ("neoset.studio.export_picture", "Export Picture…", "Render the picture at full size and save it", key(CMD, Key::E))
             }
@@ -364,7 +364,7 @@ impl Action {
             Action::ResetWorkspace => {
                 ("neoset.studio.workspace_reset", "Reset This Workspace", "Put every view back where it was at first", None)
             }
-            Action::SwitchBrightness => ("neoset.studio.brightness", "Switch Interface Brightness", "Dark or medium grey", None),
+            Action::SwitchBrightness => ("neoset.studio.brightness", "Switch Interface Brightness", "Dark or medium gray", None),
             Action::LiveHover => (
                 "neoset.studio.live_hover",
                 "Try Presets by Pointing",

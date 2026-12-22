@@ -40,6 +40,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Instant;
 
+use neodag::search::folded;
 use neodag::{Command, Graph, ParamKind, ParamSpec, Params, Value};
 use neofx::{Ctx, Image, Matte, Renderer};
 use neosubject::{Method, Model};
@@ -59,7 +60,7 @@ Commands:
          [--chart] [--size WxH] [--set KEY=VALUE]…
          [--subject HOW]              how the subject is found when the node works on one: best
                                       (default), instant, precise, finest, none (the whole picture)
-                                      or a grey picture that is white where the subject is
+                                      or a gray picture that is white where the subject is
   finders                             the ways to find a subject, and which are on this computer
   finders get|remove precise|finest   download a finder (free, from its author), or delete it
   run SCRIPT.json [--out GRAPH]       run NeoDAG commands from a file (an array, or {\"commands\": […]})
@@ -181,7 +182,7 @@ fn node_arg<'a>(g: &'a Graph, args: &Args) -> Result<&'a neodag::Node, String> {
     g.node(id).ok_or_else(|| {
         let near: Vec<&str> = g
             .nodes()
-            .filter(|n| n.id.contains(id.as_str()) || n.name.to_lowercase().contains(&id.to_lowercase()))
+            .filter(|n| n.id.contains(id.as_str()) || folded(&n.name).contains(&folded(id)))
             .take(5)
             .map(|n| n.id.as_str())
             .collect();
@@ -206,13 +207,13 @@ fn kind_name(n: &neodag::Node, level: u32) -> String {
 fn list(g: &Graph, args: &Args) {
     let levels = g.levels();
     let want: Option<u32> = args.opt("--level").and_then(|l| l.parse().ok());
-    let words: Vec<String> = args.words.iter().map(|w| w.to_lowercase()).collect();
+    let words: Vec<String> = args.words.iter().map(|w| folded(w)).collect();
     let mut rows: Vec<(u32, &neodag::Node)> = g
         .nodes()
         .map(|n| (levels.get(&n.id).copied().unwrap_or(0), n))
         .filter(|(l, _)| want.is_none_or(|w| w == *l))
         .filter(|(_, n)| {
-            let hay = format!("{} {} {} {} {}", n.id, n.name, n.family, n.tags.join(" "), n.description).to_lowercase();
+            let hay = folded(&format!("{} {} {} {} {}", n.id, n.name, n.family, n.tags.join(" "), n.description));
             words.iter().all(|w| hay.contains(w))
         })
         .collect();
@@ -229,7 +230,7 @@ fn describe_spec(p: &ParamSpec) -> String {
         ParamKind::Int { min, max, default, unit } => format!("{min} … {max}{}, default {default}", unit.suffix()),
         ParamKind::Bool { default } => format!("on/off, default {}", if *default { "on" } else { "off" }),
         ParamKind::Choice { options, default } => format!("{} (default {default})", options.join(" | ")),
-        ParamKind::Color { default } => format!("colour, default {}", hex(*default)),
+        ParamKind::Color { default } => format!("color, default {}", hex(*default)),
     }
 }
 

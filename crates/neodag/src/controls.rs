@@ -22,7 +22,7 @@ pub const BLOCKS: &str = "Blocks";
 /// The group of controls that reach further inside.
 pub const DETAIL: &str = "Detail";
 /// The group of colours.
-pub const COLOURS: &str = "Colours";
+pub const COLOURS: &str = "Colors";
 
 /// How many controls an opened look aims for, its colours aside.
 const ENOUGH: usize = 9;
@@ -321,7 +321,7 @@ fn called(p: &project::Place<'_>, block: &str, s: &ParamSpec) -> String {
 }
 
 /// "Stripes" and "Period" make "Stripes period"; "Compression Rot" already says "Rot", and
-/// "Painter's Colours" are about colour.
+/// "Painter's Colors" are about color.
 fn joined(block: &str, setting: &str) -> String {
     let what = setting.to_lowercase();
     if block.to_lowercase().split_whitespace().any(|w| w == what || w.strip_suffix('s') == Some(&what)) {
@@ -486,7 +486,7 @@ fn colours(g: &Graph, names: &mut BTreeSet<String>) -> Vec<Suggestion> {
             if !matches!(s.kind, ParamKind::Color { .. }) || !own {
                 continue;
             }
-            let what = s.name.to_lowercase().replace(" color", "").replace(" colour", "");
+            let what = s.name.to_lowercase().replace(" color", "").replace(" color", "");
             let plain = if path.len() == 1 && p.edge.label.is_some() { None } else { words::control(&p.node.id, &s.key, p.edge) };
             let name = plain.unwrap_or_else(|| if what == "color" || what == "colour" { block.clone() } else { format!("{block} {what}") });
             if names.insert(name.to_lowercase()) {

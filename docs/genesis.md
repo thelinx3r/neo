@@ -50,7 +50,7 @@ A smooth four-zone curve: shadows, darks, lights and highlights move independent
 
 Opens shadows and recovers highlights using the brightness of each area, not of each pixel.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -71,7 +71,7 @@ Lifts the blacks and lowers the whites for a matte, printed look.
 
 Local contrast: midtone texture gains or loses punch without moving the overall tones.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -98,7 +98,7 @@ Finds the picture's own darkest, middle and lightest tones and sets them where t
 | Strength | `strength` | 0 … 1 | 1 |  |
 | Middle tone | `middle` | 0.1 … 0.9 | 0.46 | Where the picture's middle tone lands: higher is brighter |
 | Even out areas | `local` | 0 … 1 | 0 | Opens dark areas and holds bright ones |
-| Neutral colour | `cast` | 0 … 1 | 0 | Removes an overall colour cast |
+| Neutral color | `cast` | 0 … 1 | 0 | Removes an overall color cast |
 
 ## Color (18)
 
@@ -113,15 +113,15 @@ Warms or cools (blue–amber) and tints (green–magenta) the whole image.
 
 ### Saturation · `g.saturation`
 
-Scales colourfulness evenly, measured in a perceptual colour space so lightness holds.
+Scales colorfulness evenly, measured in a perceptual color space so lightness holds.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Amount | `amount` | -1 … 1 | 0.25 | -1 removes all colour, +1 doubles it |
+| Amount | `amount` | -1 … 1 | 0.25 | -1 removes all color, +1 doubles it |
 
 ### Vibrance · `g.vibrance`
 
-Boosts quiet colours more than loud ones, sparing what is already saturated.
+Boosts quiet colors more than loud ones, sparing what is already saturated.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -129,7 +129,7 @@ Boosts quiet colours more than loud ones, sparing what is already saturated.
 
 ### Hue Shift · `g.hue_shift`
 
-Rotates every hue around the colour wheel at constant lightness.
+Rotates every hue around the color wheel at constant lightness.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -137,7 +137,7 @@ Rotates every hue around the colour wheel at constant lightness.
 
 ### Hue Band · `g.hue_band`
 
-Moves the hue, saturation and lightness of one band of colours only.
+Moves the hue, saturation and lightness of one band of colors only.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -161,7 +161,7 @@ Tints the shadows and the highlights with two different hues.
 
 ### Lift · Gamma · Gain · `g.lift_gamma_gain`
 
-Per-channel colour wheels for shadows (lift), midtones (gamma) and highlights (gain).
+Per-channel color wheels for shadows (lift), midtones (gamma) and highlights (gain).
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -193,7 +193,7 @@ Rebuilds each output channel from a weighted mix of the red, green and blue inpu
 
 ### Channel Curves · `g.channel_curves`
 
-Per-channel black level, white level and gamma: the building block of cross-processed and faded film colour.
+Per-channel black level, white level and gamma: the building block of cross-processed and faded film color.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -209,13 +209,13 @@ Per-channel black level, white level and gamma: the building block of cross-proc
 
 ### Gradient Map · `g.gradient_map`
 
-Replaces each tone with a colour from a three-stop gradient.
+Replaces each tone with a color from a three-stop gradient.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Shadow color | `shadow` | colour | 0.06, 0.02, 0.18 |  |
-| Midtone color | `mid` | colour | 0.85, 0.25, 0.45 |  |
-| Highlight color | `highlight` | colour | 1.00, 0.92, 0.65 |  |
+| Shadow color | `shadow` | color | 0.06, 0.02, 0.18 |  |
+| Midtone color | `mid` | color | 0.85, 0.25, 0.45 |  |
+| Highlight color | `highlight` | color | 1.00, 0.92, 0.65 |  |
 | Midpoint | `midpoint` | 0.05 … 0.95 | 0.5 |  |
 
 ### Duotone · `g.duotone`
@@ -224,13 +224,13 @@ Two-ink print: dark ink for the shadows, light ink for the highlights.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Dark ink | `dark` | colour | 0.10, 0.05, 0.30 |  |
-| Light ink | `light` | colour | 1.00, 0.78, 0.45 |  |
+| Dark ink | `dark` | color | 0.10, 0.05, 0.30 |  |
+| Light ink | `light` | color | 1.00, 0.78, 0.45 |  |
 | Contrast | `contrast` | -1 … 1 | 0.1 |  |
 
 ### Monochrome · `g.monochrome`
 
-Black and white from a custom mix of the colour channels.
+Black and white from a custom mix of the color channels.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -258,7 +258,7 @@ Reorders the red, green and blue channels.
 
 ### Color Splash · `g.color_splash`
 
-Keeps one band of hues in colour and turns everything else grey.
+Keeps one band of hues in color and turns everything else gray.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -266,18 +266,18 @@ Keeps one band of hues in colour and turns everything else grey.
 | Width | `width` | 5 … 180° | 30 |  |
 | Softness | `softness` | 0 … 90° | 15 |  |
 
-### Colour Ramp · `g.ramp`
+### Color Ramp · `g.ramp`
 
-Maps tones onto five colours, smoothly or cut into flat poster bands.
+Maps tones onto five colors, smoothly or cut into flat poster bands.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Shadows | `c1` | colour | 0.04, 0.02, 0.12 |  |
-| Dark tones | `c2` | colour | 0.32, 0.05, 0.42 |  |
-| Middle tones | `c3` | colour | 0.92, 0.22, 0.38 |  |
-| Light tones | `c4` | colour | 1.00, 0.62, 0.22 |  |
-| Highlights | `c5` | colour | 1.00, 0.96, 0.78 |  |
-| Bands | `steps` | 0 … 16 (whole) | 0 | 0 keeps the ramp smooth; 2 to 16 cuts it into flat bands of colour |
+| Shadows | `c1` | color | 0.04, 0.02, 0.12 |  |
+| Dark tones | `c2` | color | 0.32, 0.05, 0.42 |  |
+| Middle tones | `c3` | color | 0.92, 0.22, 0.38 |  |
+| Light tones | `c4` | color | 1.00, 0.62, 0.22 |  |
+| Highlights | `c5` | color | 1.00, 0.96, 0.78 |  |
+| Bands | `steps` | 0 … 16 (whole) | 0 | 0 keeps the ramp smooth; 2 to 16 cuts it into flat bands of color |
 | Band softness | `softness` | 0 … 1 | 0.08 | How much of each band blends into the next |
 | Contrast | `contrast` | -1 … 1 | 0 | Spreads the middle tones over more of the ramp |
 | Shift | `shift` | -0.5 … 0.5 | 0 | Moves every tone up or down the ramp |
@@ -293,15 +293,15 @@ Snaps every pixel to a fixed retro palette, with optional ordered dithering.
 
 ### Film Response · `g.film_response`
 
-Answers light the way film does: a soft toe and shoulder, and colour made of dye, so rich colours turn deeper instead of brighter.
+Answers light the way film does: a soft toe and shoulder, and color made of dye, so rich colors turn deeper instead of brighter.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Contrast | `contrast` | 0 … 1 | 0.5 |  |
 | Lifted blacks | `toe` | 0 … 0.4 | 0.04 |  |
 | Soft highlights | `shoulder` | 0 … 1 | 0.5 |  |
-| Colour density | `density` | -1 … 1 | 0.35 | Higher makes colours richer and deeper, lower thins them |
-| Layer bleed | `crosstalk` | 0 … 1 | 0.2 | How much the film's colour layers share |
+| Color density | `density` | -1 … 1 | 0.35 | Higher makes colors richer and deeper, lower thins them |
+| Layer bleed | `crosstalk` | 0 … 1 | 0.2 | How much the film's color layers share |
 
 ## Stylize (28)
 
@@ -338,7 +338,7 @@ Reduces each channel to a few flat levels.
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Levels | `levels` | 2 … 64 (whole) | 6 |  |
-| Brightness only | `luma_only` | on / off | off | Keeps the colours and posterises only the brightness |
+| Brightness only | `luma_only` | on / off | off | Keeps the colors and posterizes only the brightness |
 
 ### Dither · `g.dither`
 
@@ -354,7 +354,7 @@ Ordered or noise dithering to a few levels per channel.
 
 A printed dot (or line) screen at an angle, in black ink or four process inks.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -367,7 +367,7 @@ A printed dot (or line) screen at an angle, in black ink or four process inks.
 
 Averages the image into large cells, drawn as squares or round dots.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -377,9 +377,9 @@ Averages the image into large cells, drawn as squares or round dots.
 
 ### Edges · `g.edge_detect`
 
-Finds edges: as a glow, as ink lines on paper, or as coloured neon on black.
+Finds edges: as a glow, as ink lines on paper, or as colored neon on black.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -391,7 +391,7 @@ Finds edges: as a glow, as ink lines on paper, or as coloured neon on black.
 
 Relief lighting from one direction, as if the image were stamped into metal.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -400,9 +400,9 @@ Relief lighting from one direction, as if the image were stamped into metal.
 
 ### Flatten · `g.surface_blur`
 
-Smooths surfaces into clean areas of colour while keeping their edges crisp: the first step of posters, cut paper and paint.
+Smooths surfaces into clean areas of color while keeping their edges crisp: the first step of posters, cut paper and paint.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -413,7 +413,7 @@ Smooths surfaces into clean areas of colour while keeping their edges crisp: the
 
 Draws lines of equal brightness, like the contours of a map: on paper, over the picture, as bands, or glowing on black.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -422,15 +422,15 @@ Draws lines of equal brightness, like the contours of a map: on paper, over the 
 | Line width | `width` | 0.2 … 12 px | 1.2 |  |
 | Heavier every | `major` | 0 … 10 (whole) | 5 | Every Nth line is drawn twice as heavy; 0 draws every line alike |
 | Background | `fill` | paper, picture, bands, dark | paper |  |
-| Line colour | `lines` | ink, picture | ink |  |
-| Ink | `ink` | colour | 0.12, 0.10, 0.09 |  |
-| Paper | `paper` | colour | 0.96, 0.94, 0.88 |  |
+| Line color | `lines` | ink, picture | ink |  |
+| Ink | `ink` | color | 0.12, 0.10, 0.09 |  |
+| Paper | `paper` | color | 0.96, 0.94, 0.88 |  |
 
 ### Cell Mosaic · `g.cells`
 
-Rebuilds the picture from irregular cells, each one colour: mosaic tiles with grout, leaded glass, or cut crystal facets.
+Rebuilds the picture from irregular cells, each one color: mosaic tiles with grout, leaded glass, or cut crystal facets.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -438,16 +438,16 @@ Rebuilds the picture from irregular cells, each one colour: mosaic tiles with gr
 | Style | `style` | mosaic, glass, facets | mosaic | Mosaic: flat tiles. Glass: glowing panes with dark leading. Facets: each cell catches the light at its own angle |
 | Irregularity | `jitter` | 0 … 1 | 0.85 |  |
 | Line width | `line` | 0 … 20 px | 2 |  |
-| Line colour | `line_color` | colour | 0.90, 0.88, 0.84 |  |
+| Line color | `line_color` | color | 0.90, 0.88, 0.84 |  |
 | Relief | `bevel` | 0 … 1 | 0.4 |  |
-| Vividness | `vivid` | 0 … 1 | 0.2 | Richer colour in every cell |
+| Vividness | `vivid` | 0 … 1 | 0.2 | Richer color in every cell |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Painterly · `g.kuwahara`
 
 Smooths flat areas into brush-like patches while keeping edges sharp.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -476,38 +476,38 @@ Pen hatching: layers of parallel strokes at different angles build up the darker
 | Angle | `angle` | 0 … 180° | 45 |  |
 | Line weight | `weight` | 0.05 … 1 | 0.35 |  |
 | Hand wobble | `wobble` | 0 … 1 | 0.3 |  |
-| Source colour | `color` | 0 … 1 | 0 | 0 draws in ink only; 1 tints the drawing with the picture's colours |
-| Ink | `ink` | colour | 0.08, 0.07, 0.09 |  |
-| Paper | `paper` | colour | 0.97, 0.95, 0.90 |  |
+| Source color | `color` | 0 … 1 | 0 | 0 draws in ink only; 1 tints the drawing with the picture's colors |
+| Ink | `ink` | color | 0.08, 0.07, 0.09 |  |
+| Paper | `paper` | color | 0.97, 0.95, 0.90 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Stipple Dots · `g.stipple`
 
-Draws the picture with dots: sparse ink stippling for light tones, dense for dark, or overlapping colour dots.
+Draws the picture with dots: sparse ink stippling for light tones, dense for dark, or overlapping color dots.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Dot size | `dot` | 1 … 32 px | 3 |  |
-| Style | `style` | ink, color | ink | Ink places black dots by tone; colour paints every dot in the picture's colour |
+| Style | `style` | ink, color | ink | Ink places black dots by tone; color paints every dot in the picture's color |
 | Jitter | `jitter` | 0 … 1 | 0.85 |  |
 | Contrast | `contrast` | 0.25 … 3 | 1.5 |  |
-| Ink | `ink` | colour | 0.07, 0.06, 0.08 |  |
-| Paper | `paper` | colour | 0.97, 0.95, 0.90 |  |
+| Ink | `ink` | color | 0.07, 0.06, 0.08 |  |
+| Paper | `paper` | color | 0.97, 0.95, 0.90 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Character Mosaic · `g.ascii`
 
 Rebuilds the picture from text characters whose density follows the brightness of each cell.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Character width | `cell` | 4 … 48 px | 9 |  |
 | Characters | `charset` | classic, blocks, binary | classic |  |
-| Colours | `palette` | source, mono, green, amber, ink | source |  |
+| Colors | `palette` | source, mono, green, amber, ink | source |  |
 | Contrast | `contrast` | 0.25 … 3 | 1.3 |  |
 | Invert density | `invert` | on / off | off |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
@@ -516,7 +516,7 @@ Rebuilds the picture from text characters whose density follows the brightness o
 
 A graphite drawing: edges come out as pencil lines and shading as soft directional strokes.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -524,14 +524,14 @@ A graphite drawing: edges come out as pencil lines and shading as soft direction
 | Darkness | `strength` | 0 … 2 | 1 |  |
 | Shading strokes | `strokes` | 0 … 1 | 0.45 |  |
 | Stroke angle | `angle` | 0 … 180° | 35 |  |
-| Source colour | `color` | 0 … 1 | 0 |  |
+| Source color | `color` | 0 … 1 | 0 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Liquid Chrome · `g.chrome`
 
 Turns the picture into polished liquid metal: tones fold into bands of reflection over embossed relief.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -539,13 +539,13 @@ Turns the picture into polished liquid metal: tones fold into bands of reflectio
 | Relief | `relief` | 0 … 1 | 0.6 |  |
 | Smoothness | `smooth` | 0 … 24 px | 3 |  |
 | Phase | `phase` | 0 … 360° | 0 |  |
-| Metal tint | `tint` | colour | 0.84, 0.89, 0.96 |  |
+| Metal tint | `tint` | color | 0.84, 0.89, 0.96 |  |
 
 ### Holo Foil · `g.holo_foil`
 
-An iridescent foil finish: colour cycles through the spectrum with tone, relief and position, like a hologram sticker.
+An iridescent foil finish: color cycles through the spectrum with tone, relief and position, like a hologram sticker.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -559,13 +559,13 @@ An iridescent foil finish: colour cycles through the spectrum with tone, relief 
 
 ### Line Field · `g.line_field`
 
-Redraws the picture with lines alone: stacked ridges that rise over light areas, waves that ripple harder in the shadows, or rings and spirals that swell around a centre.
+Redraws the picture with lines alone: stacked ridges that rise over light areas, waves that ripple harder in the shadows, or rings and spirals that swell around a center.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Style | `style` | ridges, relief, waves, rings, spiral | ridges | Ridges: a stack of lines lifted by the light, front ones hiding those behind. Relief: engraved parallel lines bowed by the light. Waves: rippling lines. Rings and spiral: around a centre |
+| Style | `style` | ridges, relief, waves, rings, spiral | ridges | Ridges: a stack of lines lifted by the light, front ones hiding those behind. Relief: engraved parallel lines bowed by the light. Waves: rippling lines. Rings and spiral: around a center |
 | Line spacing | `spacing` | 2 … 80 px (log) | 9 |  |
 | Line weight | `weight` | 0 … 1 | 0.45 |  |
 | Tone response | `response` | 0 … 1 | 0.8 | How much darker areas thicken the lines (1: the lines carry the tones) |
@@ -577,68 +577,68 @@ Redraws the picture with lines alone: stacked ridges that rise over light areas,
 | Center X | `center_x` | 0 … 1 | 0.5 |  |
 | Center Y | `center_y` | 0 … 1 | 0.5 |  |
 | Smoothing | `smooth` | 0 … 30 px | 2 | Simplifies the picture first, so lines follow forms rather than texture |
-| Line colour | `lines` | ink, picture | ink |  |
-| Ink | `ink` | colour | 0.95, 0.95, 0.93 |  |
-| Background | `paper` | colour | 0.03, 0.03, 0.04 |  |
+| Line color | `lines` | ink, picture | ink |  |
+| Ink | `ink` | color | 0.95, 0.95, 0.93 |  |
+| Background | `paper` | color | 0.03, 0.03, 0.04 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Flow Strokes · `g.flow`
 
 Strokes that follow the forms of the picture: engraved lines, woodcut gouges, or swirling paint pulled along every edge.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Style | `style` | ink, woodcut, paint | ink | Ink: flowing pen strokes. Woodcut: bold gouges in a few cut levels. Paint: colour pulled along the forms |
+| Style | `style` | ink, woodcut, paint | ink | Ink: flowing pen strokes. Woodcut: bold gouges in a few cut levels. Paint: color pulled along the forms |
 | Stroke length | `length` | 2 … 60 px | 14 |  |
 | Stroke width | `spacing` | 0.8 … 30 px (log) | 3 |  |
 | Follow forms | `smooth` | 1 … 40 px | 6 | How broad the forms are that strokes follow: low traces every detail, high sweeps around big shapes |
 | Contrast | `contrast` | 0 … 1 | 0.45 |  |
 | Relief | `relief` | 0 … 1 | 0.5 |  |
 | Calm angle | `angle` | 0 … 180° | 45 | Stroke direction where the picture is flat |
-| Ink | `ink` | colour | 0.07, 0.06, 0.06 |  |
-| Paper | `paper` | colour | 0.95, 0.93, 0.87 |  |
+| Ink | `ink` | color | 0.07, 0.06, 0.06 |  |
+| Paper | `paper` | color | 0.95, 0.93, 0.87 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Textile · `g.textile`
 
 Turns the picture into fabric: cross-stitch on even-weave cloth, a woven tapestry, a knit, or a canvas weave pressed into it.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Style | `style` | cross_stitch, tapestry, knit, canvas | cross_stitch |  |
 | Stitch size | `stitch` | 2 … 80 px (log) | 10 |  |
-| Thread shades | `levels` | 0 … 16 (whole) | 8 | Shades per colour channel (0 keeps every colour) |
+| Thread shades | `levels` | 0 … 16 (whole) | 8 | Shades per color channel (0 keeps every color) |
 | Relief | `relief` | 0 … 1 | 0.7 |  |
 | Leave light areas | `blank` | 0 … 1 | 0 | Cross-stitch: the lightest areas stay bare cloth |
-| Cloth | `fabric` | colour | 0.93, 0.91, 0.85 |  |
+| Cloth | `fabric` | color | 0.93, 0.91, 0.85 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
-### Fibre Bleed · `g.bleed`
+### Fiber Bleed · `g.bleed`
 
-Dark (or light) areas grow hair-fine fibres that creep along a flowing field, like ink soaking into felt or frost spreading over glass.
+Dark (or light) areas grow hair-fine fibers that creep along a flowing field, like ink soaking into felt or frost spreading over glass.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Reach | `length` | 1 … 120 px | 36 |  |
 | Density | `density` | 0 … 1 | 0.6 |  |
-| Fibre size | `fibre` | 0.5 … 12 px (log) | 1.4 |  |
-| Curl | `curl` | 4 … 400 px (log) | 60 | Size of the swirls the fibres follow |
+| Fiber size | `fibre` | 0.5 … 12 px (log) | 1.4 |  |
+| Curl | `curl` | 4 … 400 px (log) | 60 | Size of the swirls the fibers follow |
 | Grows from | `source` | dark, light | dark |  |
-| Colour | `colour` | picture, ink | picture |  |
-| Ink | `ink` | colour | 0.05, 0.12, 0.06 |  |
+| Color | `colour` | picture, ink | picture |  |
+| Ink | `ink` | color | 0.05, 0.12, 0.06 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Smooth Paint · `g.smooth_paint`
 
 Melts texture into clean dabs of paint that hug every form, while contours turn crisp and flowing.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -651,7 +651,7 @@ Melts texture into clean dabs of paint that hug every form, while contours turn 
 
 Draws the picture in ink: smooth, tapering lines along every contour and solid blacks in the shadows.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -662,14 +662,14 @@ Draws the picture in ink: smooth, tapering lines along every contour and solid b
 | Flow | `flow` | 0 … 24 px | 5 | Joins broken pieces into long lines |
 | Even light | `even` | 0 … 1 | 0.5 | Draws dark areas as fully as bright ones |
 | Drawn on | `on` | paper, picture | paper |  |
-| Ink | `ink` | colour | 0.07, 0.06, 0.08 |  |
-| Paper | `paper` | colour | 0.96, 0.94, 0.89 |  |
+| Ink | `ink` | color | 0.07, 0.06, 0.08 |  |
+| Paper | `paper` | color | 0.96, 0.94, 0.89 |  |
 
 ### Brushwork · `g.brushwork`
 
-Paints the picture stroke by stroke: broad strokes first and finer ones where there is detail, in oil, gouache, pastel, coloured pencil, palette knife or embroidery thread.
+Paints the picture stroke by stroke: broad strokes first and finer ones where there is detail, in oil, gouache, pastel, colored pencil, palette knife or embroidery thread.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -678,31 +678,31 @@ Paints the picture stroke by stroke: broad strokes first and finer ones where th
 | Layers | `layers` | 1 … 5 (whole) | 3 | Each layer uses a brush half as wide, only where there is detail |
 | Stroke length | `length` | 1 … 20 | 5 | As a multiple of the brush's width |
 | Detail | `detail` | 0 … 1 | 0.6 |  |
-| Colour variation | `variation` | 0 … 1 | 0.35 | How much each stroke's colour wanders, as mixed by hand |
+| Color variation | `variation` | 0 … 1 | 0.35 | How much each stroke's color wanders, as mixed by hand |
 | Paint thickness | `relief` | 0 … 1 | 0.6 |  |
 | Follow forms | `follow` | 0.8 … 40 px | 8 | Low traces every detail, high sweeps around big shapes |
 | Calm angle | `angle` | 0 … 180° | 40 | Stroke direction where the picture is flat |
 | Bare paper | `bare` | 0 … 1 | 0 | Leaves the lightest areas unpainted |
-| Paper or cloth | `ground` | colour | 0.95, 0.93, 0.88 | Shows between strokes of pastel, pencil and thread |
+| Paper or cloth | `ground` | color | 0.95, 0.93, 0.88 | Shows between strokes of pastel, pencil and thread |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
-### Watercolour · `g.watercolour`
+### Watercolor · `g.watercolour`
 
-Paints in transparent washes on white paper: colours pool and dry with dark edges, pigment settles into the grain, wet passages bleed and highlights stay bare.
+Paints in transparent washes on white paper: colors pool and dry with dark edges, pigment settles into the grain, wet passages bleed and highlights stay bare.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Wash size | `wash` | 1 … 24 px | 7 | How far the picture simplifies into pools |
-| Wetness | `wet` | 0 … 1 | 0.5 | How much colours run into each other |
+| Wetness | `wet` | 0 … 1 | 0.5 | How much colors run into each other |
 | Dried edges | `edges` | 0 … 1 | 0.6 |  |
 | Pigment drift | `pigment` | 0 … 1 | 0.45 |  |
 | Granulation | `granulation` | 0 … 1 | 0.4 | Pigment settling into the paper's tooth |
 | Thinness | `light` | 0 … 1 | 0.45 | Thinner paint, with more white paper showing |
 | Loose margin | `margin` | 0 … 0.3% | 0 | How far the painting stops short of the sheet's edges |
 | Splatter | `splatter` | 0 … 1 | 0 |  |
-| Paper | `paper` | colour | 0.99, 0.98, 0.94 |  |
+| Paper | `paper` | color | 0.99, 0.98, 0.94 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ## Print (8)
@@ -711,7 +711,7 @@ Paints in transparent washes on white paper: colours pool and dry with dark edge
 
 Rebuilds the picture from layers of cut paper stacked by brightness, each casting a soft shadow on the layers below.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -721,20 +721,20 @@ Rebuilds the picture from layers of cut paper stacked by brightness, each castin
 | Shadow direction | `angle` | 0 … 360° | 45 |  |
 | Shadow softness | `softness` | 0 … 1 | 0.5 |  |
 | Shadow strength | `shadow` | 0 … 1 | 0.55 |  |
-| Deepest layer | `back` | colour | 0.10, 0.12, 0.24 |  |
-| Top layer | `front` | colour | 0.98, 0.93, 0.80 |  |
-| Picture colour | `tint` | 0 … 1 | 0 | 0 cuts every layer from the two paper colours; 1 takes each layer's colour from the picture |
+| Deepest layer | `back` | color | 0.10, 0.12, 0.24 |  |
+| Top layer | `front` | color | 0.98, 0.93, 0.80 |  |
+| Picture color | `tint` | 0 … 1 | 0 | 0 cuts every layer from the two paper colors; 1 takes each layer's color from the picture |
 
 ### Spot Inks · `g.spot_inks`
 
 Separates the picture into two spot inks and prints them slightly out of register, with grainy coverage.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| First ink | `ink_a` | colour | 0.98, 0.27, 0.55 |  |
-| Second ink | `ink_b` | colour | 0.10, 0.36, 0.78 |  |
+| First ink | `ink_a` | color | 0.98, 0.27, 0.55 |  |
+| Second ink | `ink_b` | color | 0.10, 0.36, 0.78 |  |
 | Ink density | `density` | 0.25 … 1.5 | 1 |  |
 | Misregistration | `offset` | 0 … 24 px | 3 |  |
 | Offset angle | `angle` | 0 … 360° | 30 |  |
@@ -746,27 +746,27 @@ Separates the picture into two spot inks and prints them slightly out of registe
 
 Ink soaks into the paper: dark strokes swell with feathered, fibrous edges and pool where they end.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Spread | `spread` | 0 … 24 px | 3 |  |
-| Fibres | `roughness` | 0 … 1 | 0.5 |  |
+| Fibers | `roughness` | 0 … 1 | 0.5 |  |
 | Edge pooling | `pooling` | 0 … 1 | 0.3 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Paper Stock · `g.paper`
 
-Prints the picture on paper: its colour, tooth, fibres and creases, lit from one side.
+Prints the picture on paper: its color, tooth, fibers and creases, lit from one side.
 
 *seeded: its pattern is the same on every render and every band.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Stock | `stock` | cold_press, smooth, newsprint, kraft, rough | cold_press |  |
-| Paper colour | `tone` | colour | 0.96, 0.94, 0.89 |  |
+| Paper color | `tone` | color | 0.96, 0.94, 0.89 |  |
 | Texture | `texture` | 0 … 1 | 0.5 |  |
-| Fibres | `fibres` | 0 … 1 | 0.4 |  |
+| Fibers | `fibres` | 0 … 1 | 0.4 |  |
 | Creases | `creases` | 0 … 1 | 0 |  |
 | Scale | `scale` | 0.5 … 8 px (log) | 1.5 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
@@ -781,7 +781,7 @@ Frames the picture as a print: an instant-photo mount, a plain margin, rounded c
 |---|---|---|---|---|
 | Style | `style` | instant, margin, rounded, film_strip, torn, deckle, emulsion, arch, stamp, keyline, letterbox, hoop | instant |  |
 | Size | `size` | 0 … 0.25% | 0.05 | Border width as a share of the picture's shorter side |
-| Border colour | `color` | colour | 0.95, 0.94, 0.90 |  |
+| Border color | `color` | color | 0.95, 0.94, 0.90 |  |
 | Edge roughness | `roughness` | 0 … 1 | 0.5 |  |
 | Edge shadow | `shadow` | 0 … 1 | 0.35 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
@@ -790,7 +790,7 @@ Frames the picture as a print: an instant-photo mount, a plain margin, rounded c
 
 Ages the surface: the fine craquelure of old varnish, a poster peeling off a wall in flakes, or dry earth split into plates.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -800,7 +800,7 @@ Ages the surface: the fine craquelure of old varnish, a poster peeling off a wal
 | Depth | `depth` | 0 … 1 | 0.6 |  |
 | Peeled | `peel` | 0 … 1 | 0.45 | Peeling: how much of the surface has come away |
 | Roughness | `roughness` | 0 … 1 | 0.6 |  |
-| Beneath | `under` | colour | 0.88, 0.86, 0.80 |  |
+| Beneath | `under` | color | 0.88, 0.86, 0.80 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Wall of Prints · `g.print_wall`
@@ -816,15 +816,15 @@ Pins the picture up as a wall of overlapping instant prints, each showing its ow
 | Frame | `frame` | 0 … 0.3% | 0.06 |  |
 | Variation | `variation` | 0 … 1 | 0.5 | How differently each print was developed |
 | Shadow | `shadow` | 0 … 1 | 0.7 |  |
-| Card | `card` | colour | 0.96, 0.95, 0.92 |  |
-| Wall | `wall` | colour | 0.30, 0.24, 0.20 |  |
+| Card | `card` | color | 0.96, 0.95, 0.92 |  |
+| Wall | `wall` | color | 0.30, 0.24, 0.20 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Torn Strips · `g.torn_strips`
 
 Tears the picture into strips and lays them back a little out of place, with white torn edges and shadows. Every other strip can be printed another way.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -834,8 +834,8 @@ Tears the picture into strips and lays them back a little out of place, with whi
 | Torn edge | `tear` | 0.5 … 40 px | 9 |  |
 | Shadow | `shadow` | 0 … 1 | 0.6 |  |
 | Every other strip | `other` | same, mono, duotone, negative | same |  |
-| Dark ink | `dark` | colour | 0.10, 0.08, 0.25 | For duotone strips |
-| Light ink | `light` | colour | 0.98, 0.86, 0.72 | For duotone strips |
+| Dark ink | `dark` | color | 0.10, 0.08, 0.25 | For duotone strips |
+| Light ink | `light` | color | 0.98, 0.86, 0.72 | For duotone strips |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ## Optics (16)
@@ -844,7 +844,7 @@ Tears the picture into strips and lays them back a little out of place, with whi
 
 A smooth Gaussian blur.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -854,7 +854,7 @@ A smooth Gaussian blur.
 
 Unsharp masking: edges gain contrast, flat areas below the threshold stay clean.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -875,18 +875,18 @@ Darkens (or lightens) towards the frame's edges.
 
 ### Color Fringing · `g.chromatic_aberration`
 
-Lateral colour fringing: red and blue images scale apart towards the edges.
+Lateral color fringing: red and blue images scale apart towards the edges.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Amount | `amount` | -24 … 24 px | 4 |  |
-| Falloff | `falloff` | 0 … 3 | 1 | 0 shifts evenly everywhere; higher keeps the centre clean |
+| Falloff | `falloff` | 0 … 3 | 1 | 0 shifts evenly everywhere; higher keeps the center clean |
 
 ### Lens Distortion · `g.lens_distortion`
 
-Barrel or pincushion distortion around the frame's centre.
+Barrel or pincushion distortion around the frame's center.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -899,7 +899,7 @@ Barrel or pincushion distortion around the frame's centre.
 
 Bright areas spill light into their surroundings.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -912,7 +912,7 @@ Bright areas spill light into their surroundings.
 
 The red-orange halo film draws around bright edges.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -925,7 +925,7 @@ The red-orange halo film draws around bright edges.
 
 A soft mist filter: a blurred copy lifts and softens the highlights.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -937,7 +937,7 @@ A soft mist filter: a blurred copy lifts and softens the highlights.
 
 A sharp band across the frame with blur growing away from it: the miniature look.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -951,7 +951,7 @@ A sharp band across the frame with blur growing away from it: the miniature look
 
 Streaks along one direction, like a moving camera.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -960,7 +960,7 @@ Streaks along one direction, like a moving camera.
 
 ### Radial Blur · `g.radial_blur`
 
-Zoom or spin blur around a centre point.
+Zoom or spin blur around a center point.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -990,7 +990,7 @@ A warm wash of stray light entering the frame from one side.
 
 A star filter: bright points throw thin rays of light, from a two-point streak to an eight-point star.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -999,7 +999,7 @@ A star filter: bright points throw thin rays of light, from a two-point streak t
 | Points | `points` | 2 … 8 (whole) | 4 |  |
 | Angle | `angle` | 0 … 180° | 15 |  |
 | Intensity | `intensity` | 0 … 3 | 1 |  |
-| Tint | `tint` | colour | 1.00, 0.96, 0.90 |  |
+| Tint | `tint` | color | 1.00, 0.96, 0.90 |  |
 
 ### Light Rays · `g.light_rays`
 
@@ -1016,7 +1016,7 @@ Shafts of light streaming from a point: out of the picture's own bright areas, a
 | Strength | `intensity` | 0 … 3 | 0.9 |  |
 | Haze | `haze` | 0 … 2 | 0.5 | Light caught by the air itself, whatever the picture |
 | Streaks | `streaks` | 0 … 1 | 0.6 |  |
-| Tint | `tint` | colour | 1.00, 0.88, 0.68 |  |
+| Tint | `tint` | color | 1.00, 0.88, 0.68 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Prism Light · `g.prism_light`
@@ -1050,9 +1050,9 @@ Sunlight shaped on its way in: window panes, blinds, palm fronds, leaves or ripp
 | Softness | `softness` | 0 … 120 px | 12 |  |
 | Shade | `darkness` | 0 … 1 | 0.55 |  |
 | Light | `light` | 0 … 1 | 0.45 |  |
-| Centre X | `center_x` | 0 … 1 | 0.5 |  |
-| Centre Y | `center_y` | 0 … 1 | 0.45 |  |
-| Light colour | `tint` | colour | 1.00, 0.86, 0.62 |  |
+| Center X | `center_x` | 0 … 1 | 0.5 |  |
+| Center Y | `center_y` | 0 … 1 | 0.45 |  |
+| Light color | `tint` | color | 1.00, 0.86, 0.62 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ## Distort (14)
@@ -1061,7 +1061,7 @@ Sunlight shaped on its way in: window panes, blinds, palm fronds, leaves or ripp
 
 Bends the image along a sine wave.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1074,7 +1074,7 @@ Bends the image along a sine wave.
 
 Pushes pixels around along a smooth random field: liquid, heat-haze, melting.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1095,7 +1095,7 @@ Reflects one half of the frame onto the other.
 
 ### Kaleidoscope · `g.kaleidoscope`
 
-Folds the frame into mirrored wedges around a centre.
+Folds the frame into mirrored wedges around a center.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -1110,7 +1110,7 @@ Folds the frame into mirrored wedges around a centre.
 
 Rings of ripples spread from a point, as from a drop falling into water.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1125,7 +1125,7 @@ Rings of ripples spread from a point, as from a drop falling into water.
 
 Looks through fluted glass: every rib refracts its own narrow, shifted copy of the picture.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1139,7 +1139,7 @@ Looks through fluted glass: every rib refracts its own narrow, shifted copy of t
 
 Breaks the picture into cut-crystal facets, each refracting it a little differently, with rainbow edges.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1151,9 +1151,9 @@ Breaks the picture into cut-crystal facets, each refracting it a little differen
 
 ### Pixel Diffuse · `g.diffuse`
 
-Each pixel trades places with a random neighbour within a radius: frosted, diffused, dissolving.
+Each pixel trades places with a random neighbor within a radius: frosted, diffused, dissolving.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1165,13 +1165,13 @@ Each pixel trades places with a random neighbour within a radius: frosted, diffu
 
 Rebuilds the picture as tiles or glass blocks, each lensing its own patch, with bevels and grout.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Tile size | `cell` | 4 … 200 px (log) | 32 |  |
 | Layout | `layout` | square, brick, diamond | square |  |
-| Lens | `lens` | -1 … 1 | 0.4 | Positive magnifies each tile's centre, negative shrinks it |
+| Lens | `lens` | -1 … 1 | 0.4 | Positive magnifies each tile's center, negative shrinks it |
 | Bevel | `bevel` | 0 … 1 | 0.5 |  |
 | Grout | `grout` | 0 … 8 px | 1 |  |
 | Jitter | `jitter` | 0 … 1 | 0 |  |
@@ -1179,7 +1179,7 @@ Rebuilds the picture as tiles or glass blocks, each lensing its own patch, with 
 
 ### Vortex · `g.vortex`
 
-Twists the picture around a point, strongest at the centre and fading out at the edge of a circle.
+Twists the picture around a point, strongest at the center and fading out at the edge of a circle.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -1213,7 +1213,7 @@ Wraps the picture around a point, so a horizon becomes a little planet, or unwra
 |---|---|---|---|---|
 | Mode | `mode` | to_polar, from_polar | to_polar |  |
 | Rotate | `rotate` | 0 … 360° | 90 |  |
-| Inside out | `inside_out` | on / off | off | Puts the top of the picture in the centre: a tunnel instead of a planet |
+| Inside out | `inside_out` | on / off | off | Puts the top of the picture in the center: a tunnel instead of a planet |
 | Seamless | `seamless` | on / off | off | Goes round the picture and back, mirrored, so its left and right edges never meet in a seam |
 | Center X | `center_x` | 0 … 1 | 0.5 |  |
 | Center Y | `center_y` | 0 … 1 | 0.5 |  |
@@ -1222,7 +1222,7 @@ Wraps the picture around a point, so a horizon becomes a little planet, or unwra
 
 The picture breaks into square particles that blow away along a direction, shrinking and fading as they fly, leaving holes and a trail of dust.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1233,8 +1233,8 @@ The picture breaks into square particles that blow away along a direction, shrin
 | Particle size | `particle` | 1 … 60 px (log) | 6 |  |
 | Scatter | `scatter` | 0 … 1 | 0.3 |  |
 | Dust | `dust` | 0 … 1 | 0.5 |  |
-| Behind | `fill` | blur, color, picture | blur | What shows where particles left: a blur of the picture, a colour, or the picture itself |
-| Colour | `color` | colour | 0.06, 0.06, 0.07 |  |
+| Behind | `fill` | blur, color, picture | blur | What shows where particles left: a blur of the picture, a color, or the picture itself |
+| Color | `color` | color | 0.06, 0.06, 0.07 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Wet Reflection · `g.wet_ground`
@@ -1249,7 +1249,7 @@ Still water or a wet street: below a line, the scene lies mirrored, broken by ri
 | Strength | `strength` | 0 … 1 | 0.9 |  |
 | Ripples | `ripple` | 0 … 1 | 0.45 |  |
 | Smear | `smear` | 0 … 1 | 0.35 |  |
-| Water | `tint` | colour | 0.72, 0.84, 0.95 |  |
+| Water | `tint` | color | 0.72, 0.84, 0.95 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ## Cut-out (13)
@@ -1273,19 +1273,19 @@ Lets the subject fill the frame, or puts it where you like: larger, elsewhere, t
 
 ### New Background · `g.backdrop`
 
-Puts the subject in front of a new background: a studio colour, a gradient, a spotlight, sun rays, dots, a grid, stripes or its own blurred surroundings.
+Puts the subject in front of a new background: a studio color, a gradient, a spotlight, sun rays, dots, a grid, stripes or its own blurred surroundings.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Style | `style` | colour, gradient, spotlight, sun rays, dots, grid, stripes, blurred | colour |  |
-| Colour | `color` | colour | 0.98, 0.42, 0.30 |  |
-| Second colour | `color2` | colour | 1.00, 0.72, 0.35 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Style | `style` | color, gradient, spotlight, sun rays, dots, grid, stripes, blurred | color |  |
+| Color | `color` | color | 0.98, 0.42, 0.30 |  |
+| Second color | `color2` | color | 1.00, 0.72, 0.35 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 | Pattern size | `size` | 8 … 600 px (log) | 90 |  |
 | Angle | `angle` | 0 … 360° | 45 |  |
-| Depth | `shade` | 0 … 1 | 0.3 | Darkens towards the corners, so the subject stands in a space instead of on a flat colour |
+| Depth | `shade` | 0 … 1 | 0.3 | Darkens towards the corners, so the subject stands in a space instead of on a flat color |
 | Old background | `keep` | 0 … 1 | 0 | Lets the original background show through as texture |
 | Trim edge | `trim` | 0 … 12 px | 0.6 | Cuts a hair inside the subject's edge, if a rim of the old background shows |
 
@@ -1303,9 +1303,9 @@ A big graphic shape behind the subject: a circle, ring, arch, square, diamond, b
 | Move down | `y` | -1 … 1 | -0.12 |  |
 | Turn | `turn` | -180 … 180° | 0 |  |
 | Fill | `fill` | solid, gradient, dots, stripes | solid |  |
-| Colour | `color` | colour | 1.00, 0.78, 0.18 |  |
-| Second colour | `color2` | colour | 0.98, 0.35, 0.36 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Color | `color` | color | 1.00, 0.78, 0.18 |  |
+| Second color | `color2` | color | 0.98, 0.35, 0.36 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 | Pattern size | `pattern` | 4 … 200 px (log) | 26 |  |
 
 ### Pop Out of Frame · `g.pop_out`
@@ -1320,15 +1320,15 @@ Frames the picture in a smaller window and lets the subject step out of it, for 
 | Window width | `width` | 0.4 … 2 | 1.05 | Compared with the subject's width |
 | Pops out | `rise` | 0 … 0.9 | 0.32 | How much of the subject stands above the window |
 | Round corners | `corner` | 0 … 200 px | 18 |  |
-| Around the window | `paper` | colour | 0.96, 0.94, 0.90 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Around the window | `paper` | color | 0.96, 0.94, 0.90 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 | Border | `border` | 0 … 80 px | 16 |  |
-| Border colour | `border_color` | colour | 1.00, 1.00, 1.00 |  |
+| Border color | `border_color` | color | 1.00, 1.00, 1.00 |  |
 | Shadow | `shadow` | 0 … 1 | 0.5 |  |
 
 ### Background Blur · `g.portrait_blur`
 
-Blurs only what is behind the subject, like a fast portrait lens. The subject's colours never smear into the blur.
+Blurs only what is behind the subject, like a fast portrait lens. The subject's colors never smear into the blur.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -1348,19 +1348,19 @@ Cuts the subject out as a die-cut sticker: a smooth white border, an optional se
 |---|---|---|---|---|
 | Border | `width` | 0 … 90 px | 15 |  |
 | Smoothness | `smooth` | 0 … 80 px | 14 | Rounds the border like a real sticker, instead of following every hair |
-| Border colour | `color` | colour | 1.00, 1.00, 1.00 |  |
+| Border color | `color` | color | 1.00, 1.00, 1.00 |  |
 | Second line | `line` | 0 … 40 px | 0 |  |
-| Second line colour | `line_color` | colour | 0.08, 0.08, 0.10 |  |
+| Second line color | `line_color` | color | 0.08, 0.08, 0.10 |  |
 | Shadow | `shadow` | 0 … 1 | 0.45 |  |
 | Lift | `lift` | 0 … 80 px | 12 | How far the sticker stands off the page |
 | Gloss | `gloss` | 0 … 1 | 0 |  |
-| Around it | `around` | picture, colour | picture | Keep the picture around the cut-out, or put it on a plain colour |
-| Page colour | `paper` | colour | 0.95, 0.93, 0.88 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Around it | `around` | picture, color | picture | Keep the picture around the cut-out, or put it on a plain color |
+| Page color | `paper` | color | 0.95, 0.93, 0.88 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 
 ### Torn Paper · `g.torn_edge`
 
-Tears the subject out of its photo by hand: a rough white paper edge with fibres, lying on the page with a shadow.
+Tears the subject out of its photo by hand: a rough white paper edge with fibers, lying on the page with a shadow.
 
 *needs the whole frame (not available in PhotoCraft plug-ins); seeded: its pattern is the same on every render and every band.*
 
@@ -1370,11 +1370,11 @@ Tears the subject out of its photo by hand: a rough white paper edge with fibres
 | White edge | `rim` | 0 … 80 px | 15 |  |
 | Roughness | `roughness` | 0 … 1 | 0.5 |  |
 | Tear size | `detail` | 6 … 300 px (log) | 60 |  |
-| Paper colour | `color` | colour | 0.98, 0.97, 0.94 |  |
+| Paper color | `color` | color | 0.98, 0.97, 0.94 |  |
 | Shadow | `shadow` | 0 … 1 | 0.5 |  |
-| Around it | `around` | picture, colour | picture | Keep the picture around the cut-out, or put it on a plain colour |
-| Page colour | `paper` | colour | 0.86, 0.30, 0.22 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Around it | `around` | picture, color | picture | Keep the picture around the cut-out, or put it on a plain color |
+| Page color | `paper` | color | 0.86, 0.30, 0.22 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Doodle Lines · `g.doodle`
@@ -1392,16 +1392,16 @@ Hand-drawn lines that follow the subject's outline: loose pen contours, rays, lo
 | Spacing | `spacing` | 6 … 250 px (log) | 30 |  |
 | Hand wobble | `wobble` | 0 … 1 | 0.5 |  |
 | Lines | `lines` | 1 … 6 (whole) | 2 |  |
-| Colour | `color` | colour | 1.00, 1.00, 1.00 |  |
-| Second colour | `color2` | colour | 1.00, 1.00, 1.00 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Color | `color` | color | 1.00, 1.00, 1.00 |  |
+| Second color | `color2` | color | 1.00, 1.00, 1.00 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 | Chalk | `chalk` | 0 … 1 | 0.15 | Breaks the line up like chalk or a dry marker |
 | In front of the subject | `front` | on / off | off |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Glow Behind · `g.glow_behind`
 
-Light from behind the subject: a soft halo in two colours, an optional neon tube along the outline, and light that wraps around the edges.
+Light from behind the subject: a soft halo in two colors, an optional neon tube along the outline, and light that wraps around the edges.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -1409,9 +1409,9 @@ Light from behind the subject: a soft halo in two colours, an optional neon tube
 |---|---|---|---|---|
 | Size | `size` | 4 … 500 px (log) | 90 |  |
 | Strength | `strength` | 0 … 2 | 1 |  |
-| Colour | `color` | colour | 1.00, 0.35, 0.75 |  |
-| Outer colour | `color2` | colour | 0.35, 0.30, 1.00 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Color | `color` | color | 1.00, 0.35, 0.75 |  |
+| Outer color | `color2` | color | 0.35, 0.30, 1.00 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 | Neon line | `neon` | 0 … 24 px | 0 |  |
 | Smoothness | `smooth` | 0 … 80 px | 10 |  |
 | Darken around | `dim` | 0 … 1 | 0.45 |  |
@@ -1419,7 +1419,7 @@ Light from behind the subject: a soft halo in two colours, an optional neon tube
 
 ### Outline Ripples · `g.contour_rings`
 
-The subject's outline repeats outwards in bands of colour, like layered cut paper or a seventies poster.
+The subject's outline repeats outwards in bands of color, like layered cut paper or a seventies poster.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -1429,17 +1429,17 @@ The subject's outline repeats outwards in bands of colour, like layered cut pape
 | Band width | `width` | 3 … 200 px (log) | 34 |  |
 | Widening | `growth` | 0.7 … 1.6 | 1.12 | Each band is this many times as wide as the one inside it |
 | Smoothness | `smooth` | 0 … 120 px | 26 |  |
-| Colours | `order` | blend, alternate | blend |  |
-| Inner colour | `color` | colour | 1.00, 0.84, 0.36 |  |
-| Middle colour | `color2` | colour | 0.96, 0.42, 0.26 |  |
-| Outer colour | `color3` | colour | 0.36, 0.13, 0.36 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Colors | `order` | blend, alternate | blend |  |
+| Inner color | `color` | color | 1.00, 0.84, 0.36 |  |
+| Middle color | `color2` | color | 0.96, 0.42, 0.26 |  |
+| Outer color | `color3` | color | 0.36, 0.13, 0.36 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 | Paper shadow | `shadow` | 0 … 1 | 0.35 |  |
-| Fill the rest | `fill` | on / off | on | Covers everything beyond the last band with the outer colour |
+| Fill the rest | `fill` | on / off | on | Covers everything beyond the last band with the outer color |
 
 ### Repeated Silhouettes · `g.repeats`
 
-Copies of the subject line up behind it: flat colours, outlines or the photo itself, stepping away, turning or shrinking.
+Copies of the subject line up behind it: flat colors, outlines or the photo itself, stepping away, turning or shrinking.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -1451,10 +1451,10 @@ Copies of the subject line up behind it: flat colours, outlines or the photo its
 | Both sides | `both` | on / off | off |  |
 | Size step | `scale` | 0.7 … 1.4 | 1 |  |
 | Turn step | `turn` | -45 … 45° | 0 |  |
-| Fill | `fill` | colour, photo, outline | colour |  |
-| Nearest colour | `color` | colour | 0.98, 0.36, 0.40 |  |
-| Farthest colour | `color2` | colour | 0.20, 0.25, 0.75 |  |
-| Colour match | `harmony` | as chosen, opposite, matching, neighbour, triad | as chosen | Turns the colours so they suit the subject: opposite stands out most, matching blends in |
+| Fill | `fill` | color, photo, outline | color |  |
+| Nearest color | `color` | color | 0.98, 0.36, 0.40 |  |
+| Farthest color | `color2` | color | 0.20, 0.25, 0.75 |  |
+| Color match | `harmony` | as chosen, opposite, matching, neighbor, triad | as chosen | Turns the colors so they suit the subject: opposite stands out most, matching blends in |
 | Outline width | `line` | 0.5 … 24 px | 4 |  |
 | Fade away | `fade` | 0 … 1 | 0 |  |
 
@@ -1471,11 +1471,11 @@ A shadow of the subject on what is behind it: a soft shadow on a wall, a long fl
 | Length | `distance` | 0 … 1000 px | 60 |  |
 | Softness | `softness` | 0 … 150 px | 22 |  |
 | Strength | `strength` | 0 … 1 | 0.55 |  |
-| Colour | `color` | colour | 0.03, 0.02, 0.08 |  |
+| Color | `color` | color | 0.03, 0.02, 0.08 |  |
 
 ### Rim Light · `g.rim_light`
 
-Coloured light along the subject's edges, from one side or from both, as if lamps stood behind it.
+Colored light along the subject's edges, from one side or from both, as if lamps stood behind it.
 
 *needs the whole frame (not available in PhotoCraft plug-ins).*
 
@@ -1484,9 +1484,9 @@ Coloured light along the subject's edges, from one side or from both, as if lamp
 | Direction | `angle` | 0 … 360° | 200 |  |
 | Width | `width` | 2 … 200 px (log) | 60 |  |
 | Strength | `strength` | 0 … 2 | 1.3 |  |
-| Colour | `color` | colour | 1.00, 0.25, 0.45 |  |
+| Color | `color` | color | 1.00, 0.25, 0.45 |  |
 | Other side | `strength2` | 0 … 2 | 1.1 |  |
-| Other colour | `color2` | colour | 0.20, 0.55, 1.00 |  |
+| Other color | `color2` | color | 0.20, 0.55, 1.00 |  |
 
 ## Glitch (15)
 
@@ -1494,7 +1494,7 @@ Coloured light along the subject's edges, from one side or from both, as if lamp
 
 Moves the red, green and blue channels apart.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1509,7 +1509,7 @@ Moves the red, green and blue channels apart.
 
 Sorts runs of pixels whose brightness falls between two thresholds.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1535,7 +1535,7 @@ Dark lines across the image, like a raster display.
 
 Cuts the image into thin slices and slides some of them sideways.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1549,7 +1549,7 @@ Cuts the image into thin slices and slides some of them sideways.
 
 Displaces and corrupts square blocks, like a damaged video stream.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1579,20 +1579,20 @@ Bitwise operations on the 8-bit channel values, like editing a raw file in a hex
 
 ### Compression Rot · `g.jpeg_rot`
 
-Real 8×8 block-transform compression at a very low quality: blocking, ringing and colour smear.
+Real 8×8 block-transform compression at a very low quality: blocking, ringing and color smear.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Quality | `quality` | 1 … 100 | 12 |  |
-| Subsample colour | `chroma_subsample` | on / off | on |  |
+| Subsample color | `chroma_subsample` | on / off | on |  |
 
 ### Interlace · `g.interlace`
 
 Shifts and dims every other line, like a field-split video frame.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1602,9 +1602,9 @@ Shifts and dims every other line, like a field-split video frame.
 
 ### Chroma Bleed · `g.chroma_bleed`
 
-Colour smears sideways past the edges while the brightness stays sharp, like tape video.
+Color smears sideways past the edges while the brightness stays sharp, like tape video.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1615,7 +1615,7 @@ Colour smears sideways past the edges while the brightness stays sharp, like tap
 
 Horizontal bands of jitter and static, like a tape with tracking errors.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1626,9 +1626,9 @@ Horizontal bands of jitter and static, like a tape with tracking errors.
 
 ### Tile Slip · `g.tile_slip`
 
-Cuts the frame into a grid and slides some of its tiles out of place, sometimes with split colour.
+Cuts the frame into a grid and slides some of its tiles out of place, sometimes with split color.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1637,14 +1637,14 @@ Cuts the frame into a grid and slides some of its tiles out of place, sometimes 
 | Shift | `amount` | 0 … 200 px | 24 |  |
 | Tiles moved | `density` | 0 … 1 | 0.4 |  |
 | Direction | `axis` | both, horizontal, vertical | both |  |
-| Colour split | `split` | 0 … 30 px | 0 |  |
+| Color split | `split` | 0 … 30 px | 0 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Ghost Trails · `g.echo`
 
 Repeats the picture in fading copies along a direction, optionally shifting the hue of each copy.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1657,9 +1657,9 @@ Repeats the picture in fading copies along a direction, optionally shifting the 
 
 ### Tone Displace · `g.tone_displace`
 
-Pushes every pixel along a direction by its own brightness (or colour): melting, dragging, datamoshed.
+Pushes every pixel along a direction by its own brightness (or color): melting, dragging, datamoshed.
 
-*reads neighbouring pixels.*
+*reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1670,9 +1670,9 @@ Pushes every pixel along a direction by its own brightness (or colour): melting,
 
 ### Interference · `g.interference`
 
-Tones turned into bands of spectral colour, rippled by a carrier wave and grained with signal noise, like a picture caught in radio interference.
+Tones turned into bands of spectral color, rippled by a carrier wave and grained with signal noise, like a picture caught in radio interference.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1682,7 +1682,7 @@ Tones turned into bands of spectral colour, rippled by a carrier wave and graine
 | Carrier angle | `angle` | 0 … 180° | 90 |  |
 | Signal noise | `noise` | 0 … 1 | 0.45 |  |
 | Hue shift | `shift` | 0 … 360° | 0 |  |
-| Keep shading | `keep` | 0 … 1 | 0.6 | How much of the picture's light and shade survives under the colour |
+| Keep shading | `keep` | 0 … 1 | 0.6 | How much of the picture's light and shade survives under the color |
 | Strength | `strength` | 0 … 1 | 0.9 |  |
 | Smoothing | `smooth` | 0 … 20 px | 1.5 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
@@ -1691,16 +1691,16 @@ Tones turned into bands of spectral colour, rippled by a carrier wave and graine
 
 ### Film Grain · `g.grain`
 
-Organic, brightness-dependent grain: strongest in the midtones, with size, roughness and colour.
+Organic, brightness-dependent grain: strongest in the midtones, with size, roughness and color.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
 | Amount | `amount` | 0 … 1 | 0.35 |  |
 | Size | `size` | 0.5 … 8 px | 1.4 |  |
 | Roughness | `roughness` | 0 … 1 | 0.5 |  |
-| Colour | `chroma` | 0 … 1 | 0.15 |  |
+| Color | `chroma` | 0 … 1 | 0.15 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Noise · `g.noise`
@@ -1720,7 +1720,7 @@ Even digital noise: Gaussian, uniform, or salt-and-pepper.
 
 Specks of dust and fine vertical scratches, as on an old print or projected reel.
 
-*seeded: its pattern is the same on every render and every band; reads neighbouring pixels.*
+*seeded: its pattern is the same on every render and every band; reads neighboring pixels.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
@@ -1741,18 +1741,18 @@ The glowing date a compact camera burnt into the corner of a print.
 | Size | `size` | 10 … 160 px (log) | 44 |  |
 | Inset | `inset` | 0 … 300 px | 60 |  |
 | Corner | `corner` | bottom_right, bottom_left | bottom_right |  |
-| Colour | `color` | colour | 1.00, 0.45, 0.12 |  |
+| Color | `color` | color | 1.00, 0.45, 0.12 |  |
 | Glow | `glow` | 0 … 1 | 0.5 |  |
 
 ## Generate (8)
 
 ### Color Fill · `g.color_fill`
 
-A flat colour, to blend over the image.
+A flat color, to blend over the image.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Color | `color` | colour | 0.95, 0.45, 0.20 |  |
+| Color | `color` | color | 0.95, 0.45, 0.20 |  |
 
 ### Gradient Fill · `g.gradient_fill`
 
@@ -1760,13 +1760,13 @@ A linear gradient across the frame, to blend over the image.
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| Start color | `start` | colour | 0.12, 0.00, 0.35 |  |
-| End color | `end` | colour | 1.00, 0.50, 0.20 |  |
+| Start color | `start` | color | 0.12, 0.00, 0.35 |  |
+| End color | `end` | color | 1.00, 0.50, 0.20 |  |
 | Angle | `angle` | 0 … 360° | 90 |  |
 
 ### Clouds · `g.clouds`
 
-Soft fractal noise between two colours.
+Soft fractal noise between two colors.
 
 *seeded: its pattern is the same on every render and every band.*
 
@@ -1775,8 +1775,8 @@ Soft fractal noise between two colours.
 | Scale | `scale` | 4 … 2000 px (log) | 220 |  |
 | Detail | `octaves` | 1 … 8 (whole) | 5 |  |
 | Contrast | `contrast` | 0 … 3 | 1 |  |
-| Dark color | `dark` | colour | 0.00, 0.00, 0.00 |  |
-| Light color | `light` | colour | 1.00, 1.00, 1.00 |  |
+| Dark color | `dark` | color | 0.00, 0.00, 0.00 |  |
+| Light color | `light` | color | 1.00, 1.00, 1.00 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Stripes · `g.stripes`
@@ -1789,7 +1789,7 @@ Parallel bands at any angle, for overlays and screen patterns.
 | Angle | `angle` | 0 … 180° | 0 |  |
 | Width | `duty` | 0 … 1 | 0.5 |  |
 | Softness | `softness` | 0 … 1 | 0.1 |  |
-| Color | `color` | colour | 1.00, 1.00, 1.00 |  |
+| Color | `color` | color | 1.00, 1.00, 1.00 |  |
 
 ### Tracking Overlay · `g.tracker`
 
@@ -1806,7 +1806,7 @@ A computer-vision overlay: boxes locked onto the busiest parts of the picture, w
 | Labels | `labels` | on / off | on |  |
 | Links | `links` | on / off | on |  |
 | Highlight | `tint` | 0 … 1 | 0.35 | How much the boxed areas light up |
-| Colour | `color` | colour | 0.45, 1.00, 0.45 |  |
+| Color | `color` | color | 0.45, 1.00, 0.45 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Particles · `g.particles`
@@ -1823,13 +1823,13 @@ Things falling or floating between the camera and the scene: snow, rain, petals,
 | Direction | `angle` | 0 … 360° | 100 |  |
 | Depth | `depth` | 0 … 1 | 0.6 | How much larger and softer near ones are |
 | Brightness | `brightness` | 0 … 2 | 1 |  |
-| Colour | `color` | colour | 1.00, 1.00, 1.00 |  |
-| Second colour | `color_2` | colour | 0.90, 0.95, 1.00 |  |
+| Color | `color` | color | 1.00, 1.00, 1.00 |  |
+| Second color | `color_2` | color | 0.90, 0.95, 1.00 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Night Sky · `g.night_sky`
 
-Stars of every brightness, thickest along a glowing band, over drifting clouds of colour. Blend it into the dark or light parts of a picture.
+Stars of every brightness, thickest along a glowing band, over drifting clouds of color. Blend it into the dark or light parts of a picture.
 
 *seeded: its pattern is the same on every render and every band.*
 
@@ -1839,23 +1839,23 @@ Stars of every brightness, thickest along a glowing band, over drifting clouds o
 | Star size | `size` | 0.4 … 12 px (log) | 2.4 |  |
 | Nebula | `nebula` | 0 … 1.5 | 0.8 |  |
 | Angle | `angle` | 0 … 180° | 35 |  |
-| Sky | `sky` | colour | 0.02, 0.03, 0.09 |  |
-| First cloud | `cloud_1` | colour | 0.55, 0.18, 0.62 |  |
-| Second cloud | `cloud_2` | colour | 0.10, 0.42, 0.75 |  |
+| Sky | `sky` | color | 0.02, 0.03, 0.09 |  |
+| First cloud | `cloud_1` | color | 0.55, 0.18, 0.62 |  |
+| Second cloud | `cloud_2` | color | 0.10, 0.42, 0.75 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |
 
 ### Aura · `g.aura`
 
-Soft pools of four colours melting into each other, for washes of coloured light.
+Soft pools of four colors melting into each other, for washes of colored light.
 
 *seeded: its pattern is the same on every render and every band.*
 
 | Setting | Key | Range | Default | What it does |
 |---|---|---|---|---|
-| First colour | `c1` | colour | 1.00, 0.55, 0.65 |  |
-| Second colour | `c2` | colour | 1.00, 0.80, 0.50 |  |
-| Third colour | `c3` | colour | 0.55, 0.60, 1.00 |  |
-| Fourth colour | `c4` | colour | 0.75, 0.50, 0.95 |  |
+| First color | `c1` | color | 1.00, 0.55, 0.65 |  |
+| Second color | `c2` | color | 1.00, 0.80, 0.50 |  |
+| Third color | `c3` | color | 0.55, 0.60, 1.00 |  |
+| Fourth color | `c4` | color | 0.75, 0.50, 0.95 |  |
 | Size | `scale` | 0.2 … 3 | 1 |  |
 | Swirl | `swirl` | 0 … 1 | 0.5 |  |
 | Seed | `seed` | 0 … 9999 (whole) | 1 | Picks a different, repeatable random pattern |

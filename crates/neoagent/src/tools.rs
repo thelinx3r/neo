@@ -42,11 +42,11 @@ fn changes() -> Json {
             "before": text("add, move: put it right before this block, or \"first\""),
             "after": text("add, move: put it right after this block, or \"last\" (where new blocks go by themselves)"),
             "inside": text("add, move: put it at the end of this group"),
-            "values": list(object(&["setting", "value"], json!({"setting": text("the setting's key"), "value": text("a number, on/off, an option or a colour such as #ff8800, as text")})), "the settings to change; the others stay"),
+            "values": list(object(&["setting", "value"], json!({"setting": text("the setting's key"), "value": text("a number, on/off, an option or a color such as #ff8800, as text")})), "the settings to change; the others stay"),
             "opacity": {"type": "number", "description": "how much of the block shows, 0 to 1"},
             "blend": {"type": "string", "enum": change::blend_names(), "description": "how it is laid over what comes before it"},
             "where": object(&["by"], json!({
-                "by": {"type": "string", "enum": change::area_names(), "description": "subject: only what the photo is of; background: only what is behind it; or from..to of brightness (0 black, 1 white), colourfulness (0 grey, 1 vivid) or distance (0 the centre of the frame, 1 its corners)"},
+                "by": {"type": "string", "enum": change::area_names(), "description": "subject: only what the photo is of; background: only what is behind it; or from..to of brightness (0 black, 1 white), colorfulness (0 gray, 1 vivid) or distance (0 the center of the frame, 1 its corners)"},
                 "from": {"type": "number", "description": "0 to 1; not for subject and background"},
                 "to": {"type": "number", "description": "0 to 1; not for subject and background"},
                 "soft": {"type": "number", "description": "how soft the border is, 0 to 0.5"},
