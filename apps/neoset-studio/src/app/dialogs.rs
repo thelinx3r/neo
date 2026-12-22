@@ -951,6 +951,13 @@ fn about(ctx: &egui::Context) -> bool {
         ui.add_space(6.0);
         ui.label(tr("Looks for pictures, made of parts you can see, move and change. Everything runs on your own computer."));
         ui.add_space(4.0);
+        ui.label(
+            RichText::new(tr(
+                "The one exception is NeoAgent, and only if you connect it with a key of your own: then your words, the settings of your look and, once you allow it, a small copy of the photo go to the AI service you chose. The key stays in your computer's password store.",
+            ))
+            .color(t.text_dim),
+        );
+        ui.add_space(4.0);
         ui.label(RichText::new(tr("By LINXEN. Dual-licensed MIT or Apache-2.0.")).small().color(t.text_dim));
         false
     })

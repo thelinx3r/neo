@@ -109,7 +109,9 @@ impl Studio {
             }
         });
         let front = workspace::is_in_front(&self.layout, Pane::Agent);
-        if agent_button(ui, self.panels.agent.is_busy(), front).clicked() {
+        let agent = agent_button(ui, self.panels.agent.is_busy(), front);
+        self.spots.insert(Spot::Agent, agent.rect.expand(4.0));
+        if agent.clicked() {
             out.push(Intent::Act(Action::AskAgent));
         }
         self.spots.insert(Spot::Keep, export.rect.union(save.response.rect).expand(4.0));

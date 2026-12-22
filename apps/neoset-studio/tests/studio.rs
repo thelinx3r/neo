@@ -193,7 +193,7 @@ fn the_first_look_starts_a_tour_that_never_comes_back_unasked() {
     click(&mut h, "Start with Neon Noir");
     assert_eq!(h.state().tour_stop(), Some(0));
     // Every stop finds its part of the window, and nothing is locked meanwhile.
-    for stop in 1..6 {
+    for stop in 1..7 {
         click(&mut h, "Next");
         assert_eq!(h.state().tour_stop(), Some(stop));
     }
