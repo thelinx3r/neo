@@ -25,6 +25,7 @@ pub mod param;
 pub mod project;
 pub mod stack;
 pub mod stock;
+pub mod words;
 
 pub use catalog::{Category, GenesisSpec, catalog};
 pub use command::{Command, Outcome};

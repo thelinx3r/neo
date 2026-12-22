@@ -15,6 +15,7 @@ use crate::error::{Error, Result};
 use crate::graph::{Binding, BlendMode, Curve, EdgeId, Graph, Link, Node, NodeId, resolve};
 use crate::param::{ParamKind, ParamSpec, Params, Value, valid_key};
 use crate::project::{self, LOOK, VIA, compose, locate, place_of};
+use crate::words;
 
 /// The group of the controls that set how much of a block shows, or its main amount.
 pub const BLOCKS: &str = "Blocks";
@@ -295,6 +296,20 @@ fn is_amount(m: &ParamSpec) -> bool {
     matches!(m.name.to_ascii_lowercase().as_str(), "amount" | "strength" | "intensity" | "opacity")
 }
 
+/// What a control of how much there is of a block is called.
+fn how_much(p: &project::Place<'_>, block: &str) -> String {
+    let own = p.edge.label.as_ref().is_some_and(|l| !l.trim().is_empty());
+    words::amount(&p.node.id, p.edge).filter(|_| !own).unwrap_or(block).to_owned()
+}
+
+/// What a control of a basic tool's setting is called: in plain words where there are any, and by
+/// the name someone gave the block when they did.
+fn called(p: &project::Place<'_>, block: &str, s: &ParamSpec) -> String {
+    let own = p.edge.label.as_ref().is_some_and(|l| !l.trim().is_empty());
+    let plain = if own { None } else { words::control(&p.node.id, &s.key, p.edge) };
+    plain.unwrap_or_else(|| if is_amount(s) { how_much(p, block) } else { joined(block, &s.name) })
+}
+
 /// "Stripes" and "Period" make "Stripes period"; "Compression Rot" already says "Rot".
 fn joined(block: &str, setting: &str) -> String {
     let what = setting.to_lowercase();
@@ -324,7 +339,7 @@ impl Finder<'_> {
         let before = self.out.len();
         let fixed = !matches!(p.edge.opacity, Binding::Link(_));
         if fixed && (p.edge.blend != BlendMode::Normal || p.strength < 0.995) {
-            self.offer(path, None, name.clone(), group);
+            self.offer(path, None, how_much(&p, &name), group);
         }
         let numbers: Vec<ParamSpec> = p.node.settings().iter().filter(|s| s.is_linkable() && s.key != "seed").cloned().collect();
         let followed = |k: &str| matches!(p.edge.values.get(k), Some(Binding::Link(_)));
@@ -332,7 +347,7 @@ impl Finder<'_> {
             // The settings the author chose a value for are the ones that make the effect.
             let chosen = numbers.iter().filter(|s| p.edge.values.contains_key(&s.key) && !followed(&s.key)).take(2);
             for s in chosen {
-                self.offer(path, Some(&s.key), if is_amount(s) { name.clone() } else { joined(&name, &s.name) }, group);
+                self.offer(path, Some(&s.key), called(&p, &name, s), group);
             }
         } else {
             for m in numbers.iter().filter(|m| !m.key.starts_with(VIA) && !followed(&m.key)) {
@@ -350,7 +365,7 @@ impl Finder<'_> {
         }
         let own_dials = p.node.settings().iter().any(|m| m.is_linkable() && followed(&m.key));
         if self.out.len() == before && fixed && !own_dials {
-            self.offer(path, None, name, group);
+            self.offer(path, None, how_much(&p, &name), group);
         }
     }
 }
@@ -381,7 +396,7 @@ impl Finder<'_> {
                 if self.out.len() >= count {
                     return;
                 }
-                let label = joined(name, &s.name);
+                let label = called(&p, name, &s);
                 self.offer(&path, Some(&s.key), label, DETAIL);
             }
         }
@@ -457,7 +472,8 @@ fn colours(g: &Graph, names: &mut BTreeSet<String>) -> Vec<Suggestion> {
                 continue;
             }
             let what = s.name.to_lowercase().replace(" color", "").replace(" colour", "");
-            let name = if what == "color" || what == "colour" { block.clone() } else { format!("{block} {what}") };
+            let plain = if path.len() == 1 && p.edge.label.is_some() { None } else { words::control(&p.node.id, &s.key, p.edge) };
+            let name = plain.unwrap_or_else(|| if what == "color" || what == "colour" { block.clone() } else { format!("{block} {what}") });
             if names.insert(name.to_lowercase()) {
                 out.push(Suggestion { path: path.clone(), setting: Some(s.key.clone()), name, group: COLOURS });
             }

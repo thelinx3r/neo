@@ -6,12 +6,12 @@
 
 NeoSet builds looks the way a graphic artist thinks about them: small, precise adjustments combined into
 components, components into looks, looks into signature styles. That hierarchy is **NeoDAG**, a directed
-acyclic graph of configurations that starts at 103 *genesis* operations and goes up as far as you like.
+acyclic graph of configurations that starts at single *genesis* operations and goes up as far as you like.
 Every node is made of nodes below it, through *paths* that carry their own values, so one node can be
 used by many others, at different strengths, blend modes and masks, and any two looks can be blended into
-a new one. The stock library goes well past colour grades: neon contours, holographic chrome, pencil and
-charcoal drawings, oil paint, halftone and two-ink prints, photocopies, stained glass, tiny planets,
-vortices, light leaks and every kind of signal damage, each one a stack you can open and change.
+a new one. The presets come in genres: film and memory, cinematic, dreamy, fine art, poster and print, retro
+digital, dark and surreal, clean editorial, and the signature pieces. They paint, draw, embroider, print, tear
+and light a picture rather than tint it, and each one is a stack you can open and change.
 
 **NeoSet Studio** is where you use it. Click a preset and it is on your picture; move its sliders and you
 have made it yours; open it up and every part of it, down to the last value, can be seen, switched off,
@@ -27,19 +27,17 @@ block inside it, three levels deep; a whole **plug-in pack** installs in one ste
 | | |
 |---|---|
 | **NeoDAG** (`crates/neodag`) | The graph: nodes, paths, macros and macro links, blend modes, masks, 40 commands (every change is one), looks as private copies with ready-made controls, validation, the file format, stacks. |
-| **Effects engine** (`crates/neofx`) | 103 genesis operations in 9 families (light, colour, stylize, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
-| **Stock NeoDAG** (`crates/neodag/stock`) | 418 nodes on five levels: 223 micro settings, 103 components, 72 looks, 18 signatures, and LINXEN Odyssey and LINXEN Atlas on top. [Full list](docs/stock.md). |
+| **Effects engine** (`crates/neofx`) | [Genesis operations](docs/genesis.md) in 10 families (light, colour, stylize, cut-out, print, optics, distort, glitch, film, generate), 18 blend modes, masks by brightness, colourfulness or distance. Every kernel is deterministic, band-safe and scale-true: the live preview, a full render and PhotoCraft's banded processing agree. |
+| **Stock NeoDAG** (`crates/neodag/stock`) | The presets, in genres, and the blocks and effects they are built from, all of them open to change. [Full list](docs/stock.md). |
 | **PhotoCraft plug-in** (`plugins/photocraft-neoset`) | Any band-safe node as a PhotoCraft filter (plug-in ABI v1): its macros, an *Effect Size* control and the dials of its building blocks in the filter's dialog; packs of every look for one-step install. [Integration](docs/photocraft.md). |
 | **NeoSet Studio** (`apps/neoset-studio`) | The editor: presets shown on your own picture, ready-made controls, steps, blocks and nodes side by side, a map of the whole NeoDAG, a timeline of every version, in a window you arrange yourself. |
 | **`neoset`** (`apps/neoset-cli`) | The same without a window: render, inspect, run command scripts, export plug-ins, generate the reference docs. |
 
-![Sixteen pictures: a photo of a cat, and the same photo through fifteen stock looks, among them LINXEN Signature, Cyber Neon, Holo Chrome, a pencil notebook page, Detective Noir, a photocopied flyer, Oil on Canvas, a tiny planet, a hologram sticker, Vapor Dream, a pop-art print, Film Burn, a pointillist garden, a charcoal study and liquid mercury](docs/images/looks.jpg)
+![Sixteen pictures: a photo of a hornbill, and the same photo through fifteen presets: Neon Noir, Watercolour Journal, Gallery Screen Print, Golden Seams, Silk Embroidery in its hoop, Swirling Night, Window Light, Torn Collage, Phoenix, Cosmic Veil, Halftone Pop, By Firelight, Darkroom Print, Pixel Quest and Liquid Metal](docs/images/looks.jpg)
 
-<sub>Every picture above is one stock node at its default settings, rendered by `neoset render`. Photo: “Chelsea” by Stefan van der Walt, from the scikit-image sample data, released under CC0.</sub>
+![Three photos, each with four presets: a cheetah as Galaxy Watercolour, Electric Duotone, Aura Portrait and Phoenix; flamingos as Watercolour Journal, Sunken Lagoon, Postage Stamp and Snapshot Wall; a peacock as Oil Masterpiece, Stained Glass, Mirror World and Expired Roll](docs/images/genres.jpg)
 
-![Sixteen pictures: a portrait of an astronaut, and the same portrait as stacked signal ridges, op-art bent lines, red hypnotic rings, a woodcut print, flowing pen strokes, swirling impasto paint, an old master painting with cracked varnish, cross-stitch, knitting and a woven tapestry seen close up, a pop poster peeling off a wall, the picture blowing away as particles, rainbow interference, glowing green fibres and a tracking overlay with labelled boxes](docs/images/art-blocks.jpg)
-
-<sub>Art blocks: line fields, flow strokes, textiles, cracks and peeling, dispersion, interference, fibre bleed and tracking overlays, each the base of several looks. Photo: astronaut Eileen Collins, NASA, public domain (from the scikit-image sample data).</sub>
+<sub>Every picture is one preset at its default settings, rendered by `neoset render`. The photos come with the studio: Smithsonian's National Zoo and Conservation Biology Institute, released under CC0.</sub>
 
 ## Install on Linux
 

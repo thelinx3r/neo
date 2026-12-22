@@ -9,7 +9,7 @@ values.
 There are two kinds of node.
 
 - **Genesis nodes** (`g.*`) are the foundation: one image operation each, such as Exposure, Split Tone,
-  Film Grain or Slice Shift, with its own typed settings. There are 103, in nine families, listed in
+  Film Grain or Slice Shift, with its own typed settings. They come in ten families, listed in
   the [genesis reference](genesis.md). They are always present and cannot be changed or deleted.
 - **Composite nodes** are built from other nodes through paths. Every node of the stock library and every
   node you make is a composite.
@@ -20,17 +20,19 @@ nodes it uses. The stock library names its levels:
 | Level | Name | In the studio | What it holds |
 |---|---|---|---|
 | 0 | Genesis | Basics | single operations |
-| 1 | Micro | Effects | one operation with carefully chosen values (*Matte Fade*, *Fine Grain*) |
-| 2 | Component | Blocks | a few micro settings working together (*Teal & Orange*, *Neon Tubes*) |
-| 3 | Look | Presets | a complete aesthetic (*Cyber Neon*, *Detective Noir*) |
-| 4 | Signature | Presets | looks combined and tuned (*LINXEN Signature*, *Neon Noir*) |
-| 5 | Opus | Presets | signatures blended (*LINXEN Odyssey*, *LINXEN Atlas*) |
+| 1 | Micro | Effects | one or a few operations with carefully chosen values (*Even Light*, *Soft Grain*) |
+| 2 | Component | Blocks | several of them working together (*Neon City Night*, *Painter's Colours*) |
+| 3 and up | Look | Presets | a complete aesthetic (*Detective Noir*, *Silk Embroidery*), looks combined and tuned (*Neon Noir*, *LINXEN Signature*), and those blended again (*LINXEN Odyssey*) |
+
+What makes a stock node a preset is its family: the name of one of the **genres** the library's shelves
+are named after (`neodag::stock::GENRES`), such as *Fine Art* or *Dark & Surreal*. A block can stand on
+as many levels as it needs and is still a block.
 
 The [stock NeoDAG](stock.md) lists all of them, with how many there are of each.
 
 Levels are a consequence, not a rule: a node may use a node from any level below it, not only the
-next one (LINXEN Signature, at level 4, uses the micro settings *Holo Foil* and *Slice Tear* directly), and there is no
-top level. Blend two signatures and you have level 6.
+next one (LINXEN Signature, at level 5, uses the micro settings *Holo Foil* and *Slice Tear* directly), and there is no
+top level.
 
 The only structural rule is that the graph stays acyclic: a node can never use itself, directly or
 through others. Every command that would close a cycle is refused.
@@ -49,7 +51,7 @@ A path is one use of a node inside another. It carries:
 | `enabled` | on or off |
 | `label` | an optional note |
 
-Because values live on the path, not on the node, one node serves many uses: *Film Grain* is used by
+Because values live on the path, not on the node, one node serves many uses: *Soft Grain* is used by
 dozens of nodes, each with its own amount and size. Changing a node changes every node that uses it,
 which is how a library stays consistent; duplicate a node to change it for one use only.
 
@@ -78,7 +80,7 @@ included, can be a **link** to a macro instead of a fixed value:
 
 As the macro goes from its lowest to its highest value, the setting goes from `from` to `to` along the
 curve (`linear`, `smooth`, `easeIn`, `easeOut`). With `direct` it takes the macro's value as it is. One macro can drive many settings in many paths, so a
-whole look gets a few meaningful knobs (LINXEN Signature has *Energy*, *Holo* and *Glitch*), and a
+whole look gets a few meaningful knobs (LINXEN Signature has *Energy*, *Holographic sheen* and *Torn signal*), and a
 node above it sets those knobs on its own path: configurations all the way up.
 
 ## The look being worked on
@@ -100,18 +102,27 @@ bricks underneath, so every brick has the same width and every block sits centre
 of. A block used by other nodes too is marked as shared. `neoset stack NODE` prints one:
 
 ```
-[L4] LINXEN Signature · chain
-├─[L3] Cyber Neon · mix
-│  ├─[L2] Neon Night · chain
-│  │  ├─[L0] Gradient Map  88%
-│  │  └─[L1] Fine Scanlines · chain
-│  │     └─[L0] Scanlines
-│  └─[L2] Neon Tubes · chain  85%  Screen
-│     ├─[L1] Neon Edges · chain
-│     │  └─[L0] Edges
-│     ├─[L0] Gradient Map
-│     └─[L0] Bloom
-├─[L1] Holo Foil · chain  54%  Color
+[L5] LINXEN Signature · chain
+├─[L4] Cyber Neon · chain
+│  ├─[L3] Neon Scene · mix
+│  │  ├─[L2] Neon City Night · chain
+│  │  │  ├─[L1] Even Light · chain
+│  │  │  │  └─[L0] Auto Balance
+│  │  │  ├─[L0] Contrast
+│  │  │  ├─[L0] Monochrome  55%
+│  │  │  ├─[L0] Colour Ramp  86%
+│  │  │  └─[L0] Aura  75%  Soft Light
+│  │  └─[L1] Neon Tubing · chain  85%  Screen
+│  │     ├─[L0] Edges
+│  │     ├─[L0] Monochrome
+│  │     ├─[L0] Levels
+│  │     ├─[L0] Aura  Multiply
+│  │     └─[L0] Bloom
+│  ├─[L0] Color Fringing
+│  ├─[L0] Scanlines
+│  └─[L1] Dark Corners · chain
+│     └─[L0] Vignette
+├─[L1] Holo Foil · chain  28%  Color
 │  └─[L0] Holo Foil
 └─[L1] Slice Tear · chain
    └─[L0] Slice Shift
